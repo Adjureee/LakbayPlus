@@ -2,6 +2,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../widgets/onboarding/animated_ai_chat_showcase.dart';
+import '../widgets/onboarding/davao_hero_carousel.dart';
+import '../widgets/onboarding/kinetic_headline.dart';
 import '../widgets/onboarding_preferences.dart';
 import '../widgets/origin_picker_sheet.dart';
 import 'yes_ai_onboarding_flow.dart';
@@ -253,106 +256,86 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             ),
           ),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Center(
-                    child: LakbayBrandWordmark(fontSize: 32, lightText: true),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 16, 22, 22),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 38).clamp(0.0, double.infinity),
                   ),
-                  const Spacer(),
-                  const Text(
-                    'AI plans it.\nYour travel expert\nmakes it',
-                    style: TextStyle(
-                      fontFamily: 'FigGrotesk',
-                      fontSize: 34,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      height: 1.12,
-                      letterSpacing: -0.7,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: LakbayColors.primaryLight,
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        child: const Text(
-                          'unforgettable',
-                          style: TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            color: LakbayColors.tealDeep,
-                            height: 1.08,
+                      const Center(
+                        child: LakbayBrandWordmark(fontSize: 30, lightText: true),
+                      ),
+                      const SizedBox(height: 16),
+                      DavaoHeroCarousel(
+                        places: widget.repo.allTrips,
+                        height: constraints.maxHeight < 680 ? 176 : 228,
+                      ),
+                      const SizedBox(height: 18),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const KineticHeadline(),
+                          const SizedBox(height: 12),
+                          const Wrap(
+                            spacing: 14,
+                            runSpacing: 6,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.verified_outlined,
+                                    size: 15,
+                                    color: LakbayColors.primaryLight,
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'Verified Davao catalog',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.route_outlined,
+                                    size: 15,
+                                    color: LakbayColors.primaryLight,
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'Road & ferry routes',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                      const Text(
-                        '.',
-                        style: TextStyle(
-                          fontFamily: 'FigGrotesk',
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.auto_awesome,
-                        size: 15,
-                        color: LakbayColors.primaryLight,
-                      ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'No fees',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      const Icon(
-                        Icons.auto_awesome,
-                        size: 15,
-                        color: LakbayColors.primaryLight,
-                      ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        '24/7 Davao care',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _nextStep,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: LakbayColors.primaryLight,
-                        foregroundColor: LakbayColors.tealDeep,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: _nextStep,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: LakbayColors.cocoaOrange,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(30),
                         ),
                       ),
@@ -377,7 +360,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             fontSize: 13.5,
                           ),
                           children: const [
-                            TextSpan(text: 'Already used Lakbay+✦? '),
+                            TextSpan(text: 'Already used Lakbay+? '),
                             TextSpan(
                               text: 'Sign in',
                               style: TextStyle(
@@ -391,7 +374,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       ),
                     ),
                   ),
-                ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -495,76 +482,39 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 color: LakbayColors.tealDeep,
               ),
             ),
-            const SizedBox(height: 22),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text(
-                  '1M+',
-                  style: TextStyle(
-                    fontFamily: 'FigGrotesk',
-                    fontSize: 42,
-                    fontWeight: FontWeight.w800,
-                    color: LakbayColors.tealDeep,
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: LakbayColors.surfaceWhite,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${widget.repo.allTrips.length} Davao Region places',
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: LakbayColors.tealDeep,
+                    ),
                   ),
-                ),
-                SizedBox(width: 4),
-                Icon(
-                  Icons.auto_awesome,
-                  size: 20,
-                  color: LakbayColors.primary,
-                ),
-              ],
-            ),
-            const Text(
-              'Trips planned',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: LakbayColors.tealDeep,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                5,
-                (_) => const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 3),
-                  child: Icon(
-                    Icons.star_rounded,
-                    color: LakbayColors.primary,
-                    size: 26,
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Curated across Davao City, Samal Island, Mati, Buda, Tagum, and Davao del Sur — with honest known vs. estimated costs and real road & ferry routing.',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      color: LakbayColors.textSecondary,
+                    ),
                   ),
-                ),
+                ],
               ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '50k+ 5 star reviews',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
-                color: LakbayColors.tealDeep,
-              ),
-            ),
-            const SizedBox(height: 24),
-            const _TestimonialCard(
-              quote:
-                  '"Lakbay+ doesn\'t feel like a generic chatbot. It feels like chatting with a super organized friend who already knows Samal\'s hidden coves, Mati\'s surf breaks, and the ferry timings you\'d forget to check."',
-              author: 'Carla',
-              avatarAsset: 'assets/experts/carla.webp',
             ),
             const SizedBox(height: 14),
-            const _TestimonialCard(
-              quote:
-                  '"I check every detail with you: does this resort really fit your pace? Does this Davao coastal transfer work? That way when you arrive, everything flows smoothly."',
-              author: 'Aleks, travel expert',
-              avatarAsset: 'assets/experts/aleks.webp',
-            ),
           ],
         ),
         Positioned(
@@ -596,146 +546,53 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     );
   }
 
-  // Step 3: "Good. Tell me the brief." Phone Mockup (Image 1)
+  // Step 3: "Good. Tell me the brief." Animated AI Chat Showcase
   Widget _buildBriefMockupStep(BuildContext context) {
     return Padding(
       key: const ValueKey('step_3'),
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
       child: Column(
         children: [
-          const Text(
-            'Good. Tell me the brief.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'FigGrotesk',
-              fontSize: 27,
-              fontWeight: FontWeight.w800,
-              color: LakbayColors.tealDeep,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            "Say it like you'd say it to a friend: who, where, when, what matters. I draft the first plan for you to review.",
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13.5,
-              color: LakbayColors.textSecondary,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 18),
           Expanded(
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 310),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(34),
-                border: Border.all(color: LakbayColors.tealDeep, width: 5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: SingleChildScrollView(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Dynamic Island / Status Bar Mock
-                  Center(
-                    child: Container(
-                      width: 74,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: LakbayColors.tealDeep,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                  const Text(
+                    'Good. Tell me the brief.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: LakbayColors.tealDeep,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.home_outlined,
-                        size: 18,
-                        color: LakbayColors.tealDeep,
-                      ),
-                      Expanded(
-                        child: Text(
-                          'Chat',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                            color: LakbayColors.tealDeep,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 18),
-                    ],
-                  ),
-                  const Divider(height: 16),
-                  const Spacer(),
+                  const SizedBox(height: 8),
                   const Text(
-                    "Hey there, Lakbay+ here! Excited to help you create your next Davao Region trip. Just tell me what you're thinking and let's do this together.",
+                    "Say it like you'd say it to a friend: who, where, when, what matters. I draft the first plan from verified Davao stops.",
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12,
-                      color: LakbayColors.tealDeep,
+                      fontSize: 13.5,
+                      color: LakbayColors.textSecondary,
                       height: 1.4,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Container(
-                      padding: const EdgeInsets.all(11),
-                      decoration: BoxDecoration(
-                        color: LakbayColors.canvasBg,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Text(
-                        'Plan a family trip to Samal Island and Mati Dahican for 4 people starting next weekend for 4 days, assume and ask no more questions.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: LakbayColors.textPrimary,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Text(
-                        'Generating your trip... 78%',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: LakbayColors.textMuted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.auto_awesome,
-                        size: 12,
-                        color: LakbayColors.primary.withValues(alpha: 0.7),
-                      ),
-                    ],
+                  const SizedBox(height: 16),
+                  AnimatedAiChatShowcase(
+                    catalogPlaces: widget.repo.allTrips,
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               onPressed: _nextStep,
               style: ElevatedButton.styleFrom(
-                backgroundColor: LakbayColors.primaryLight,
-                foregroundColor: LakbayColors.tealDeep,
+                backgroundColor: LakbayColors.primary,
+                foregroundColor: Colors.white,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -1095,74 +952,6 @@ class _DecisionOptionCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _TestimonialCard extends StatelessWidget {
-  final String quote;
-  final String author;
-  final String avatarAsset;
-
-  const _TestimonialCard({
-    required this.quote,
-    required this.author,
-    required this.avatarAsset,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: LakbayColors.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            quote,
-            style: const TextStyle(
-              fontSize: 14,
-              color: LakbayColors.tealDeep,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              ClipOval(
-                child: Image.asset(
-                  avatarAsset,
-                  width: 36,
-                  height: 36,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const CircleAvatar(
-                    radius: 18,
-                    backgroundColor: LakbayColors.primaryLight,
-                    child: Icon(
-                      Icons.person,
-                      size: 18,
-                      color: LakbayColors.primaryDark,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                author,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                  color: LakbayColors.tealDeep,
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

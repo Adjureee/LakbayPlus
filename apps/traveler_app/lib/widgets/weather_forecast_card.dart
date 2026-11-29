@@ -1,0 +1,264 @@
+import 'package:flutter/material.dart';
+
+import '../models/weather_models.dart';
+import '../theme/lakbay_theme.dart';
+
+/// Clean, editorial weather forecast module for Explore & Trip Detail.
+/// Never invents readings — renders an honest unavailable/sign-in state when null.
+class WeatherForecastCard extends StatelessWidget {
+  final String locationLabel;
+  final WeatherForecastBundle? forecast;
+  final String temperatureUnit;
+  final bool loading;
+  final bool requiresSignIn;
+  final VoidCallback? onRetry;
+
+  const WeatherForecastCard({
+    super.key,
+    required this.locationLabel,
+    required this.forecast,
+    required this.temperatureUnit,
+    this.loading = false,
+    this.requiresSignIn = false,
+    this.onRetry,
+  });
+
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  IconData _iconForWmo(int code) {
+    if (code >= 95) return Icons.thunderstorm_rounded;
+    if (code >= 61 || (code >= 51 && code <= 57)) return Icons.grain_rounded;
+    if (code >= 80) return Icons.umbrella_rounded;
+    if (code >= 2 && code <= 3) return Icons.cloud_outlined;
+    if (code == 1) return Icons.wb_cloudy_outlined;
+    return Icons.wb_sunny_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: LakbayColors.surfaceWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: LakbayColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.cloud_outlined,
+                size: 16,
+                color: LakbayColors.primary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Weather · $locationLabel',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: LakbayColors.tealDeep,
+                  ),
+                ),
+              ),
+              if (onRetry != null && !loading)
+                InkWell(
+                  onTap: onRetry,
+                  borderRadius: BorderRadius.circular(8),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.refresh_rounded,
+                      size: 16,
+                      color: LakbayColors.textMuted,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: LinearProgressIndicator(
+                minHeight: 3,
+                color: LakbayColors.primary,
+                backgroundColor: LakbayColors.primaryLight,
+              ),
+            )
+          else if (requiresSignIn)
+            const Text(
+              'Sign in to view live Davao Region weather and 5-day rain forecasts.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: LakbayColors.textSecondary,
+              ),
+            )
+          else if (forecast == null || forecast!.isEmpty)
+            const Text(
+              'Live weather is unavailable right now. Check back closer to your trip.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: LakbayColors.textSecondary,
+              ),
+            )
+          else ...[
+            if (forecast!.current != null) _buildCurrentRow(forecast!.current!),
+            if (forecast!.days.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: LakbayColors.cardBorder),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 88,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: forecast!.days.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => _buildDayTile(forecast!.days[i]),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCurrentRow(WeatherCurrent cur) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              _iconForWmo(cur.wmoCode),
+              size: 26,
+              color: LakbayColors.primary,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              formatTemperature(cur.tempC, temperatureUnit),
+              style: const TextStyle(
+                fontFamily: 'FigGrotesk',
+                fontWeight: FontWeight.w700,
+                fontSize: 22,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    cur.condition.isNotEmpty ? cur.condition : 'Current conditions',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: LakbayColors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    [
+                      if (cur.feelsLikeC != null)
+                        'Feels like ${formatTemperature(cur.feelsLikeC, temperatureUnit)}',
+                      if (cur.humidityPercent != null)
+                        '${cur.humidityPercent}% humidity',
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: LakbayColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (cur.advisory != null && cur.advisory!.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: LakbayColors.primarySoft,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: LakbayColors.primary.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Text(
+              cur.advisory!.trim(),
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDayTile(WeatherDayForecast day) {
+    final label = _weekdays[(day.date.weekday - 1).clamp(0, 6)];
+    return Container(
+      width: 78,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: LakbayColors.canvasBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: LakbayColors.cardBorder),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: LakbayColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Icon(
+            _iconForWmo(day.wmoCode),
+            size: 16,
+            color: LakbayColors.primary,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            formatTemperature(day.tempMaxC, temperatureUnit),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: LakbayColors.tealDeep,
+            ),
+          ),
+          if (day.rainChancePercent != null)
+            Text(
+              '${day.rainChancePercent}% rain',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 9.5,
+                color: LakbayColors.cocoaOrange,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

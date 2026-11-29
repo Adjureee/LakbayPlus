@@ -1,6 +1,7 @@
 import '../core/day_labels.dart';
 import 'package:flutter/material.dart';
 import '../models/travel_models.dart';
+import '../models/weather_models.dart';
 import '../services/mapbox_service.dart';
 import '../services/route_summary.dart';
 import '../services/travel_repository.dart';
@@ -12,6 +13,7 @@ import '../widgets/planner/ai_refine_diff_sheet.dart';
 import '../widgets/planner/catalog_stop_picker_sheet.dart';
 import '../widgets/planner/stop_editor_sheet.dart';
 import '../widgets/planner/trip_timeline_drawer.dart';
+import '../widgets/weather_forecast_card.dart';
 import '../widgets/route_trail.dart';
 import '../widgets/trip_management_sheets.dart';
 import 'trip_route_map_screen.dart';
@@ -41,6 +43,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   late TabController _tabController;
   ItineraryTrip? _liveTrip;
   bool _loadingLive = false;
+  bool _loadingWeather = false;
+  WeatherForecastBundle? _detailedWeather;
   bool _isRefining = false;
   late String _selectedTravelMode = widget.repo.preferredTravelMode;
   BackendRouteResult? _route;
@@ -379,6 +383,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     _tabController = TabController(length: 3, vsync: this);
     _loadLiveDetails();
     _loadRoute();
+    _loadDetailedWeather();
     final targetSheet = widget.initialManagementSheet;
     if (targetSheet != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -398,6 +403,20 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         }
       });
     }
+  }
+
+  Future<void> _loadDetailedWeather() async {
+    if (!widget.repo.isSignedIn || _loadingWeather) return;
+    setState(() => _loadingWeather = true);
+    final res = await widget.repo.fetchDetailedWeather(
+      lat: _activeTrip.centerLat,
+      lng: _activeTrip.centerLng,
+    );
+    if (!mounted) return;
+    setState(() {
+      _detailedWeather = res;
+      _loadingWeather = false;
+    });
   }
 
   Future<void> _loadLiveDetails() async {
@@ -1933,6 +1952,15 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
         ),
         const SizedBox(height: 18),
+        WeatherForecastCard(
+          locationLabel: trip.destination,
+          forecast: _detailedWeather,
+          temperatureUnit: widget.repo.temperatureUnit,
+          loading: _loadingWeather,
+          requiresSignIn: !widget.repo.isSignedIn,
+          onRetry: widget.repo.isSignedIn ? _loadDetailedWeather : null,
+        ),
+        const SizedBox(height: 18),
 
         // Travel notes from the catalog; hidden when there are none.
         if (trip.expertTip.trim().isNotEmpty) Container(
@@ -2456,7 +2484,10 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          '${day.tempCelsius}°C',
+                          formatTemperature(
+                            day.tempCelsius,
+                            widget.repo.temperatureUnit,
+                          ),
                           style: const TextStyle(
                             fontFamily: 'FigGrotesk',
                             fontWeight: FontWeight.w700,

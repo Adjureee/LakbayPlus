@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart' show MediaType;
 import '../models/commute.dart';
 import '../models/timeline_models.dart';
 import '../models/travel_models.dart';
+import '../models/weather_models.dart';
 import 'env_config.dart';
 
 class LakbayApiException implements Exception {
@@ -495,6 +496,27 @@ class LakbayApiCatalogService {
       return collected;
     } catch (_) {
       return collected;
+    }
+  }
+
+  /// Fetches admin-curated featured Top Davao Picks from `GET /destinations/featured`.
+  Future<List<ExploreTrip>> fetchFeaturedDestinations({int limit = 10}) async {
+    final base = _base;
+    if (base.isEmpty) return const [];
+    try {
+      final res = await _client
+          .get(Uri.parse('$base/destinations/featured?limit=$limit'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return const [];
+      final decoded = jsonDecode(res.body);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map(_parseDestination)
+          .whereType<ExploreTrip>()
+          .toList();
+    } catch (_) {
+      return const [];
     }
   }
 
@@ -2299,6 +2321,84 @@ class LakbayApiCatalogService {
       return result;
     } catch (_) {
       return const [];
+    }
+  }
+
+  /// Fetches full current + 5-day weather forecast preserving advisories,
+  /// rain probability, feels-like temp, humidity, and wind speed.
+  Future<WeatherForecastBundle?> getDetailedWeatherForecast(
+    String accessToken, {
+    required double lat,
+    required double lng,
+    int days = 5,
+  }) async {
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) return null;
+    try {
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .get(
+              Uri.parse('$base/weather/forecast?lat=$lat&lng=$lng&days=$days'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
+      if (res.statusCode != 200) return null;
+      final decoded = jsonDecode(res.body);
+      if (decoded is! Map<String, dynamic>) return null;
+
+      WeatherCurrent? current;
+      final rawCur = decoded['current'];
+      if (rawCur is Map<String, dynamic>) {
+        final tempC = (rawCur['temp_c'] as num?)?.toDouble();
+        if (tempC != null) {
+          final cond = rawCur['condition'] is Map
+              ? rawCur['condition'] as Map
+              : const {};
+          current = WeatherCurrent(
+            tempC: tempC,
+            feelsLikeC: (rawCur['feels_like_c'] as num?)?.toDouble(),
+            humidityPercent: (rawCur['humidity_percent'] as num?)?.round(),
+            windSpeedMps: (rawCur['wind_speed_mps'] as num?)?.toDouble(),
+            rain1hMm: (rawCur['rain_1h_mm'] as num?)?.toDouble(),
+            wmoCode: _openWeatherCodeToWmo((cond['code'] as num?)?.toInt()),
+            condition: (cond['description'] ?? cond['main'] ?? '').toString(),
+            advisory: rawCur['advisory']?.toString(),
+          );
+        }
+      }
+
+      final forecastDays = <WeatherDayForecast>[];
+      final rawDays = decoded['days'];
+      if (rawDays is List) {
+        for (final raw in rawDays) {
+          if (raw is! Map) continue;
+          final date = DateTime.tryParse((raw['date'] ?? '').toString());
+          final avgC = (raw['temp_avg_c'] as num?)?.toDouble();
+          final maxC = (raw['temp_max_c'] as num?)?.toDouble() ?? avgC;
+          final minC = (raw['temp_min_c'] as num?)?.toDouble() ?? avgC;
+          if (date == null || maxC == null || minC == null) continue;
+          final cond = raw['condition'] is Map ? raw['condition'] as Map : const {};
+          forecastDays.add(
+            WeatherDayForecast(
+              date: DateTime(date.year, date.month, date.day),
+              tempMinC: minC,
+              tempMaxC: maxC,
+              tempAvgC: avgC ?? ((minC + maxC) / 2),
+              rainChancePercent: (raw['rain_chance_percent'] as num?)?.round(),
+              wmoCode: _openWeatherCodeToWmo((cond['code'] as num?)?.toInt()),
+              condition: (cond['main'] ?? '').toString(),
+              advisory: raw['advisory']?.toString(),
+            ),
+          );
+        }
+      }
+
+      final bundle = WeatherForecastBundle(current: current, days: forecastDays);
+      return bundle.isEmpty ? null : bundle;
+    } catch (_) {
+      return null;
     }
   }
 

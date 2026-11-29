@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/travel_models.dart';
+import '../models/weather_models.dart';
 import '../services/location_service.dart';
 import '../services/mapbox_service.dart';
 import '../services/route_progress.dart';
@@ -53,7 +54,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
   bool _loadingRoadRoute = false;
   String? _routeError;
   bool _fittedRouteOnce = false;
-  bool _showNearby = true;
+  bool _showNearby = false;
   bool _trafficNoticeDismissed = false;
   double _mobileSheetExtent = 0.19;
   late MapboxStylePreset _lastMapStyle = widget.repo.activeMapStyle;
@@ -1239,6 +1240,38 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     );
   }
 
+  void _showMapToolsSheet(ItineraryTrip trip, List<NearbyPlace> nearby) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: LakbayColors.surfaceWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Map Layers & Tools',
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _buildQuickActionStrip(trip, nearby),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildQuickActionStrip(ItineraryTrip trip, List<NearbyPlace> nearby) {
     final crossings = _activeCrossings;
     String shortPort(String name) => name
@@ -1426,6 +1459,30 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildTrafficToggleChip() {
+    return FilterChip(
+      key: const ValueKey('traffic-toggle-chip'),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      showCheckmark: false,
+      selected: widget.repo.showLiveTraffic,
+      tooltip: !widget.repo.canToggleLiveTraffic
+          ? 'Traffic is unavailable on Satellite view.'
+          : widget.repo.showLiveTraffic
+              ? 'Hide live traffic'
+              : 'Show live traffic',
+      label: const Text('Traffic'),
+      avatar: const Icon(Icons.traffic_rounded, size: 15),
+      onSelected: widget.repo.canToggleLiveTraffic
+          ? (value) {
+              _trafficNoticeDismissed = false;
+              widget.repo.setLiveTrafficEnabled(value);
+              setState(() {});
+            }
+          : null,
     );
   }
 
@@ -1846,14 +1903,21 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Route & Stop Timeline',
-                  style: TextStyle(
-                    fontFamily: 'FigGrotesk',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: LakbayColors.tealDeep,
-                  ),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Route & Stop Timeline',
+                        style: TextStyle(
+                          fontFamily: 'FigGrotesk',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: LakbayColors.tealDeep,
+                        ),
+                      ),
+                    ),
+                    _buildTrafficToggleChip(),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 _buildDayFilterStrip(trip),
@@ -2258,6 +2322,11 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Map layers & tools',
+            onPressed: () => _showMapToolsSheet(trip, nearby),
+            icon: const Icon(Icons.tune_rounded, color: Colors.white),
+          ),
+          IconButton(
             tooltip: _isTourPlaying ? 'Pause Route Tour' : 'Play Route Tour',
             onPressed: _toggleRouteTour,
             icon: Icon(
@@ -2330,7 +2399,9 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
           }
 
           final hasCallout = activeCallout != null;
-          final sheetPeek = constraints.maxHeight < 600 ? 0.22 : 0.19;
+          final sheetPeek = constraints.maxHeight < 600
+              ? 0.28
+              : (hasCallout ? 0.26 : 0.21);
           final effectiveExtent = trip.days.isEmpty
               ? 0.0
               : _mobileSheetExtent.clamp(0.16, 0.52);
@@ -2361,28 +2432,12 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 controlsBottomOffset: controlsBottomOffset,
                 showLegend: showLegend,
               ),
-              Positioned(
-                top: 46,
-                left: 12,
-                right: 12,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildQuickActionStrip(trip, nearby),
-                    if (trip.days.isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      _buildDayFilterStrip(trip),
-                    ],
-                  ],
-                ),
-              ),
-              if (activeCallout != null)
+              if (trip.days.isNotEmpty)
                 Positioned(
+                  top: 46,
                   left: 12,
-                  right: 68,
-                  bottom: trip.days.isEmpty ? 108 : sheetHeight + 10,
-                  child: _buildActiveStopCallout(activeCallout),
+                  right: 12,
+                  child: _buildDayFilterStrip(trip),
                 ),
               if (trip.days.isEmpty)
                 Positioned(
@@ -2393,6 +2448,8 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      _buildTrafficToggleChip(),
+                      const SizedBox(height: 6),
                       if (trafficStatusPill != null) ...[
                         trafficStatusPill,
                         const SizedBox(height: 6),
@@ -2423,6 +2480,9 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                       scrollController: scrollController,
                       trafficStatusPill: trafficStatusPill,
                       sheetPeek: sheetPeek,
+                      activeCalloutWidget: activeCallout != null
+                          ? _buildActiveStopCallout(activeCallout)
+                          : null,
                     ),
                   ),
                 ),
@@ -2438,6 +2498,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     required ScrollController scrollController,
     required Widget? trafficStatusPill,
     required double sheetPeek,
+    Widget? activeCalloutWidget,
   }) {
     final safeIdx = _selectedDayIndex.clamp(0, trip.days.length - 1);
     final selectedDay = trip.days[safeIdx];
@@ -2464,21 +2525,37 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
           ),
         ],
       ),
-      child: ListView(
+      child: SingleChildScrollView(
         controller: scrollController,
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
-        children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: LakbayColors.cardBorder,
-                borderRadius: BorderRadius.circular(4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: LakbayColors.cardBorder,
+                  borderRadius: BorderRadius.circular(4),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
+            if (activeCalloutWidget != null) ...[
+              const SizedBox(height: 8),
+              activeCalloutWidget,
+            ],
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                _buildTrafficToggleChip(),
+                if (trafficStatusPill != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(child: trafficStatusPill),
+                ],
+              ],
+            ),
+            const SizedBox(height: 6),
           Row(
             children: [
               InkWell(
@@ -2538,7 +2615,10 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  '${selectedDay.tempCelsius}°C',
+                  formatTemperature(
+                    selectedDay.tempCelsius,
+                    widget.repo.temperatureUnit,
+                  ),
                   style: const TextStyle(
                     fontFamily: 'FigGrotesk',
                     fontWeight: FontWeight.w700,
@@ -2589,13 +2669,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
               ),
             ],
           ),
-          if (trafficStatusPill != null) ...[
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: trafficStatusPill,
-            ),
-          ],
           const SizedBox(height: 6),
           if (accessNoticeForDay(selectedDay) case final notice?)
             AccessNoticePill(notice: notice)
@@ -2895,7 +2968,8 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
               },
             ),
           ],
-        ],
+          ],
+        ),
       ),
     );
   }

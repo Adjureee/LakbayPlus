@@ -11,6 +11,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     SmallInteger,
     String,
@@ -153,6 +154,13 @@ class Destination(Base):
     media_type: Mapped[str | None] = mapped_column(String(20))
     media_public_id: Mapped[str | None] = mapped_column(String(255))
     media_duration_seconds: Mapped[float | None] = mapped_column(Float)
+    is_featured: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        index=True,
+    )
+    featured_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

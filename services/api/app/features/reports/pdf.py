@@ -13,22 +13,63 @@ from app.features.destinations.hours import clock_text
 from app.features.reports.schemas import TripReportSummaryResponse
 
 
+_LAKBAY_TEAL = colors.HexColor("#20878E")
+_LAKBAY_DEEP_TEAL = colors.HexColor("#0D2E32")
+_LAKBAY_WASH = colors.HexColor("#E3F1F2")
+_LAKBAY_MIST = colors.HexColor("#F5F9F9")
+_LAKBAY_BORDER = colors.HexColor("#CFDFDF")
+_LAKBAY_ORANGE = colors.HexColor("#D66F29")
+_LAKBAY_INK = colors.HexColor("#1A2E2E")
+_LAKBAY_MUTED = colors.HexColor("#4F6B6B")
+
+
 def build_trip_report_pdf(report: TripReportSummaryResponse) -> bytes:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
         pagesize=letter,
-        rightMargin=0.7 * inch,
-        leftMargin=0.7 * inch,
-        topMargin=0.6 * inch,
-        bottomMargin=0.6 * inch,
+        rightMargin=0.65 * inch,
+        leftMargin=0.65 * inch,
+        topMargin=0.55 * inch,
+        bottomMargin=0.55 * inch,
     )
     styles = getSampleStyleSheet()
-    story = [
-        Paragraph(f"Lakbay Trip Report: {_pdf_text(report.trip.title)}", styles["Title"]),
-        Paragraph(f"Generated at: {report.generated_at.isoformat()}", styles["Normal"]),
-        Spacer(1, 12),
-    ]
+    styles["Title"].textColor = colors.white
+    styles["Title"].fontName = "Helvetica-Bold"
+    styles["Title"].fontSize = 18
+    styles["Title"].leading = 22
+    styles["Heading2"].textColor = _LAKBAY_DEEP_TEAL
+    styles["Heading2"].fontName = "Helvetica-Bold"
+    styles["Heading2"].fontSize = 12.5
+    styles["Normal"].textColor = _LAKBAY_INK
+
+    generated_label = report.generated_at.strftime("%b %d, %Y · %I:%M %p UTC")
+    banner = Table(
+        [
+            [
+                Paragraph(
+                    f"<font color='#E3F1F2' size='8'><b>LAKBAY+ · DAVAO REGION ITINERARY DOSSIER</b></font><br/>"
+                    f"<font color='#FFFFFF' size='16'><b>{_pdf_text(report.trip.title)}</b></font><br/>"
+                    f"<font color='#E3F1F2' size='8.5'>Generated {escape(generated_label)}</font>",
+                    styles["Normal"],
+                )
+            ]
+        ],
+        colWidths=[7.2 * inch],
+    )
+    banner.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), _LAKBAY_DEEP_TEAL),
+                ("LINEBELOW", (0, 0), (-1, -1), 2.5, _LAKBAY_ORANGE),
+                ("LEFTPADDING", (0, 0), (-1, -1), 14),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 14),
+                ("TOPPADDING", (0, 0), (-1, -1), 12),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
+            ]
+        )
+    )
+    story = [banner, Spacer(1, 12)]
 
     _add_trip_overview(story, report, styles)
     _add_destinations(story, report, styles)
@@ -206,14 +247,16 @@ def _add_table(story: list, data, *, header: bool = True) -> None:
     table.setStyle(
         TableStyle(
             [
-                ("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
-                ("BACKGROUND", (0, 0), (-1, 0), colors.whitesmoke if header else colors.white),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.4, _LAKBAY_BORDER),
+                ("LINEABOVE", (0, 0), (-1, 0), 0.8, _LAKBAY_TEAL if header else _LAKBAY_BORDER),
+                ("BACKGROUND", (0, 0), (-1, 0), _LAKBAY_WASH if header else _LAKBAY_MIST),
+                ("TEXTCOLOR", (0, 0), (-1, 0), _LAKBAY_DEEP_TEAL if header else _LAKBAY_INK),
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold" if header else "Helvetica"),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 7),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
             ]
         )
     )

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import '../models/timeline_models.dart';
 import '../models/travel_models.dart';
+import '../models/weather_models.dart';
 import 'analytics_service.dart';
 import 'cloudinary_service.dart';
 import 'google_auth_service.dart';
@@ -1261,7 +1262,15 @@ class TravelRepository extends ChangeNotifier {
       }
     }
 
-    if (_heroTrip != null && _heroTrip!.id.startsWith('api_')) {
+    final featuredTrips = await apiCatalog.fetchFeaturedDestinations(limit: 10);
+    if (featuredTrips.isNotEmpty) {
+      for (final f in featuredTrips) {
+        _tripsById[f.id] = f;
+      }
+      _heroTrip = featuredTrips.first.copyWith(tag: 'TOP DAVAO PICK');
+      _rebuildDynamicDiscoverySections(featuredTrips);
+      changed = true;
+    } else if (_heroTrip != null && _heroTrip!.id.startsWith('api_')) {
       final updatedHero = _tripsById[_heroTrip!.id];
       if (updatedHero != null) {
         _heroTrip = updatedHero.copyWith(tag: _heroTrip!.tag);
@@ -1274,6 +1283,69 @@ class TravelRepository extends ChangeNotifier {
     if (changed) {
       notifyListeners();
     }
+  }
+
+  /// Rebuilds Explore discovery shelves dynamically from live catalog +
+  /// admin-curated featured picks so Admin edits/deactivations reflect immediately.
+  void _rebuildDynamicDiscoverySections(List<ExploreTrip> featured) {
+    final sections = <DiscoverySection>[];
+    if (featured.isNotEmpty) {
+      sections.add(
+        DiscoverySection(
+          id: 'top_davao_picks',
+          title: 'Top Davao Picks',
+          subtitle: 'Handpicked across Davao Region',
+          items: featured
+              .map(
+                (t) => DiscoverySectionItem(
+                  tripId: t.id,
+                  tag: t.tag ?? 'Place',
+                ),
+              )
+              .toList(),
+        ),
+      );
+    }
+
+    final byRegion = <String, List<ExploreTrip>>{};
+    for (final place in _allTrips) {
+      final region = place.regionName;
+      byRegion.putIfAbsent(region, () => []).add(place);
+    }
+    for (final entry in byRegion.entries) {
+      if (entry.value.isEmpty) continue;
+      sections.add(
+        DiscoverySection(
+          id: 'region_${entry.key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}',
+          title: entry.key,
+          subtitle: '${entry.value.length} places to explore',
+          items: entry.value
+              .take(8)
+              .map(
+                (t) => DiscoverySectionItem(
+                  tripId: t.id,
+                  tag: t.tag ?? 'Place',
+                ),
+              )
+              .toList(),
+        ),
+      );
+    }
+    if (sections.isNotEmpty) {
+      _discoverySections = sections;
+    }
+  }
+
+  Future<WeatherForecastBundle?> fetchDetailedWeather({
+    required double lat,
+    required double lng,
+  }) async {
+    if (!isSignedIn || !apiCatalog.isConfigured) return null;
+    return apiCatalog.getDetailedWeatherForecast(
+      _authSession!.accessToken,
+      lat: lat,
+      lng: lng,
+    );
   }
 
   /// Every field an admin can edit, so a change to any of them is applied.
@@ -1840,7 +1912,7 @@ class TravelRepository extends ChangeNotifier {
     final enriched = trip.copyWith(
       hotels: mergedHotels,
       avgTemp: weather != null
-          ? '${weather.tempC}°C${weather.condition.isEmpty ? '' : ' • ${weather.condition}'}'
+          ? '${formatTemperature(weather.tempC, temperatureUnit)}${weather.condition.isEmpty ? '' : ' • ${weather.condition}'}'
           : null,
       wmoWeatherCode: weather?.wmoCode,
       days: updatedDays,
@@ -4649,18 +4721,8 @@ class TravelRepository extends ChangeNotifier {
   }
 
   Future<void> _loadOnboarding() async {
-    try {
-      final raw = await rootBundle
-          .loadString('assets/onboarding/onboarding_config_fallback.json');
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      final steps = data['steps'] as List<dynamic>? ?? const [];
-      _onboardingSteps = steps
-          .whereType<Map<String, dynamic>>()
-          .map(OnboardingStep.fromJson)
-          .toList();
-    } catch (e) {
-      debugPrint('Failed to load onboarding: $e');
-    }
+    // Onboarding flow is driven natively by Lakbay UI & live Davao catalog.
+    _onboardingSteps = const [];
   }
 
   Map<String, dynamic>? _rawDiscoveryData;

@@ -261,6 +261,14 @@ class DestinationService:
 
         return [DestinationResponse.model_validate(item) for item in destinations]
 
+    async def list_featured_destinations(
+        self,
+        *,
+        limit: int = 10,
+    ) -> list[DestinationResponse]:
+        destinations = await self.destinations.list_featured(limit=limit)
+        return [DestinationResponse.model_validate(item) for item in destinations]
+
     async def get_destination(
         self,
         destination_id: int,

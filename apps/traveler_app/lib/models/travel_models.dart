@@ -1294,7 +1294,7 @@ class ItineraryTrip {
     this.wmoWeatherCode,
     this.startDate,
     required this.expertName,
-    this.expertAvatarAsset = 'assets/experts/carla.webp',
+    this.expertAvatarAsset = '',
     required this.expertTip,
     required this.days,
     required this.flights,

@@ -271,15 +271,16 @@ class ApiService {
         ),
       );
 
-  Future<List<dynamic>> getDestinations() async {
+  Future<List<dynamic>> getDestinations({bool includeInactive = false}) async {
     final records = <dynamic>[];
     var offset = 0;
     while (true) {
+      final suffix = includeInactive ? '&include_inactive=true' : '';
       final page = _list(
         await _request(
           'GET',
-          '/destinations?limit=100&offset=$offset',
-          authenticated: false,
+          '/destinations?limit=100&offset=$offset$suffix',
+          authenticated: includeInactive,
         ),
       );
       records.addAll(page);
@@ -716,6 +717,25 @@ class ApiService {
       data: const <String, dynamic>{},
     ),
   );
+
+  Future<Map<String, dynamic>> getEvaluationSummary({
+    int windowDays = 30,
+  }) async =>
+      _object(
+        await _request('GET', '/evaluation/summary?window_days=$windowDays'),
+      );
+
+  Future<List<dynamic>> getAppAssessments({
+    int windowDays = 30,
+    int limit = 50,
+    int offset = 0,
+  }) async =>
+      _list(
+        await _request(
+          'GET',
+          '/evaluation/app-assessments?window_days=$windowDays&limit=$limit&offset=$offset',
+        ),
+      );
 
   void close() => _client.close();
 }

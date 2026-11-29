@@ -33,6 +33,44 @@ class DestinationRepository:
 
         return list(result.scalars().all())
 
+    async def list_featured(self, *, limit: int = 10) -> "list[Destination]":
+        """Returns active featured destinations ordered by featured_rank ASC."""
+        featured_stmt = (
+            select(Destination)
+            .where(
+                Destination.is_active.is_(True),
+                Destination.is_featured.is_(True),
+            )
+            .order_by(
+                Destination.featured_rank.asc().nulls_last(),
+                Destination.destination_id.asc(),
+            )
+            .limit(limit)
+        )
+        featured = list((await self.session.execute(featured_stmt)).scalars().all())
+        if len(featured) >= limit:
+            return featured
+
+        seen_ids = {d.destination_id for d in featured}
+        fallback_stmt = (
+            select(Destination)
+            .where(Destination.is_active.is_(True))
+            .order_by(
+                Destination.route_ready.desc(),
+                Destination.image_url.is_(None).asc(),
+                Destination.destination_id.asc(),
+            )
+            .limit(limit + len(seen_ids))
+        )
+        for row in (await self.session.execute(fallback_stmt)).scalars().all():
+            if row.destination_id in seen_ids:
+                continue
+            featured.append(row)
+            seen_ids.add(row.destination_id)
+            if len(featured) >= limit:
+                break
+        return featured
+
     async def get_by_id(
         self,
         destination_id: int,
@@ -251,6 +289,11 @@ class DestinationRepository:
         if filters.group_friendly is not None:
             statement = statement.where(
                 Destination.group_friendly.is_(filters.group_friendly),
+            )
+
+        if filters.is_featured is not None:
+            statement = statement.where(
+                Destination.is_featured.is_(filters.is_featured),
             )
 
         return statement

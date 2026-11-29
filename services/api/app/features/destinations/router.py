@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import require_admin
+from app.core.dependencies import get_optional_current_user, require_admin
+from app.core.exceptions import LakbayAPIError
 from app.db.session import get_db_session
 from app.features.destinations.schemas import (
     DestinationActivitiesResponse,
@@ -56,9 +57,18 @@ async def list_destinations(
     family_friendly: bool | None = None,
     couple_friendly: bool | None = None,
     group_friendly: bool | None = None,
+    is_featured: bool | None = None,
+    include_inactive: bool = False,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
 ) -> list[DestinationResponse]:
+    if include_inactive and (current_user is None or current_user.role != "admin"):
+        raise LakbayAPIError(
+            "Admin access is required to view inactive destinations.",
+            code="admin_required",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
     filters = DestinationListQuery(
         search=search,
         district=district,
@@ -71,11 +81,30 @@ async def list_destinations(
         family_friendly=family_friendly,
         couple_friendly=couple_friendly,
         group_friendly=group_friendly,
+        is_featured=is_featured,
+        include_inactive=include_inactive,
         limit=limit,
         offset=offset,
     )
 
     return await DestinationService(session).list_destinations(filters)
+
+
+@router.get(
+    "/featured",
+    response_model=list[DestinationResponse],
+    summary="List featured Top Davao Picks",
+    description=(
+        "Public. Returns admin-curated featured destinations ordered by "
+        "featured_rank, falling back deterministically to active route-ready "
+        "catalog places so Top Davao Picks stays live with zero hardcoded IDs."
+    ),
+)
+async def list_featured_destinations(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: int = Query(default=10, ge=1, le=25),
+) -> list[DestinationResponse]:
+    return await DestinationService(session).list_featured_destinations(limit=limit)
 
 
 @router.post(

@@ -72,6 +72,8 @@ class DestinationBase(BaseModel):
         ge=0,
         le=MEDIA_MAX_DURATION_SECONDS,
     )
+    is_featured: bool = False
+    featured_rank: int | None = Field(default=None, ge=1, le=999)
 
     @field_validator("arrival_source_url")
     @classmethod
@@ -187,6 +189,8 @@ class DestinationUpdate(BaseModel):
         ge=0,
         le=MEDIA_MAX_DURATION_SECONDS,
     )
+    is_featured: bool | None = None
+    featured_rank: int | None = Field(default=None, ge=1, le=999)
     is_active: bool | None = None
 
     @field_validator("arrival_source_url")
@@ -298,6 +302,7 @@ class DestinationListQuery(BaseModel):
     family_friendly: bool | None = None
     couple_friendly: bool | None = None
     group_friendly: bool | None = None
+    is_featured: bool | None = None
     limit: int = Field(default=50, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
     include_inactive: bool = False

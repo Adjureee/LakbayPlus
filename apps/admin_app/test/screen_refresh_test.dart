@@ -47,8 +47,11 @@ void main() {
               200,
             );
           }
-          reads++;
-          return http.Response(jsonEncode([destination]), 200);
+          if (request.url.path.endsWith('/destinations')) {
+            reads++;
+            return http.Response(jsonEncode([destination]), 200);
+          }
+          return http.Response(jsonEncode({}), 200);
         }),
       );
       await mountScreen(tester, DashboardScreen(api: api));
@@ -71,8 +74,11 @@ void main() {
               200,
             );
           }
-          reads++;
-          return http.Response(jsonEncode([destination]), 200);
+          if (request.url.path.endsWith('/destinations')) {
+            reads++;
+            return http.Response(jsonEncode([destination]), 200);
+          }
+          return http.Response(jsonEncode({}), 200);
         }),
       );
       await mountScreen(tester, DestinationsScreen(api: api));

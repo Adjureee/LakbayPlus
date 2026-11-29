@@ -765,6 +765,35 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
               'Traveler feedback stays associated with its original trip. Administrative destination feedback inspection is not available yet.',
             ),
           ]),
+          _section('Top Davao Pick', [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    record['is_featured'] == true
+                        ? 'Featured in Top Davao Picks (reflects live in Traveler Explore).'
+                        : 'Not featured yet. Toggle on to surface in Top Davao Picks.',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                FilledButton.tonalIcon(
+                  onPressed: active && !_deactivating
+                      ? () => _toggleFeatured(record)
+                      : null,
+                  icon: Icon(
+                    record['is_featured'] == true
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                  ),
+                  label: Text(
+                    record['is_featured'] == true
+                        ? 'Remove from Top Picks'
+                        : 'Feature as Top Pick',
+                  ),
+                ),
+              ],
+            ),
+          ]),
           if (active)
             TextButton.icon(
               onPressed: _deactivating ? null : _deactivate,
@@ -809,6 +838,36 @@ class _DestinationsScreenState extends State<DestinationsScreen> {
       SelectableText(value),
     ],
   );
+
+  Future<void> _toggleFeatured(Map<String, dynamic> record) async {
+    final id = (record['destination_id'] ?? '').toString();
+    if (id.isEmpty) return;
+    final nextFeatured = record['is_featured'] != true;
+    try {
+      final updated = await _api.updateDestination(id, {
+        'is_featured': nextFeatured,
+      });
+      if (!mounted) return;
+      setState(() {
+        _selected = updated;
+        _future = _fetch();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            nextFeatured
+                ? '${_value(record, 'name')} featured in Top Davao Picks.'
+                : '${_value(record, 'name')} removed from Top Davao Picks.',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    }
+  }
 
   Future<void> _deactivate() async {
     final record = _selected!;

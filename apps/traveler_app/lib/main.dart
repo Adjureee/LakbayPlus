@@ -15,6 +15,7 @@ import 'screens/trip_detail_screen.dart';
 import 'services/travel_repository.dart';
 import 'theme/lakbay_theme.dart';
 import 'widgets/brand/lakbay_compass_mark.dart';
+import 'widgets/brand/lakbay_launch_splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,7 +102,7 @@ class _LakbayTravelAppState extends State<LakbayTravelApp>
           debugShowCheckedModeBanner: false,
           theme: LakbayTheme.lightTheme,
           home: !_repo.isInitialized
-              ? const _SplashLoadingScreen()
+              ? const LakbayLaunchSplash()
               : (!_repo.hasCompletedOnboarding
                   ? OnboardingScreen(repo: _repo)
                   : (!_repo.isSignedIn
@@ -109,27 +110,6 @@ class _LakbayTravelAppState extends State<LakbayTravelApp>
                       : MainNavigationShell(repo: _repo))),
         );
       },
-    );
-  }
-}
-
-class _SplashLoadingScreen extends StatelessWidget {
-  const _SplashLoadingScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: LakbayColors.tealDeep,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LakbayBrandWordmark(fontSize: 32, lightText: true, showTagline: true),
-            SizedBox(height: 24),
-            CircularProgressIndicator(color: LakbayColors.primary),
-          ],
-        ),
-      ),
     );
   }
 }
