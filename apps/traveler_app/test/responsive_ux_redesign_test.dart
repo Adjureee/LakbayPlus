@@ -115,19 +115,31 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('86°F'), findsOneWidget);
 
-      // Launch splash renders cleanly on every viewport
+      // Launch splash renders moving vehicle cleanly on every viewport
+      var splashDone = false;
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
             data: MediaQueryData(size: vp.size, disableAnimations: true),
-            child: const LakbayLaunchSplash(),
+            child: LakbayLaunchSplash(
+              onFinished: () => splashDone = true,
+            ),
           ),
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(tester.takeException(), isNull);
+      expect(find.byIcon(Icons.directions_car_filled_rounded), findsOneWidget);
+      expect(splashDone, isTrue);
 
-      // Post-Google setup gate renders cleanly on every viewport
+      // resetAccountData clears post-auth setup state so re-login prompts again
+      repo.completePostAuthSetup();
+      expect(repo.hasCompletedPostAuthSetup, isTrue);
+      repo.resetAccountData();
+      expect(repo.hasCompletedPostAuthSetup, isFalse);
+      expect(repo.needsPostAuthSetup, isFalse);
+
+      // Post-auth setup gate renders cleanly on every viewport
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(

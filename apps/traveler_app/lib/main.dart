@@ -5,6 +5,7 @@ import 'screens/home_chat_screen.dart';
 import 'screens/memories_screen.dart';
 import 'screens/my_trips_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/post_auth_setup_screen.dart';
 import 'screens/profile_screen.dart';
 import 'core/lakbay_motion.dart';
 import 'services/env_config.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
   final analytics = await FirebaseAnalyticsSetup.create();
   runApp(
     LakbayTravelApp(
+      showLaunchSplash: true,
       repository: TravelRepository(
         pushService: pushService,
         analytics: analytics,
@@ -37,8 +39,13 @@ Future<void> main() async {
 
 class LakbayTravelApp extends StatefulWidget {
   final TravelRepository? repository;
+  final bool showLaunchSplash;
 
-  const LakbayTravelApp({super.key, this.repository});
+  const LakbayTravelApp({
+    super.key,
+    this.repository,
+    this.showLaunchSplash = false,
+  });
 
   @override
   State<LakbayTravelApp> createState() => _LakbayTravelAppState();
@@ -48,6 +55,7 @@ class _LakbayTravelAppState extends State<LakbayTravelApp>
     with WidgetsBindingObserver {
   late TravelRepository _repo = widget.repository ?? TravelRepository();
   late bool _ownsRepo = widget.repository == null;
+  late bool _splashDone = !widget.showLaunchSplash;
 
   @override
   void initState() {
@@ -101,13 +109,24 @@ class _LakbayTravelAppState extends State<LakbayTravelApp>
           title: 'Lakbay+ — AI Travel Planner',
           debugShowCheckedModeBanner: false,
           theme: LakbayTheme.lightTheme,
-          home: !_repo.isInitialized
-              ? const LakbayLaunchSplash()
+          home: (!_repo.isInitialized || !_splashDone)
+              ? LakbayLaunchSplash(
+                  onFinished: () {
+                    if (mounted && !_splashDone) {
+                      setState(() => _splashDone = true);
+                    }
+                  },
+                )
               : (!_repo.hasCompletedOnboarding
                   ? OnboardingScreen(repo: _repo)
                   : (!_repo.isSignedIn
                       ? AuthScreen(repo: _repo, initialRegisterMode: false)
-                      : MainNavigationShell(repo: _repo))),
+                      : (_repo.needsPostAuthSetup
+                          ? PostAuthSetupScreen(
+                              repo: _repo,
+                              onFinished: _repo.completePostAuthSetup,
+                            )
+                          : MainNavigationShell(repo: _repo)))),
         );
       },
     );

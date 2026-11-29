@@ -159,6 +159,12 @@ class TravelRepository extends ChangeNotifier {
   bool _hasCompletedOnboarding = false;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
 
+  bool _hasCompletedPostAuthSetup = false;
+  bool get hasCompletedPostAuthSetup => _hasCompletedPostAuthSetup;
+
+  bool _needsPostAuthSetup = false;
+  bool get needsPostAuthSetup => _needsPostAuthSetup;
+
   String _locale = 'en';
   String get locale => _locale;
 
@@ -913,6 +919,7 @@ class TravelRepository extends ChangeNotifier {
     try {
       final payload = <String, dynamic>{
         'hasCompletedOnboarding': _hasCompletedOnboarding,
+        'hasCompletedPostAuthSetup': _hasCompletedPostAuthSetup,
         'locale': _locale,
         'aiLanguage': _aiLanguage,
         'currency': _currency,
@@ -959,6 +966,9 @@ class TravelRepository extends ChangeNotifier {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       _hasCompletedOnboarding =
           map['hasCompletedOnboarding'] as bool? ?? _hasCompletedOnboarding;
+      _hasCompletedPostAuthSetup =
+          map['hasCompletedPostAuthSetup'] as bool? ??
+              _hasCompletedPostAuthSetup;
       final savedLocale = map['locale'] as String?;
       if (savedLocale != null && savedLocale.isNotEmpty) _locale = savedLocale;
       final savedAiLang = map['aiLanguage'] as String?;
@@ -1467,6 +1477,11 @@ class TravelRepository extends ChangeNotifier {
     required String password,
   }) async {
     final session = await apiCatalog.login(email: email, password: password);
+    if (!_hasCompletedPostAuthSetup &&
+        selectedVibes.isEmpty &&
+        !locationSharingEnabled) {
+      _needsPostAuthSetup = true;
+    }
     _applyAuthSession(session);
     await syncTripsFromBackend();
   }
@@ -1483,6 +1498,8 @@ class TravelRepository extends ChangeNotifier {
       password: password,
       confirmPassword: confirmPassword,
     );
+    _hasCompletedPostAuthSetup = false;
+    _needsPostAuthSetup = true;
     _applyAuthSession(session);
   }
 
@@ -1513,6 +1530,12 @@ class TravelRepository extends ChangeNotifier {
     } on GoogleAccountNotRegistered catch (e) {
       e.idToken = idToken;
       rethrow;
+    }
+    if (confirmNewAccount ||
+        (!_hasCompletedPostAuthSetup &&
+            selectedVibes.isEmpty &&
+            !locationSharingEnabled)) {
+      _needsPostAuthSetup = true;
     }
     _applyAuthSession(session);
     await syncTripsFromBackend();
@@ -3382,8 +3405,20 @@ class TravelRepository extends ChangeNotifier {
     _clearUserSessionData();
     googleAuthService.signOut();
     _hasCompletedOnboarding = false;
+    _hasCompletedPostAuthSetup = false;
+    _needsPostAuthSetup = false;
+    locationSharingEnabled = false;
+    selectedVibes.clear();
     _activeNavIndex = 2;
     _prefs?.remove(_storageKey);
+    notifyListeners();
+  }
+
+  void completePostAuthSetup() {
+    _needsPostAuthSetup = false;
+    _hasCompletedPostAuthSetup = true;
+    _hasCompletedOnboarding = true;
+    _scheduleSaveState();
     notifyListeners();
   }
 

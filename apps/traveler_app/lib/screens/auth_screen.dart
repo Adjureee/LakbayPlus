@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../services/lakbay_api_catalog_service.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
-import 'post_auth_setup_screen.dart';
 
 /// Full-screen traveler authentication flow supporting Account Creation
 /// (`Create your account`) and Sign In (`Welcome back`), including Google Sign-In,
@@ -136,7 +135,6 @@ class _AuthScreenState extends State<AuthScreen> {
       _error = null;
     });
     try {
-      var isNewGoogleAccount = false;
       try {
         await widget.repo.signInWithGoogleBackend();
       } on GoogleAccountNotRegistered catch (notRegistered) {
@@ -152,7 +150,6 @@ class _AuthScreenState extends State<AuthScreen> {
           existingIdToken: notRegistered.idToken,
           confirmNewAccount: true,
         );
-        isNewGoogleAccount = true;
       }
       if (!mounted) return;
       setState(() => _googleBusy = false);
@@ -161,17 +158,6 @@ class _AuthScreenState extends State<AuthScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Signed in as $email')),
         );
-      }
-      if (isNewGoogleAccount) {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (setupCtx) => PostAuthSetupScreen(
-              repo: widget.repo,
-              onFinished: () => Navigator.of(setupCtx).pop(),
-            ),
-          ),
-        );
-        if (!mounted) return;
       }
       _completeAuth();
     } catch (e) {

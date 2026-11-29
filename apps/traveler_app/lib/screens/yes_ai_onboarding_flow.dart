@@ -157,7 +157,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
           initialRegisterMode: true,
           onAuthenticated: () {
             widget.repo.saveTripToMyTrips(trip);
-            widget.repo.completeOnboarding();
+            widget.repo.completePostAuthSetup();
             Navigator.of(navCtx).popUntil((route) => route.isFirst);
           },
         ),
