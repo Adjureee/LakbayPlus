@@ -1,8 +1,16 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, PositiveInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    PositiveInt,
+    field_validator,
+    model_validator,
+)
 
 from app.features.routes.schemas import TravelMode
 
@@ -15,6 +23,13 @@ Money = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
 DistanceKm = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
 
 
+class TripChecklistItem(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=200)
+    category: str | None = Field(default=None, max_length=60)
+    checked: bool = False
+
+
 class TripItineraryActivityCreate(BaseModel):
     activity_order: PositiveInt
     time: str | None = Field(default=None, max_length=20)
@@ -25,6 +40,13 @@ class TripItineraryActivityCreate(BaseModel):
     transportation_id: int | None = Field(default=None, ge=1)
     estimated_cost: Money = Decimal("0.00")
     notes: str | None = None
+    duration_minutes: int | None = Field(default=None, ge=5, le=1440)
+    category: str | None = Field(default=None, max_length=50)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+    why_this_fits: str | None = Field(default=None, max_length=300)
+    local_tip: str | None = Field(default=None, max_length=300)
+    is_pinned: bool = False
 
 
 class TripItineraryDayCreate(BaseModel):
@@ -93,12 +115,31 @@ class TripUpdate(BaseModel):
     estimated_total_cost: Money | None = None
     status: TripStatus | None = None
     notes: str | None = None
+    checklist: list[TripChecklistItem] | None = Field(default=None, max_length=100)
 
     @model_validator(mode="after")
     def validate_update_date_range(self) -> "TripUpdate":
         if self.start_date is not None and self.end_date is not None:
             _validate_date_range(self.start_date, self.end_date)
 
+        return self
+
+
+class TripItineraryReplaceRequest(BaseModel):
+    itinerary_days: list[TripItineraryDayCreate] = Field(
+        default_factory=list,
+        max_length=30,
+    )
+    destination_ids: list[PositiveInt] | None = Field(default=None, max_length=25)
+    estimated_total_cost: Money | None = None
+
+    @model_validator(mode="after")
+    def validate_itinerary_replace(self) -> "TripItineraryReplaceRequest":
+        if self.destination_ids is not None:
+            if not self.destination_ids:
+                raise ValueError("destination_ids cannot be empty when provided")
+            _require_unique_ids("destination_ids", self.destination_ids)
+        _require_unique_day_numbers(self.itinerary_days)
         return self
 
 
@@ -219,6 +260,13 @@ class TripItineraryActivityResponse(BaseModel):
     description: str | None
     estimated_cost: Decimal
     notes: str | None
+    duration_minutes: int | None = None
+    category: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    why_this_fits: str | None = None
+    local_tip: str | None = None
+    is_pinned: bool = False
 
 
 class TripItineraryDayResponse(BaseModel):
@@ -301,11 +349,19 @@ class TripListItemResponse(BaseModel):
     total_budget: Decimal
     estimated_total_cost: Decimal
     status: str
+    completed_at: datetime | None = None
     notes: str | None
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("completed_at", "created_at", "updated_at", mode="before")
+    @classmethod
+    def _ensure_utc_datetime(cls, value: object) -> object:
+        if isinstance(value, datetime) and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
 
 
 class TripResponse(TripListItemResponse):
@@ -313,6 +369,7 @@ class TripResponse(TripListItemResponse):
     itinerary_days: list[TripItineraryDayResponse]
     route: TripRouteResponse | None = None
     planning_snapshot: dict | None = None
+    checklist: list[TripChecklistItem] = Field(default_factory=list)
     members: list[TripMemberResponse] = Field(default_factory=list)
     tasks: list[TripTaskResponse] = Field(default_factory=list)
 

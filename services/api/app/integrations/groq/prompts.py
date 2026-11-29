@@ -73,6 +73,7 @@ def build_itinerary_messages(
     planning_preview: PlanningPreviewResponse | None = None,
     geo_analytics_context: dict[str, Any] | None = None,
     route_destination_order: tuple[int, ...] | None = None,
+    geographic_guidance: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
     system_prompt = (
         "You are Lakbay's itinerary planner for Davao Region travel. "
@@ -86,7 +87,8 @@ def build_itinerary_messages(
         "language": request.language,
         "rules": [
             f"Return exactly {option_count} options as ONE JSON object, nothing before or after, no markdown.",
-            "Keep it compact: activity `description` at most 140 characters, `notes` at most 80 characters or null, day `summary` one sentence. Never drop a selected destination to save space; shorten the wording instead.",
+            "Keep it crisp and rich: activity `description` up to 220 characters, `why_this_fits` one short personalized sentence (<=140 chars), `local_tip` a practical hours/weather/access tip (<=140 chars or null), `notes` <=80 chars or null, day `summary` one sentence. Never drop a selected destination to save space.",
+            "Include realistic `duration_minutes` (30-240), `category` ('sightseeing', 'food', 'transit', 'stay', or 'rest'), and `transit_buffer_minutes` between stops so consecutive start times do not overlap.",
             f"Each option must cover exactly {request.day_count} day(s).",
             "Every option must include an activity for each selected destination ID.",
             "Every day must contain at least one activity.",
@@ -118,6 +120,9 @@ def build_itinerary_messages(
                             "activities": [
                                 {
                                     "time": "08:00",
+                                    "duration_minutes": 120,
+                                    "category": "sightseeing",
+                                    "transit_buffer_minutes": 25,
                                     "title": "Activity title",
                                     "description": "Activity details",
                                     "destination_id": 1,
@@ -125,6 +130,8 @@ def build_itinerary_messages(
                                     "transportation_id": None,
                                     "estimated_cost": "100.00",
                                     "notes": "Optional short note",
+                                    "why_this_fits": "Matches your coastal nature preference",
+                                    "local_tip": "Arrive before 09:00 for cooler shade; bring rain poncho in afternoon",
                                 }
                             ],
                         }
@@ -159,6 +166,15 @@ def build_itinerary_messages(
             "Keep activities at a destination together before moving to the next stop. Consecutive activities at the same place count as one visit, including across days. A null destination_id does not count as a visit. Do not revisit an earlier stop after visiting a different destination.",
             "The start and any return leg are already in the route summary. Do not add them to the destination visit order or invent a destination ID for the origin.",
         ])
+
+    if geographic_guidance:
+        user_prompt["geographic_guidance"] = geographic_guidance
+        user_prompt["rules"].append(
+            "Respect geographic_guidance.suggested_day_clusters and consecutive_legs: "
+            "keep same-island and nearby-district stops grouped by day, avoid cross-province "
+            "backtracking, and leave realistic ferry crossing and pier wait buffers when "
+            "requires_ferry is true."
+        )
 
     return [
         {"role": "system", "content": system_prompt},
@@ -459,7 +475,8 @@ def build_chat_messages(
             "shows the place cards itself. Stage \"picking\": the traveler has "
             "chosen the places in `picked_places`; acknowledge them by name, say "
             "how many there are, and offer two next steps, add more or plan the "
-            "trip, without writing an itinerary. Do not write "
+            "trip, without writing an itinerary. When the traveler says to go "
+            "ahead and plan, use intent \"plan_trip\". Do not write "
             "activity_level, travel_start_date, prefers_quiet or priority_order "
             "in state_updates; the app records those from the traveler's taps."
             " CARD RULES. The app draws the cards and the server decides how "
@@ -685,7 +702,9 @@ def build_trip_draft_messages(
         "estimated_cost_php unless you are confident of the value; never invent "
         "coordinates, prices, schedules or phone numbers. Islands such as Samal and "
         "Talikud are reached by boat from a pier; mention the boat and name a pier "
-        "only if you know it. Respect the "
+        "only if you know it. Group each day within the same province or island "
+        "(keep Samal and Talikud stops together, and never combine distant areas like "
+        "Mati and Mt. Apo or Kapatagan in one day). Respect the "
         "starting point, vibes, and strict_budget. Reply in the traveler's language "
         "(English, Filipino, or Bisaya). If the traveler is only asking a question or "
         "still brainstorming, set should_create_itinerary to false and days to []; "

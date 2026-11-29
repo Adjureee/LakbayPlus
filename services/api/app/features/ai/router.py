@@ -12,9 +12,12 @@ from app.features.ai.schemas import (
     AIChatResponse,
     AIItineraryGenerateRequest,
     AIItineraryGenerateResponse,
+    AIItineraryRefineRequest,
+    AIItineraryRefineResponse,
     AITripDraftRequest,
     AITripDraftResponse,
 )
+from app.features.ai.refine_service import refine_itinerary_preview
 from app.features.ai.service import AIItineraryService
 from app.features.planning.dependencies import get_planning_route_limiter
 from app.features.routes.service import RouteService
@@ -79,6 +82,31 @@ async def generate_itinerary(
     route_service: Annotated[RouteService | None, Depends(get_ai_itinerary_route_service)],
 ) -> AIItineraryGenerateResponse:
     return await AIItineraryService(session, groq_client, route_service).generate_itinerary(
+        user=current_user,
+        data=data,
+    )
+
+
+@router.post(
+    "/itineraries/refine",
+    response_model=AIItineraryRefineResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Preview a scoped AI itinerary refinement",
+    description=(
+        "Protected endpoint that refines a single day, swaps a stop, adjusts "
+        "pace/budget, or applies a traveler instruction while preserving pinned "
+        "stops and returning a non-mutating before/after preview."
+    ),
+)
+async def refine_itinerary(
+    data: AIItineraryRefineRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    groq_client: Annotated[GroqClient, Depends(get_groq_client)],
+) -> AIItineraryRefineResponse:
+    return await refine_itinerary_preview(
+        session=session,
+        groq_client=groq_client,
         user=current_user,
         data=data,
     )

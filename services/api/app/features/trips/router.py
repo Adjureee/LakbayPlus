@@ -9,6 +9,7 @@ from app.features.trips.schemas import (
     TripCreate,
     TripFromAIOptionCreate,
     TripInvitationResponse,
+    TripItineraryReplaceRequest,
     TripListItemResponse,
     TripMemberCreate,
     TripMemberResponse,
@@ -176,6 +177,29 @@ async def update_trip(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TripResponse:
     return await TripService(session).update_trip(
+        user=current_user,
+        trip_id=trip_id,
+        data=data,
+    )
+
+
+@router.put(
+    "/{trip_id}/itinerary",
+    response_model=TripResponse,
+    summary="Replace trip itinerary days and stops",
+    description=(
+        "Protected endpoint for owners and organizers to persist day-by-day "
+        "itinerary edits (added catalog or custom stops, reordered or moved "
+        "stops, durations, pins, and costs) and recompute trip destinations."
+    ),
+)
+async def replace_trip_itinerary(
+    trip_id: int,
+    data: TripItineraryReplaceRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> TripResponse:
+    return await TripService(session).replace_trip_itinerary(
         user=current_user,
         trip_id=trip_id,
         data=data,

@@ -61,6 +61,11 @@ enum MapboxStylePreset {
     title: 'Coastal Light',
     subtitle: 'Minimalist Lakbay+ street map',
   ),
+  navigationDay(
+    id: 'navigation-day-v1',
+    title: 'Traffic',
+    subtitle: 'Daytime roads with live traffic',
+  ),
   navigationNight(
     id: 'navigation-night-v1',
     title: 'Night Nav',
@@ -130,6 +135,9 @@ class ExploreTrip {
   final String? whatToBring;
   final String? islandGroup;
   final String? stayDurationType;
+  final String? mediaUrl;
+  final String? mediaType;
+  final double? mediaDurationSeconds;
 
   /// The on-foot access trail drawn by an admin (an encoded polyline), or null
   /// when the place has none.
@@ -157,6 +165,9 @@ class ExploreTrip {
     this.whatToBring,
     this.islandGroup,
     this.stayDurationType,
+    this.mediaUrl,
+    this.mediaType,
+    this.mediaDurationSeconds,
     this.accessTrailPolyline,
   });
 
@@ -165,24 +176,35 @@ class ExploreTrip {
   bool get hasRemoteThumbnail =>
       thumbnailUrl.startsWith('http://') || thumbnailUrl.startsWith('https://');
 
+  bool get hasPlayableClip =>
+      (mediaUrl ?? '').startsWith('http') &&
+      (mediaType == 'gif' || mediaType == 'video');
+
+  bool get hasOvernightOption => (overnightFee ?? '').trim().isNotEmpty;
+
   String get localAssetPath => ownPhotoAssetFor(title);
 
-  /// Normalizes backend or CSV stay duration types into canonical keys.
-  String get normalizedStayDurationType => normalizeStayDurationType(
+  /// Normalizes backend or CSV stay duration types into canonical keys, or null
+  /// when the data does not explicitly specify one.
+  String? get normalizedStayDurationType => normalizeStayDurationType(
         stayDurationType,
         category: tag ?? '',
         overnightFee: overnightFee ?? '',
       );
 
   /// Human-friendly typical visit length label displayed on single-place cards.
-  String get stayDurationLabel => switch (normalizedStayDurationType) {
+  String? get stayDurationLabel => switch (normalizedStayDurationType) {
         'short' => '1–2 hrs',
         'half_day' => 'Half day',
         'full_day' => 'Full day',
-        'overnight' => 'Overnight',
+        'overnight' => 'Overnight stay',
         'multi_day' => 'Multi-day',
-        _ => 'Half day',
+        _ => null,
       };
+
+  /// Explicit clock metadata copy (never bare "Half day" or fabricated).
+  String? get typicalVisitLabel =>
+      stayDurationLabel == null ? null : 'Typical visit: $stayDurationLabel';
 
   /// Clean municipality/district subtitle for Explore place cards.
   String get municipalityLabel {
@@ -265,6 +287,9 @@ class ExploreTrip {
     String? thumbnailUrl,
     String? islandGroup,
     String? stayDurationType,
+    String? mediaUrl,
+    String? mediaType,
+    double? mediaDurationSeconds,
   }) {
     return ExploreTrip(
       locale: locale,
@@ -288,6 +313,10 @@ class ExploreTrip {
       whatToBring: whatToBring,
       islandGroup: islandGroup ?? this.islandGroup,
       stayDurationType: stayDurationType ?? this.stayDurationType,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
+      mediaType: mediaType ?? this.mediaType,
+      mediaDurationSeconds: mediaDurationSeconds ?? this.mediaDurationSeconds,
+      accessTrailPolyline: accessTrailPolyline,
     );
   }
 
@@ -313,7 +342,12 @@ class ExploreTrip {
         if (whatToBring != null) 'whatToBring': whatToBring,
         if (islandGroup != null) 'islandGroup': islandGroup,
         if (stayDurationType != null) 'stayDurationType': stayDurationType,
-        if (accessTrailPolyline != null) 'accessTrailPolyline': accessTrailPolyline,
+        if (mediaUrl != null) 'mediaUrl': mediaUrl,
+        if (mediaType != null) 'mediaType': mediaType,
+        if (mediaDurationSeconds != null)
+          'mediaDurationSeconds': mediaDurationSeconds,
+        if (accessTrailPolyline != null)
+          'accessTrailPolyline': accessTrailPolyline,
       };
 
   factory ExploreTrip.fromJson(Map<String, dynamic> json) {
@@ -340,17 +374,23 @@ class ExploreTrip {
       whatToBring: json['whatToBring'] as String?,
       islandGroup: json['islandGroup'] as String?,
       stayDurationType: json['stayDurationType'] as String?,
+      mediaUrl: json['mediaUrl'] as String?,
+      mediaType: json['mediaType'] as String?,
+      mediaDurationSeconds: (json['mediaDurationSeconds'] as num?)?.toDouble(),
     );
   }
 }
 
-/// Normalizes stay duration strings across DB, CSV, and API payloads.
-String normalizeStayDurationType(
+/// Normalizes explicit stay duration strings across DB, CSV, and API payloads.
+/// Returns null when empty or unknown instead of fabricating a duration.
+String? normalizeStayDurationType(
   String? raw, {
   String category = '',
   String overnightFee = '',
 }) {
-  final text = (raw ?? '').trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+  final cleanedRaw = (raw ?? '').trim().toLowerCase();
+  if (cleanedRaw.isEmpty) return null;
+  final text = cleanedRaw.replaceAll('-', '_').replaceAll(RegExp(r'\s+'), '_');
   if (text == 'short' ||
       text == 'half_day' ||
       text == 'full_day' ||
@@ -358,33 +398,21 @@ String normalizeStayDurationType(
       text == 'multi_day') {
     return text;
   }
-  if (text.contains('short') || (raw ?? '').toLowerCase().contains('1-2 hour')) {
+  if (text.contains('short') ||
+      cleanedRaw.contains('1-2 hour') ||
+      cleanedRaw.contains('1–2 hour') ||
+      text.contains('1_2_hour')) {
     return 'short';
   }
-  if (text.contains('half')) return 'half_day';
-  if (text.contains('full')) return 'full_day';
-  if (text.contains('multi')) return 'multi_day';
-  if (text.contains('overnight') || overnightFee.trim().isNotEmpty) {
-    return 'overnight';
+  if (text == 'half' || text.contains('half_day') || text.contains('half')) {
+    return 'half_day';
   }
-  final cat = category.toLowerCase();
-  if (cat.contains('museum') ||
-      cat.contains('church') ||
-      cat.contains('park') ||
-      cat.contains('plaza') ||
-      cat.contains('landmark') ||
-      cat.contains('viewpoint') ||
-      cat.contains('hot spring')) {
-    return 'short';
-  }
-  if (cat.contains('beach resort') ||
-      cat.contains('mountain resort') ||
-      cat.contains('waterfall') ||
-      cat.contains('cape')) {
+  if (text == 'full' || text.contains('full_day') || text.contains('full')) {
     return 'full_day';
   }
-  if (cat.contains('island')) return 'multi_day';
-  return 'half_day';
+  if (text.contains('multi')) return 'multi_day';
+  if (text.contains('overnight')) return 'overnight';
+  return null;
 }
 
 /// Curated multi-place starter route in Explore that pre-fills the Trip Tray.
@@ -559,11 +587,54 @@ class OnboardingStep {
   }
 }
 
+class TripChecklistItem {
+  final String id;
+  final String label;
+  final String? category;
+  final bool checked;
+
+  const TripChecklistItem({
+    required this.id,
+    required this.label,
+    this.category,
+    this.checked = false,
+  });
+
+  TripChecklistItem copyWith({
+    String? id,
+    String? label,
+    String? category,
+    bool? checked,
+  }) {
+    return TripChecklistItem(
+      id: id ?? this.id,
+      label: label ?? this.label,
+      category: category ?? this.category,
+      checked: checked ?? this.checked,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        if (category != null && category!.isNotEmpty) 'category': category,
+        'checked': checked,
+      };
+
+  factory TripChecklistItem.fromJson(Map<String, dynamic> json) =>
+      TripChecklistItem(
+        id: (json['id'] ?? '').toString(),
+        label: (json['label'] ?? '').toString(),
+        category: json['category']?.toString(),
+        checked: json['checked'] == true,
+      );
+}
+
 class ItineraryStop {
   final String time;
   final String title;
   final String description;
-  final String category; // 'sight', 'food', 'nature', 'stay'
+  final String category; // 'sightseeing', 'food', 'transit', 'stay', 'rest', 'sight', 'nature'
   final double costEstimateUsd;
   final double lat;
   final double lng;
@@ -574,6 +645,11 @@ class ItineraryStop {
   final double? travelFromPrevKm;
   final TransportMode? travelFromPrevMode;
   final bool isSeaCrossingFromPrev;
+  final int? durationMinutes;
+  final String? notes;
+  final String? whyThisFits;
+  final String? localTip;
+  final bool isPinned;
 
   const ItineraryStop({
     required this.time,
@@ -590,6 +666,11 @@ class ItineraryStop {
     this.travelFromPrevKm,
     this.travelFromPrevMode,
     this.isSeaCrossingFromPrev = false,
+    this.durationMinutes,
+    this.notes,
+    this.whyThisFits,
+    this.localTip,
+    this.isPinned = false,
   });
 
   ItineraryStop copyWith({
@@ -607,6 +688,11 @@ class ItineraryStop {
     double? travelFromPrevKm,
     TransportMode? travelFromPrevMode,
     bool? isSeaCrossingFromPrev,
+    int? durationMinutes,
+    String? notes,
+    String? whyThisFits,
+    String? localTip,
+    bool? isPinned,
   }) {
     return ItineraryStop(
       time: time ?? this.time,
@@ -625,6 +711,11 @@ class ItineraryStop {
       travelFromPrevMode: travelFromPrevMode ?? this.travelFromPrevMode,
       isSeaCrossingFromPrev:
           isSeaCrossingFromPrev ?? this.isSeaCrossingFromPrev,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      notes: notes ?? this.notes,
+      whyThisFits: whyThisFits ?? this.whyThisFits,
+      localTip: localTip ?? this.localTip,
+      isPinned: isPinned ?? this.isPinned,
     );
   }
 
@@ -646,6 +737,12 @@ class ItineraryStop {
           'travelFromPrevMode': travelFromPrevMode!.name,
         if (isSeaCrossingFromPrev)
           'isSeaCrossingFromPrev': isSeaCrossingFromPrev,
+        if (durationMinutes != null) 'durationMinutes': durationMinutes,
+        if (notes != null && notes!.isNotEmpty) 'notes': notes,
+        if (whyThisFits != null && whyThisFits!.isNotEmpty)
+          'whyThisFits': whyThisFits,
+        if (localTip != null && localTip!.isNotEmpty) 'localTip': localTip,
+        if (isPinned) 'isPinned': isPinned,
       };
 
   factory ItineraryStop.fromJson(Map<String, dynamic> json) => ItineraryStop(
@@ -665,6 +762,12 @@ class ItineraryStop {
             ? _transportModeFromName(json['travelFromPrevMode'] as String?)
             : null,
         isSeaCrossingFromPrev: json['isSeaCrossingFromPrev'] == true,
+        durationMinutes: (json['durationMinutes'] as num?)?.toInt() ??
+            (json['duration_minutes'] as num?)?.toInt(),
+        notes: json['notes'] as String?,
+        whyThisFits: (json['whyThisFits'] ?? json['why_this_fits']) as String?,
+        localTip: (json['localTip'] ?? json['local_tip']) as String?,
+        isPinned: json['isPinned'] == true || json['is_pinned'] == true,
       );
 }
 
@@ -879,6 +982,7 @@ class ItineraryDay {
     bool? isContinuationDay,
     String? continuationOfTitle,
     String? overloadWarning,
+    int? apiDestinationId,
   }) {
     return ItineraryDay(
       dayNumber: dayNumber ?? this.dayNumber,
@@ -894,7 +998,7 @@ class ItineraryDay {
       transportDuration: transportDuration ?? this.transportDuration,
       stops: stops ?? this.stops,
       recommendedHotel: recommendedHotel,
-      apiDestinationId: apiDestinationId,
+      apiDestinationId: apiDestinationId ?? this.apiDestinationId,
       visitHours: visitHours ?? this.visitHours,
       transitHours: transitHours ?? this.transitHours,
       totalHours: totalHours ?? this.totalHours,
@@ -1033,18 +1137,19 @@ class RoutePlanOptimizationSummary {
     this.roundtrip = false,
   });
 
-  String get methodLabel => switch (orderMethod) {
-        'exact_held_karp' => 'Exact Held-Karp',
-        'two_opt' => 'Adaptive NN + 2-opt',
-        'nearest_neighbor' => 'Nearest-Neighbor',
-        _ => 'Input order',
+  static String labelForMethod(String orderMethod) => switch (orderMethod) {
+        'exact_held_karp' || 'exact' => 'Shortest order',
+        'two_opt' || 'nearest_neighbor_2opt' || 'island_aware' =>
+          'Optimized order',
+        'nearest_neighbor' => 'Nearest stop first',
+        _ => 'Your stop order',
       };
 
+  String get methodLabel => labelForMethod(orderMethod);
+
   String get sourceLabel => switch (costSource) {
-        'osrm' => 'OSRM roads',
-        'mapbox' => 'Road routes',
-        'google_routes' => 'Google roads',
-        _ => 'On-device Haversine',
+        'osrm' || 'mapbox' || 'google_routes' => 'Road distances',
+        _ => 'Straight-line estimate',
       };
 
   String get savingsHeadline {
@@ -1110,6 +1215,9 @@ class ItineraryTrip {
   final double centerLng;
   final String heroAsset;
   final String? remoteImageUrl;
+  final String? mediaUrl;
+  final String? mediaType;
+  final double? mediaDurationSeconds;
   final String vibeTag;
   final String overviewText;
   final String bestMonths;
@@ -1147,10 +1255,22 @@ class ItineraryTrip {
   final bool isCatalogFallback;
   final String backendStatus; // planned | ongoing | completed | archived
   final DateTime? endDate;
+  final DateTime? completedAt;
+  final List<TripChecklistItem> checklist;
 
   bool get isArchived => backendStatus == 'archived';
+  bool get isCompleted => backendStatus == 'completed';
+  bool get isEndDatePassed {
+    final end = endDate;
+    if (end == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final endDay = DateTime(end.year, end.month, end.day);
+    return endDay.isBefore(today);
+  }
+
   bool get hasEnded =>
-      backendStatus == 'completed' ||
+      isCompleted ||
       (endDate != null && endDate!.isBefore(DateTime.now()));
 
   const ItineraryTrip({
@@ -1164,6 +1284,9 @@ class ItineraryTrip {
     required this.centerLng,
     required this.heroAsset,
     this.remoteImageUrl,
+    this.mediaUrl,
+    this.mediaType,
+    this.mediaDurationSeconds,
     required this.vibeTag,
     required this.overviewText,
     required this.bestMonths,
@@ -1198,6 +1321,8 @@ class ItineraryTrip {
     this.isCatalogFallback = false,
     this.backendStatus = 'planned',
     this.endDate,
+    this.completedAt,
+    this.checklist = const [],
   });
 
   int get totalEstimatedCostUsd {
@@ -1315,6 +1440,12 @@ class ItineraryTrip {
     bool? isCatalogFallback,
     String? backendStatus,
     DateTime? endDate,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+    List<TripChecklistItem>? checklist,
+    String? mediaUrl,
+    String? mediaType,
+    double? mediaDurationSeconds,
   }) {
     return ItineraryTrip(
       id: id,
@@ -1327,6 +1458,9 @@ class ItineraryTrip {
       centerLng: centerLng,
       heroAsset: heroAsset,
       remoteImageUrl: remoteImageUrl,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
+      mediaType: mediaType ?? this.mediaType,
+      mediaDurationSeconds: mediaDurationSeconds ?? this.mediaDurationSeconds,
       vibeTag: vibeTag,
       overviewText: overviewText,
       bestMonths: bestMonths,
@@ -1364,6 +1498,8 @@ class ItineraryTrip {
       isCatalogFallback: isCatalogFallback ?? this.isCatalogFallback,
       backendStatus: backendStatus ?? this.backendStatus,
       endDate: endDate ?? this.endDate,
+      completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+      checklist: checklist ?? this.checklist,
     );
   }
 
@@ -1378,6 +1514,10 @@ class ItineraryTrip {
         'centerLng': centerLng,
         'heroAsset': heroAsset,
         if (remoteImageUrl != null) 'remoteImageUrl': remoteImageUrl,
+        if (mediaUrl != null) 'mediaUrl': mediaUrl,
+        if (mediaType != null) 'mediaType': mediaType,
+        if (mediaDurationSeconds != null)
+          'mediaDurationSeconds': mediaDurationSeconds,
         'vibeTag': vibeTag,
         'overviewText': overviewText,
         'bestMonths': bestMonths,
@@ -1419,6 +1559,9 @@ class ItineraryTrip {
         if (isCatalogFallback) 'isCatalogFallback': true,
         if (backendStatus != 'planned') 'backendStatus': backendStatus,
         if (endDate != null) 'endDate': endDate!.toIso8601String(),
+        if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
+        if (checklist.isNotEmpty)
+          'checklist': checklist.map((c) => c.toJson()).toList(),
       };
 
   factory ItineraryTrip.fromJson(Map<String, dynamic> json) => ItineraryTrip(
@@ -1433,6 +1576,10 @@ class ItineraryTrip {
         heroAsset: json['heroAsset'] as String? ??
             'assets/home_backdrops/01-samal-island.jpg',
         remoteImageUrl: json['remoteImageUrl'] as String?,
+        mediaUrl: json['mediaUrl'] as String?,
+        mediaType: json['mediaType'] as String?,
+        mediaDurationSeconds:
+            (json['mediaDurationSeconds'] as num?)?.toDouble(),
         vibeTag: json['vibeTag'] as String? ?? 'Davao Region',
         overviewText: json['overviewText'] as String? ?? '',
         bestMonths: _unlessInvented(json['bestMonths'] as String?, 'Dec – May (Dry)'),
@@ -1500,6 +1647,13 @@ class ItineraryTrip {
         isCatalogFallback: json['isCatalogFallback'] == true,
         backendStatus: (json['backendStatus'] as String?) ?? 'planned',
         endDate: DateTime.tryParse((json['endDate'] ?? '').toString()),
+        completedAt: DateTime.tryParse(
+          (json['completedAt'] ?? json['completed_at'] ?? '').toString(),
+        ),
+        checklist: (json['checklist'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(TripChecklistItem.fromJson)
+            .toList(),
       );
 }
 

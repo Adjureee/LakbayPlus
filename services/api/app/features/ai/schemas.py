@@ -57,6 +57,10 @@ class AIItineraryGenerateRequest(BaseModel):
         return self
 
 
+ActivityCategory = Literal["sightseeing", "food", "transit", "stay", "rest"]
+AIItineraryRefineScope = Literal["day", "stop", "pace", "budget", "instruction"]
+
+
 class AIItineraryActivity(BaseModel):
     time: str = Field(min_length=1, max_length=20)
     title: str = Field(min_length=1, max_length=255)
@@ -67,6 +71,16 @@ class AIItineraryActivity(BaseModel):
     estimated_cost: Money = Decimal("0.00")
     cost_source: Literal["ai_draft_estimate"] = "ai_draft_estimate"
     notes: str | None = Field(default=None, max_length=1000)
+    duration_minutes: int | None = Field(default=None, ge=5, le=1440)
+    category: ActivityCategory | None = None
+    transit_buffer_minutes: int | None = Field(default=None, ge=0, le=720)
+    why_this_fits: str | None = Field(default=None, max_length=300)
+    local_tip: str | None = Field(default=None, max_length=300)
+    is_pinned: bool = False
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+    island_group: str | None = Field(default=None, max_length=50)
+    destination_name: str | None = Field(default=None, max_length=255)
 
 
 class AIItineraryDay(BaseModel):
@@ -107,6 +121,32 @@ class AIItineraryGenerateResponse(BaseModel):
     selected_generation_run_id: int | None = None
     planning_preview: PlanningPreviewResponse | None = None
     geo_analytics_context: dict[str, Any] | None = None
+
+
+class AIItineraryRefineRequest(BaseModel):
+    scope: AIItineraryRefineScope = "instruction"
+    instruction: str = Field(min_length=2, max_length=600)
+    days: list[AIItineraryDay] = Field(min_length=1, max_length=30)
+    destination_ids: list[PositiveInt] = Field(default_factory=list, max_length=25)
+    target_day_number: PositiveInt | None = None
+    target_activity_index: int | None = Field(default=None, ge=0, le=30)
+    pace: Literal["relaxed", "balanced", "packed"] | None = None
+    total_budget: Money | None = None
+    traveler_count: int = Field(default=1, ge=1, le=100)
+    language: AILanguage = "auto"
+
+
+class AIItineraryRefineResponse(BaseModel):
+    scope: AIItineraryRefineScope
+    change_summary: str
+    before_days: list[AIItineraryDay]
+    after_days: list[AIItineraryDay]
+    before_total_cost: Money
+    after_total_cost: Money
+    cost_delta: Decimal
+    preserved_pinned_titles: list[str] = Field(default_factory=list)
+    cost_source: Literal["ai_draft_estimate"] = "ai_draft_estimate"
+    model_id: str
 
 
 class AIChatMessage(BaseModel):
@@ -156,6 +196,27 @@ class AIPlanningStateUpdates(BaseModel):
     budget_includes: list[
         Literal["transport", "food", "accommodation", "activities", "fees"]
     ] | None = Field(default=None, max_length=5)
+
+    @field_validator("pace", mode="before")
+    @classmethod
+    def normalize_pace(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        normalized = value.strip().lower()
+        mapping = {
+            "moderate": "balanced",
+            "medium": "balanced",
+            "normal": "balanced",
+            "easy": "relaxed",
+            "slow": "relaxed",
+            "chill": "relaxed",
+            "leisure": "relaxed",
+            "fast": "packed",
+            "busy": "packed",
+            "full": "packed",
+            "intense": "packed",
+        }
+        return mapping.get(normalized, normalized)
 
     @model_validator(mode="after")
     def reject_null_non_clearable_fields(self) -> "AIPlanningStateUpdates":

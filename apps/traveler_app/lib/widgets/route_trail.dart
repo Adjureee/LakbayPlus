@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../models/travel_models.dart';
+import '../services/lakbay_api_catalog_service.dart';
 
 /// Travel category for a leg of a [RouteTrail].
 enum RouteTrailMode { road, sea, estimated }
@@ -32,6 +33,7 @@ class RouteTrailLeg {
   final List<RouteTrailPoint> points;
   final double startMeters;
   final double endMeters;
+  final List<String> congestionLevels;
 
   const RouteTrailLeg({
     required this.dayNumber,
@@ -39,6 +41,7 @@ class RouteTrailLeg {
     required this.points,
     required this.startMeters,
     required this.endMeters,
+    this.congestionLevels = const [],
   });
 
   double get lengthMeters => math.max(0.0, endMeters - startMeters);
@@ -104,6 +107,19 @@ class RouteTrail {
     return dayPalette[index];
   }
 
+  static Color colorForCongestion(
+    String level, {
+    required Color fallback,
+  }) {
+    return switch (level.trim().toLowerCase()) {
+      'low' || 'light' => const Color(0xFF2E7D4F),
+      'moderate' => const Color(0xFFF59E0B),
+      'heavy' => const Color(0xFFE65100),
+      'severe' => const Color(0xFFC62828),
+      _ => fallback,
+    };
+  }
+
   /// Approximate ground resolution (meters per logical pixel) at Web Mercator [zoom].
   static double metersPerPixel(double zoom, double centerLat) {
     final cosLat = math.cos(centerLat * math.pi / 180.0).abs().clamp(0.1, 1.0);
@@ -135,6 +151,8 @@ class RouteTrail {
     required List<RouteSegmentGeometry> segments,
     List<GeoPoint> roadGeometry = const [],
     List<GeoPoint> waypoints = const [],
+    List<String> congestionSegments = const [],
+    List<RoadRouteSegment> detailSegments = const [],
   }) {
     final allLatLng = <GeoPoint>[
       for (final s in segments) ...s.points,
@@ -167,8 +185,12 @@ class RouteTrail {
     var totalAnimatedMeters = 0.0;
 
     if (segments.isNotEmpty) {
+      final totalRoadSegs =
+          segments.where((s) => !s.isEstimated && !s.isSea).length;
+      var roadSegIdx = 0;
       var wpCursor = 0;
-      for (final seg in segments) {
+      for (var segIdx = 0; segIdx < segments.length; segIdx++) {
+        final seg = segments[segIdx];
         if (seg.points.length < 2) continue;
         // Infer monotonic day number from destination waypoints when available.
         var dayNum = 1;
@@ -188,15 +210,30 @@ class RouteTrail {
               bestIdx = wi;
             }
           }
-          if (bestDist <= 4000.0) {
+          if (bestDist <= 15000.0) {
             wpCursor = bestIdx;
+          } else {
+            final toLower = seg.toName.trim().toLowerCase();
+            if (toLower.isNotEmpty) {
+              for (var wi = wpCursor; wi < waypoints.length; wi++) {
+                final lbl = (waypoints[wi].label ?? '').trim().toLowerCase();
+                if (lbl.isNotEmpty &&
+                    (lbl == toLower || lbl.contains(toLower) || toLower.contains(lbl))) {
+                  wpCursor = wi;
+                  break;
+                }
+              }
+            }
           }
           dayNum = waypoints[wpCursor].dayNumber ??
               _parseDayFromLabel(waypoints[wpCursor].label) ??
               (wpCursor + 1);
         }
 
-        final mode = seg.isEstimated
+        final detailMatch =
+            segIdx < detailSegments.length ? detailSegments[segIdx] : null;
+        final isUnroutedMode = detailMatch?.mode == 'unrouted';
+        final mode = (seg.isEstimated || isUnroutedMode)
             ? RouteTrailMode.estimated
             : (seg.isSea ? RouteTrailMode.sea : RouteTrailMode.road);
 
@@ -221,6 +258,28 @@ class RouteTrail {
           continue;
         }
 
+        var legCongestion = const <String>[];
+        if (mode == RouteTrailMode.road) {
+          if (detailMatch != null && detailMatch.congestionSegments.isNotEmpty) {
+            legCongestion = detailMatch.congestionSegments;
+          } else if (congestionSegments.isNotEmpty && totalRoadSegs > 0) {
+            if (totalRoadSegs == 1) {
+              legCongestion = congestionSegments;
+            } else {
+              final startSlice =
+                  (roadSegIdx * congestionSegments.length) ~/ totalRoadSegs;
+              final endSlice =
+                  ((roadSegIdx + 1) * congestionSegments.length) ~/ totalRoadSegs;
+              if (endSlice > startSlice) {
+                legCongestion = congestionSegments.sublist(startSlice, endSlice);
+              } else if (roadSegIdx < congestionSegments.length) {
+                legCongestion = [congestionSegments[roadSegIdx]];
+              }
+            }
+          }
+          roadSegIdx++;
+        }
+
         final legStart = totalAnimatedMeters;
         final pts = <RouteTrailPoint>[projectGeo(seg.points.first, legStart)];
         for (var i = 1; i < seg.points.length; i++) {
@@ -238,6 +297,7 @@ class RouteTrail {
               points: pts,
               startMeters: legStart,
               endMeters: totalAnimatedMeters,
+              congestionLevels: legCongestion,
             ),
           );
         }
@@ -290,6 +350,7 @@ class RouteTrail {
             points: pts,
             startMeters: 0.0,
             endMeters: totalAnimatedMeters,
+            congestionLevels: congestionSegments,
           ),
         );
       } else {
@@ -335,9 +396,11 @@ class RouteTrail {
             );
             pts.add(projectGeo(sub[i], totalAnimatedMeters));
           }
-          final lastDay = animatedLegs.isNotEmpty
-              ? animatedLegs.last.dayNumber + 1
-              : 1;
+          final lastDay = waypoints.isNotEmpty
+              ? (waypoints.last.dayNumber ??
+                  _parseDayFromLabel(waypoints.last.label) ??
+                  (animatedLegs.isNotEmpty ? animatedLegs.last.dayNumber : 1))
+              : (animatedLegs.isNotEmpty ? animatedLegs.last.dayNumber : 1);
           animatedLegs.add(
             RouteTrailLeg(
               dayNumber: lastDay,
@@ -763,6 +826,8 @@ class RouteTrailPainter extends CustomPainter {
   final double currentDistanceMeters;
   final bool isSettled;
   final bool isDark;
+  final int? highlightedDayNumber;
+  final bool showTrafficColors;
 
   const RouteTrailPainter({
     required this.trail,
@@ -771,24 +836,29 @@ class RouteTrailPainter extends CustomPainter {
     required this.currentDistanceMeters,
     required this.isSettled,
     required this.isDark,
+    this.highlightedDayNumber,
+    this.showTrafficColors = false,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     // 1. Estimated (unrouted) legs are ALWAYS drawn statically dashed grey.
-    final estColor = RouteTrail.colorForDay(
+    final baseEstColor = RouteTrail.colorForDay(
       1,
       RouteTrailMode.estimated,
       isDark: isDark,
     );
-    final estPaint = Paint()
-      ..color = estColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round;
-    for (final (_, pts) in estimatedProjectedLegs) {
-      if (pts.length < 2) continue;
-      _drawDashedScreenPolyline(canvas, pts, estPaint, dash: 8.0, gap: 7.0);
+    for (final (leg, pts) in estimatedProjectedLegs) {
+      final safePts = _sanitizeScreenPoints(pts);
+      if (safePts.length < 2) continue;
+      final dimmed = highlightedDayNumber != null &&
+          leg.dayNumber != highlightedDayNumber;
+      final estPaint = Paint()
+        ..color = dimmed ? baseEstColor.withValues(alpha: 0.24) : baseEstColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = dimmed ? 1.8 : 2.4
+        ..strokeCap = StrokeCap.round;
+      _drawDashedScreenPolyline(canvas, safePts, estPaint, dash: 8.0, gap: 7.0);
     }
 
     if (animatedProjectedLegs.isEmpty) return;
@@ -802,18 +872,29 @@ class RouteTrailPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
       for (final (_, rawPts) in animatedProjectedLegs) {
-        final pts = RouteTrail.simplifyScreenPolyline(rawPts, tolerancePx: 1.0);
+        final safeRaw = _sanitizeScreenPoints(rawPts);
+        final pts = RouteTrail.simplifyScreenPolyline(safeRaw, tolerancePx: 1.0);
         if (pts.length < 2) continue;
         canvas.drawPath(_buildPath(pts), ghostPaint);
       }
     }
 
-    // 3. Draw each animated road or sea leg up to currentDistanceMeters.
+    // 3. Draw each animated road or sea leg up to currentDistanceMeters,
+    // drawing non-highlighted days underneath when a day filter is active.
     final effectiveMeters =
         isSettled ? trail.totalAnimatedMeters : currentDistanceMeters;
+    final orderedLegs = highlightedDayNumber == null
+        ? animatedProjectedLegs
+        : [
+            for (final entry in animatedProjectedLegs)
+              if (entry.$1.dayNumber != highlightedDayNumber) entry,
+            for (final entry in animatedProjectedLegs)
+              if (entry.$1.dayNumber == highlightedDayNumber) entry,
+          ];
 
-    for (final (leg, rawPts) in animatedProjectedLegs) {
-      final pts = RouteTrail.simplifyScreenPolyline(rawPts, tolerancePx: 1.0);
+    for (final (leg, rawPts) in orderedLegs) {
+      final safeRaw = _sanitizeScreenPoints(rawPts);
+      final pts = RouteTrail.simplifyScreenPolyline(safeRaw, tolerancePx: 1.0);
       if (pts.length < 2) continue;
       final legLen = leg.lengthMeters;
       if (legLen <= 0.0 || effectiveMeters < leg.startMeters) continue;
@@ -827,19 +908,23 @@ class RouteTrailPainter extends CustomPainter {
       final revealedPath = legProgress >= 0.9999
           ? fullPath
           : RouteTrail.trimmedPath(fullPath, legProgress);
-      final legColor =
+      final isDimmed = highlightedDayNumber != null &&
+          leg.dayNumber != highlightedDayNumber;
+      final rawColor =
           RouteTrail.colorForDay(leg.dayNumber, leg.mode, isDark: isDark);
+      final legColor =
+          isDimmed ? rawColor.withValues(alpha: 0.24) : rawColor;
 
       if (leg.mode == RouteTrailMode.sea) {
         final casingPaint = Paint()
-          ..color = Colors.white.withValues(alpha: 0.88)
+          ..color = Colors.white.withValues(alpha: isDimmed ? 0.30 : 0.88)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 6.2
+          ..strokeWidth = isDimmed ? 4.2 : 6.2
           ..strokeCap = StrokeCap.round;
         final seaPaint = Paint()
           ..color = legColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.8
+          ..strokeWidth = isDimmed ? 2.6 : 3.8
           ..strokeCap = StrokeCap.round;
         _drawDashedPath(canvas, revealedPath, casingPaint, dash: 10.0, gap: 6.0);
         _drawDashedPath(canvas, revealedPath, seaPaint, dash: 10.0, gap: 6.0);
@@ -850,23 +935,37 @@ class RouteTrailPainter extends CustomPainter {
       canvas.drawPath(
         revealedPath,
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.90)
+          ..color = Colors.white.withValues(alpha: isDimmed ? 0.35 : 0.90)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 6.8
+          ..strokeWidth = isDimmed ? 4.4 : 6.8
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
 
-      if (isSettled || legProgress >= 0.9999) {
-        canvas.drawPath(
-          revealedPath,
-          Paint()
-            ..color = legColor
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 4.2
-            ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round,
-        );
+      final hasTrafficColors = showTrafficColors &&
+          !isDimmed &&
+          leg.congestionLevels.any((c) => c != 'unknown' && c.isNotEmpty);
+
+      if (isSettled || legProgress >= 0.9999 || isDimmed) {
+        if (hasTrafficColors) {
+          _drawCongestionSpans(
+            canvas,
+            revealedPath,
+            levels: leg.congestionLevels,
+            fallbackColor: legColor,
+            strokeWidth: 4.2,
+          );
+        } else {
+          canvas.drawPath(
+            revealedPath,
+            Paint()
+              ..color = legColor
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = isDimmed ? 2.6 : 4.2
+              ..strokeCap = StrokeCap.round
+              ..strokeJoin = StrokeJoin.round,
+          );
+        }
       } else {
         // Active drawing head: solid settled core + ~15% faded leading tail.
         final metrics = revealedPath.computeMetrics().toList();
@@ -980,6 +1079,17 @@ class RouteTrailPainter extends CustomPainter {
     }
   }
 
+  static List<Offset> _sanitizeScreenPoints(List<Offset> pts) {
+    return [
+      for (final p in pts)
+        if (p.dx.isFinite &&
+            p.dy.isFinite &&
+            p.dx.abs() < 1e6 &&
+            p.dy.abs() < 1e6)
+          p,
+    ];
+  }
+
   static void _drawDashedPath(
     Canvas canvas,
     Path path,
@@ -988,10 +1098,52 @@ class RouteTrailPainter extends CustomPainter {
     double gap = 6.0,
   }) {
     for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += dash + gap) {
-        final end = math.min(d + dash, metric.length);
-        canvas.drawPath(metric.extractPath(d, end), paint);
+      final len = metric.length;
+      if (!len.isFinite || len <= 0.0) continue;
+      final step = math.max(dash + gap, len / 400.0);
+      final effectiveDash = math.min(dash, step * 0.65);
+      for (var d = 0.0; d < len; d += step) {
+        final end = math.min(d + effectiveDash, len);
+        if (end > d) {
+          canvas.drawPath(metric.extractPath(d, end), paint);
+        }
       }
+    }
+  }
+
+  static void _drawCongestionSpans(
+    Canvas canvas,
+    Path path, {
+    required List<String> levels,
+    required Color fallbackColor,
+    required double strokeWidth,
+  }) {
+    if (levels.isEmpty) return;
+    final metrics = path.computeMetrics().toList();
+    final totalLen = metrics.fold<double>(0.0, (sum, m) => sum + m.length);
+    if (!totalLen.isFinite || totalLen <= 0.5) return;
+
+    final n = levels.length;
+    var i = 0;
+    while (i < n) {
+      final level = levels[i];
+      var j = i + 1;
+      while (j < n && levels[j] == level) {
+        j++;
+      }
+      final startDist = (i / n) * totalLen;
+      final endDist = (j / n) * totalLen;
+      final spanPath = _extractSpan(metrics, startDist, endDist);
+      canvas.drawPath(
+        spanPath,
+        Paint()
+          ..color = RouteTrail.colorForCongestion(level, fallback: fallbackColor)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      i = j;
     }
   }
 
@@ -1000,6 +1152,8 @@ class RouteTrailPainter extends CustomPainter {
       oldDelegate.currentDistanceMeters != currentDistanceMeters ||
       oldDelegate.isSettled != isSettled ||
       oldDelegate.isDark != isDark ||
+      oldDelegate.highlightedDayNumber != highlightedDayNumber ||
+      oldDelegate.showTrafficColors != showTrafficColors ||
       oldDelegate.trail != trail ||
       oldDelegate.animatedProjectedLegs != animatedProjectedLegs ||
       oldDelegate.estimatedProjectedLegs != estimatedProjectedLegs;

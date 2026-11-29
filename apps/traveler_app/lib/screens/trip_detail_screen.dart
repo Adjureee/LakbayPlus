@@ -4,9 +4,15 @@ import '../models/travel_models.dart';
 import '../services/mapbox_service.dart';
 import '../services/route_summary.dart';
 import '../services/travel_repository.dart';
+import '../services/trip_itinerary_controller.dart';
 import '../theme/lakbay_theme.dart';
-import '../widgets/lakbay_image.dart';
+import '../widgets/lakbay_destination_media.dart';
 import '../widgets/lakbay_mapbox_widget.dart';
+import '../widgets/planner/ai_refine_diff_sheet.dart';
+import '../widgets/planner/catalog_stop_picker_sheet.dart';
+import '../widgets/planner/stop_editor_sheet.dart';
+import '../widgets/planner/trip_timeline_drawer.dart';
+import '../widgets/route_trail.dart';
 import '../widgets/trip_management_sheets.dart';
 import 'trip_route_map_screen.dart';
 import '../services/access_notices.dart';
@@ -39,7 +45,11 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   late String _selectedTravelMode = widget.repo.preferredTravelMode;
   BackendRouteResult? _route;
   List<String> _routeWarnings = const [];
-  final Set<String> _packedItems = {};
+  bool _updatingStatus = false;
+  final GlobalKey<LakbayMapboxMapState> _desktopMapKey =
+      GlobalKey<LakbayMapboxMapState>();
+  int? _focusedDayNumber;
+  String? _focusedMarkerId;
 
   ItineraryTrip get _activeTrip => _liveTrip ?? widget.trip;
 
@@ -163,98 +173,204 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   }
 
   Future<void> _handleAiRefine(String instruction) async {
-    setState(() => _isRefining = true);
-    final refined = await widget.repo.refineTripWithAi(_activeTrip, instruction);
-    if (!mounted) return;
-    setState(() {
-      if (refined != null) _liveTrip = refined;
-      _isRefining = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          refined != null
-              ? 'Updated itinerary: "$instruction"'
-              : 'AI refinement saved locally — inspect or customize stops below.',
-        ),
-        backgroundColor: LakbayColors.tealDeep,
-      ),
+    final previous = _activeTrip;
+    final refined = await AiRefineDiffSheet.show(
+      context,
+      repo: widget.repo,
+      trip: previous,
+      initialInstruction: instruction,
+    );
+    if (refined == null || !mounted) return;
+    await _applyItineraryMutation(
+      refined,
+      undoLabel: 'Applied AI refinement.',
+      previousTrip: previous,
     );
   }
 
+  Future<void> _applyItineraryMutation(
+    ItineraryTrip nextTrip, {
+    bool refreshRoute = true,
+    String? undoLabel,
+    ItineraryTrip? previousTrip,
+  }) async {
+    setState(() => _liveTrip = nextTrip);
+    final result = await widget.repo.persistTripItinerary(nextTrip);
+    if (refreshRoute && mounted) {
+      _loadRoute();
+    }
+    if (!mounted) return;
+    if (undoLabel != null && previousTrip != null) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(undoLabel),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => _applyItineraryMutation(
+              previousTrip,
+              refreshRoute: refreshRoute,
+            ),
+          ),
+        ),
+      );
+    } else if (result.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.error!)),
+      );
+    }
+  }
+
   Future<void> _showAddStopDialog(int dayIndex) async {
-    final timeCtrl = TextEditingController(text: '02:00 PM');
-    final titleCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final added = await showDialog<bool>(
+    final day = _activeTrip.days[dayIndex];
+    final stop = await CatalogStopPickerSheet.show(
+      context,
+      catalog: widget.repo.allTrips,
+      dayNumber: day.dayNumber,
+      defaultLat: day.lat,
+      defaultLng: day.lng,
+    );
+    if (stop == null || !mounted) return;
+    final previous = _activeTrip;
+    final nextTrip = TripItineraryController.addStop(
+      previous,
+      dayIndex: dayIndex,
+      stop: stop,
+    );
+    await _applyItineraryMutation(
+      nextTrip,
+      undoLabel: 'Added "${stop.title}" to Day ${day.dayNumber}.',
+      previousTrip: previous,
+    );
+  }
+
+  Future<void> _editStop(int dayIndex, int stopIndex) async {
+    final day = _activeTrip.days[dayIndex];
+    final stop = day.stops[stopIndex];
+    final updated = await StopEditorSheet.show(
+      context,
+      stop: stop,
+      currentDayIndex: dayIndex,
+      totalDays: _activeTrip.days.length,
+      onMoveToDay: (targetDayIdx) => _moveStopToDay(
+        fromDayIndex: dayIndex,
+        stopIndex: stopIndex,
+        toDayIndex: targetDayIdx,
+      ),
+    );
+    if (updated == null || !mounted) return;
+    final previous = _activeTrip;
+    final nextTrip = TripItineraryController.updateStop(
+      previous,
+      dayIndex: dayIndex,
+      stopIndex: stopIndex,
+      updatedStop: updated,
+    );
+    await _applyItineraryMutation(nextTrip, previousTrip: previous);
+  }
+
+  void _moveStopToDay({
+    required int fromDayIndex,
+    required int stopIndex,
+    required int toDayIndex,
+  }) {
+    final previous = _activeTrip;
+    final stopTitle = previous.days[fromDayIndex].stops[stopIndex].title;
+    final nextTrip = TripItineraryController.moveStopToDay(
+      previous,
+      fromDayIndex: fromDayIndex,
+      stopIndex: stopIndex,
+      toDayIndex: toDayIndex,
+    );
+    _applyItineraryMutation(
+      nextTrip,
+      undoLabel: 'Moved "$stopTitle" to Day ${toDayIndex + 1}.',
+      previousTrip: previous,
+    );
+  }
+
+  void _reorderStop(int dayIndex, int oldIndex, int newIndex) {
+    final previous = _activeTrip;
+    final nextTrip = TripItineraryController.reorderStopInDay(
+      previous,
+      dayIndex: dayIndex,
+      oldIndex: oldIndex,
+      newIndex: newIndex,
+    );
+    if (identical(nextTrip, previous)) return;
+    _applyItineraryMutation(nextTrip, previousTrip: previous);
+  }
+
+  void _toggleStopPin(int dayIndex, int stopIndex) {
+    final previous = _activeTrip;
+    final nextTrip = TripItineraryController.toggleStopPin(
+      previous,
+      dayIndex: dayIndex,
+      stopIndex: stopIndex,
+    );
+    _applyItineraryMutation(nextTrip, refreshRoute: false);
+  }
+
+  void _removeStop(int dayIndex, int stopIndex) {
+    final previous = _activeTrip;
+    final stopTitle = previous.days[dayIndex].stops[stopIndex].title;
+    final nextTrip = TripItineraryController.removeStop(
+      previous,
+      dayIndex: dayIndex,
+      stopIndex: stopIndex,
+    );
+    _applyItineraryMutation(
+      nextTrip,
+      undoLabel: 'Removed "$stopTitle".',
+      previousTrip: previous,
+    );
+  }
+
+  void _toggleChecklistItem(String itemId, String label) {
+    final nextTrip = TripItineraryController.toggleChecklistItem(
+      _activeTrip,
+      itemId: itemId,
+      fallbackLabel: label,
+      fallbackCategory: 'Packing',
+    );
+    setState(() => _liveTrip = nextTrip);
+    widget.repo.persistTripChecklist(nextTrip);
+  }
+
+  Future<void> _showAddChecklistItemDialog() async {
+    final ctrl = TextEditingController();
+    final added = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Add Stop to Day ${dayIndex + 1}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: timeCtrl,
-              decoration: const InputDecoration(labelText: 'Time (e.g. 02:00 PM)'),
-            ),
-            TextField(
-              controller: titleCtrl,
-              decoration: const InputDecoration(labelText: 'Stop Name'),
-            ),
-            TextField(
-              controller: descCtrl,
-              decoration: const InputDecoration(labelText: 'Notes / Activity'),
-            ),
-          ],
+        title: const Text('Add Packing Item'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'e.g. Dry bag, Power bank',
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Add Stop'),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('Add'),
           ),
         ],
       ),
     );
-    if (added == true && titleCtrl.text.trim().isNotEmpty) {
-      final days = List<ItineraryDay>.from(_activeTrip.days);
-      final day = days[dayIndex];
-      final updatedStops = List<ItineraryStop>.from(day.stops)
-        ..add(
-          ItineraryStop(
-            time: timeCtrl.text.trim().isNotEmpty ? timeCtrl.text.trim() : '02:00 PM',
-            title: titleCtrl.text.trim(),
-            description: descCtrl.text.trim().isNotEmpty
-                ? descCtrl.text.trim()
-                : 'Custom Davao Region stop added by traveler.',
-            category: 'Custom',
-            costEstimateUsd: 8,
-            lat: day.lat,
-            lng: day.lng,
-          ),
-        );
-      days[dayIndex] = day.copyWith(stops: updatedStops);
-      final nextTrip = _activeTrip.copyWith(days: days);
-      setState(() => _liveTrip = nextTrip);
-      widget.repo.updateTripDetails(nextTrip);
-    }
-    timeCtrl.dispose();
-    titleCtrl.dispose();
-    descCtrl.dispose();
-  }
-
-  void _removeStop(int dayIndex, int stopIndex) {
-    final days = List<ItineraryDay>.from(_activeTrip.days);
-    final day = days[dayIndex];
-    if (day.stops.length <= 1) return;
-    final updatedStops = List<ItineraryStop>.from(day.stops)..removeAt(stopIndex);
-    days[dayIndex] = day.copyWith(stops: updatedStops);
-    final nextTrip = _activeTrip.copyWith(days: days);
+    ctrl.dispose();
+    if (added == null || added.isEmpty || !mounted) return;
+    final nextTrip = TripItineraryController.addChecklistItem(
+      _activeTrip,
+      label: added,
+      category: 'Packing',
+    );
     setState(() => _liveTrip = nextTrip);
-    widget.repo.updateTripDetails(nextTrip);
+    widget.repo.persistTripChecklist(nextTrip);
   }
 
   @override
@@ -345,12 +461,445 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     }
   }
 
-  void _openFullRouteMap() {
+  void _openFullRouteMap({int? dayIndex, String? stopId}) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            TripRouteMapScreen(trip: _activeTrip, repo: widget.repo),
+        builder: (_) => TripRouteMapScreen(
+          trip: _activeTrip,
+          repo: widget.repo,
+          initialDayIndex: dayIndex,
+          initialStopId: stopId,
+        ),
       ),
+    );
+  }
+
+  List<SeaCrossingInfo> _effectiveCrossings(ItineraryTrip trip) {
+    final routeCrossings = _route?.seaCrossings ?? const <SeaCrossingInfo>[];
+    return routeCrossings.isNotEmpty ? routeCrossings : trip.seaCrossings;
+  }
+
+  List<LakbayMapMarker> _pierMarkersForTrip(ItineraryTrip trip) {
+    final markers = <LakbayMapMarker>[];
+    final seen = <String>{};
+    for (final crossing in _effectiveCrossings(trip)) {
+      for (final (name, lat, lng) in [
+        (crossing.boardPort, crossing.boardLat, crossing.boardLng),
+        (crossing.landPort, crossing.landLat, crossing.landLng),
+      ]) {
+        if (!seen.add(name)) continue;
+        markers.add(
+          LakbayMapMarker(
+            id: 'pier_${markers.length}',
+            lat: lat,
+            lng: lng,
+            badgeText: '⚓',
+            title: name,
+            subtitle: crossing.vesselLabel,
+            isCompact: true,
+            isFerryPier: true,
+          ),
+        );
+      }
+    }
+    return markers;
+  }
+
+  List<LakbayMapMarker> _buildTripMapMarkers(
+    ItineraryTrip trip, {
+    int? activeDayNumber,
+  }) {
+    final stopMarkers = <LakbayMapMarker>[];
+    for (final day in trip.days) {
+      if (day.isContinuationDay) continue;
+      final media = widget.repo.resolveDayMarkerMedia(trip, day);
+      final dayStops = day.stops.where((s) => s.category != 'stay').toList();
+      if (dayStops.isNotEmpty) {
+        for (var sIdx = 0; sIdx < dayStops.length; sIdx++) {
+          final stop = dayStops[sIdx];
+          final badge = dayStops.length == 1
+              ? 'D${day.dayNumber}'
+              : 'D${day.dayNumber}.${sIdx + 1}';
+          stopMarkers.add(
+            LakbayMapMarker(
+              id: 'stop_${day.dayNumber}_$sIdx',
+              lat: stop.lat,
+              lng: stop.lng,
+              badgeText: badge,
+              title: stop.title,
+              subtitle: stop.description.isNotEmpty
+                  ? stop.description
+                  : day.cityTitle,
+              imageUrl: media.imageUrl,
+              imageAsset: media.imageAsset,
+              dayNumber: day.dayNumber,
+            ),
+          );
+        }
+      } else {
+        stopMarkers.add(
+          LakbayMapMarker(
+            id: 'day_${day.dayNumber}',
+            lat: day.lat,
+            lng: day.lng,
+            badgeText: 'D${day.dayNumber}',
+            title: day.cityTitle,
+            subtitle: day.summary,
+            imageUrl: media.imageUrl,
+            imageAsset: media.imageAsset,
+            dayNumber: day.dayNumber,
+          ),
+        );
+      }
+    }
+    final defaultActiveDay = activeDayNumber ??
+        (trip.days.isNotEmpty ? trip.days.first.dayNumber : null);
+    return [
+      for (var i = 0; i < stopMarkers.length; i++)
+        LakbayMapMarker(
+          id: stopMarkers[i].id,
+          lat: stopMarkers[i].lat,
+          lng: stopMarkers[i].lng,
+          badgeText: stopMarkers[i].badgeText,
+          title: stopMarkers[i].title,
+          subtitle: stopMarkers[i].subtitle,
+          imageUrl: stopMarkers[i].imageUrl,
+          imageAsset: stopMarkers[i].imageAsset,
+          dayNumber: stopMarkers[i].dayNumber,
+          isPrimary: defaultActiveDay != null
+              ? stopMarkers[i].dayNumber == defaultActiveDay
+              : i == 0,
+          isOrigin: i == 0,
+          isDestination: i == stopMarkers.length - 1,
+        ),
+      ..._pierMarkersForTrip(trip),
+      if (widget.repo.originLat != null && widget.repo.originLng != null)
+        LakbayMapMarker(
+          id: 'user_gps',
+          lat: widget.repo.originLat!,
+          lng: widget.repo.originLng!,
+          title: 'You (${widget.repo.effectiveOriginLabel})',
+          isUserLocation: true,
+        ),
+    ];
+  }
+
+  (double lat, double lng, double zoom) _overviewCameraFrame(
+    ItineraryTrip trip,
+  ) {
+    final segments = _route != null && _route!.segments.isNotEmpty
+        ? _route!.segments
+        : trip.routeSegments;
+    final originLat = widget.repo.originLat;
+    final originLng = widget.repo.originLng;
+    final waypoints = trip.routeWaypoints;
+    final hasNearbyOrigin = originLat != null &&
+        originLng != null &&
+        (waypoints.isEmpty ||
+            waypoints.any(
+              (p) =>
+                  MapboxService.haversineKm(
+                    p.lat,
+                    p.lng,
+                    originLat,
+                    originLng,
+                  ) <=
+                  120.0,
+            ));
+    final previewBoundsPts = <GeoPoint>[
+      ...waypoints,
+      for (final seg in segments) ...seg.points,
+      if (hasNearbyOrigin) GeoPoint(lat: originLat, lng: originLng),
+    ];
+    if (previewBoundsPts.isEmpty) {
+      return (trip.centerLat, trip.centerLng, 8.4);
+    }
+    return MapboxService.computeBoundsCenterAndZoom(previewBoundsPts);
+  }
+
+  void _filterDesktopDay(ItineraryTrip trip, int? dayNumber) {
+    setState(() {
+      _focusedDayNumber = dayNumber;
+      if (dayNumber != null) {
+        final day =
+            trip.days.where((d) => d.dayNumber == dayNumber).firstOrNull;
+        final nonStay =
+            day?.stops.where((s) => s.category != 'stay').toList() ?? const [];
+        _focusedMarkerId = nonStay.isNotEmpty
+            ? 'stop_${dayNumber}_0'
+            : 'day_$dayNumber';
+      }
+    });
+    if (dayNumber == null) {
+      _desktopMapKey.currentState?.fitBounds();
+      return;
+    }
+    final pts = <GeoPoint>[
+      for (final d in trip.days)
+        if (d.dayNumber == dayNumber)
+          ...(d.stops.where((s) => s.category != 'stay').isNotEmpty
+              ? [
+                  for (final s in d.stops.where((s) => s.category != 'stay'))
+                    GeoPoint(lat: s.lat, lng: s.lng),
+                ]
+              : [GeoPoint(lat: d.lat, lng: d.lng)]),
+    ];
+    _desktopMapKey.currentState?.seekTrailToDay(dayNumber);
+    if (pts.isNotEmpty) {
+      _desktopMapKey.currentState?.fitBounds(points: pts);
+    }
+  }
+
+  void _focusOnMapStop({
+    required int dayIndex,
+    required int dayNumber,
+    required String? markerId,
+    required double lat,
+    required double lng,
+  }) {
+    final isDesktop = MediaQuery.sizeOf(context).width >= 960;
+    if (!isDesktop) {
+      _openFullRouteMap(dayIndex: dayIndex, stopId: markerId);
+      return;
+    }
+    setState(() {
+      _focusedDayNumber = dayNumber;
+      _focusedMarkerId = markerId;
+    });
+    _desktopMapKey.currentState?.seekTrailToDay(dayNumber);
+    _desktopMapKey.currentState?.flyTo(lat, lng, zoom: 11.8);
+  }
+
+  Widget _buildDesktopRightMapPane(ItineraryTrip trip) {
+    final waypoints = trip.routeWaypoints;
+    final segments = _route != null && _route!.segments.isNotEmpty
+        ? _route!.segments
+        : trip.routeSegments;
+    final markers = _buildTripMapMarkers(
+      trip,
+      activeDayNumber: _focusedDayNumber,
+    );
+    final (lat, lng, zoom) = _overviewCameraFrame(trip);
+    final dayNumbers = <int>[
+      for (final d in trip.days)
+        if (!d.isContinuationDay) d.dayNumber,
+    ];
+    final activeMarker = _focusedMarkerId == null
+        ? null
+        : markers.where((m) => m.id == _focusedMarkerId).firstOrNull;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        LakbayMapboxMap(
+          key: _desktopMapKey,
+          repo: widget.repo,
+          initialLat: lat,
+          initialLng: lng,
+          initialZoom: zoom,
+          routePoints: waypoints,
+          roadGeometry: _route?.geometryPoints ?? const [],
+          routeSegments: segments,
+          markers: markers,
+          selectedMarkerId: _focusedMarkerId,
+          focusedDayNumber: _focusedDayNumber,
+          showLegend: true,
+          isLoadingRoute: _loadingLive,
+          boundsPadding: const EdgeInsets.fromLTRB(44, 102, 44, 56),
+          controlsBottomOffset: 24,
+          borderRadius: 0,
+          onMarkerTap: (marker) {
+            int? tappedDay;
+            if (marker.id.startsWith('stop_')) {
+              final parts = marker.id.split('_');
+              if (parts.length >= 2) tappedDay = int.tryParse(parts[1]);
+            } else if (marker.id.startsWith('day_')) {
+              tappedDay = int.tryParse(marker.id.replaceFirst('day_', ''));
+            } else {
+              tappedDay = marker.dayNumber;
+            }
+            setState(() {
+              _focusedMarkerId = marker.id;
+              if (tappedDay != null) {
+                _focusedDayNumber = tappedDay;
+              }
+            });
+            if (tappedDay != null) {
+              _desktopMapKey.currentState?.seekTrailToDay(tappedDay);
+              if (_tabController.index != 1) {
+                _tabController.animateTo(1);
+              }
+            }
+          },
+        ),
+        Positioned(
+          top: 50,
+          left: 12,
+          right: 12,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text(
+                    'All Days',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                  selected: _focusedDayNumber == null,
+                  showCheckmark: false,
+                  backgroundColor: Colors.white.withValues(alpha: 0.94),
+                  selectedColor: LakbayColors.tealDeep,
+                  labelStyle: TextStyle(
+                    color: _focusedDayNumber == null
+                        ? Colors.white
+                        : LakbayColors.tealDeep,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => _filterDesktopDay(trip, null),
+                ),
+                for (final dNum in dayNumbers) ...[
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    avatar: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: _focusedDayNumber == dNum
+                            ? Colors.white
+                            : RouteTrail.colorForDay(
+                                dNum,
+                                RouteTrailMode.road,
+                              ),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    label: Text(
+                      'Day $dNum',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _focusedDayNumber == dNum
+                            ? Colors.white
+                            : LakbayColors.tealDeep,
+                      ),
+                    ),
+                    selected: _focusedDayNumber == dNum,
+                    showCheckmark: false,
+                    backgroundColor: Colors.white.withValues(alpha: 0.94),
+                    selectedColor: RouteTrail.colorForDay(
+                      dNum,
+                      RouteTrailMode.road,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => _filterDesktopDay(
+                      trip,
+                      _focusedDayNumber == dNum ? null : dNum,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 10,
+          left: 108,
+          child: FilledButton.icon(
+            onPressed: _openFullRouteMap,
+            style: FilledButton.styleFrom(
+              backgroundColor: LakbayColors.tealDeep,
+              visualDensity: VisualDensity.compact,
+            ),
+            icon: const Icon(Icons.open_in_full_rounded, size: 15),
+            label: const Text('Full Map'),
+          ),
+        ),
+        if (activeMarker != null)
+          Positioned(
+            left: 12,
+            bottom: 118,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(14),
+                elevation: 4,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      if (activeMarker.badgeText.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: LakbayColors.tealDeep,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            activeMarker.badgeText,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              activeMarker.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'FigGrotesk',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                            if (activeMarker.subtitle?.isNotEmpty == true)
+                              Text(
+                                activeMarker.subtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: LakbayColors.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Dismiss',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
+                        ),
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        onPressed: () =>
+                            setState(() => _focusedMarkerId = null),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -382,10 +931,13 @@ class _TripDetailScreenState extends State<TripDetailScreen>
 
     return Scaffold(
       backgroundColor: LakbayColors.canvasBg,
-      body: NestedScrollView(
-        headerSliverBuilder: (context, innerBoxIsScrolled) => [
-          SliverAppBar(
-            expandedHeight: 280,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 960;
+          final nestedScrollView = NestedScrollView(
+            headerSliverBuilder: (context, innerBoxIsScrolled) => [
+              SliverAppBar(
+            expandedHeight: 220,
             pinned: true,
             backgroundColor: LakbayColors.tealDeep,
             foregroundColor: Colors.white,
@@ -431,10 +983,13 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  LakbayNetworkOrAssetImage(
-                    networkUrl: _activeTrip.remoteImageUrl,
+                  LakbayDestinationMedia(
+                    posterUrl: _activeTrip.remoteImageUrl,
                     assetPath: _activeTrip.heroAsset,
- category: _activeTrip.vibeTag,
+                    mediaUrl: _activeTrip.mediaUrl,
+                    mediaType: _activeTrip.mediaType,
+                    mediaDurationSeconds: _activeTrip.mediaDurationSeconds,
+                    category: _activeTrip.vibeTag,
                   ),
                   Container(
                     decoration: const BoxDecoration(
@@ -527,14 +1082,32 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             ),
           ),
         ],
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildOverviewTab(_activeTrip),
-            _buildDayByDayTab(_activeTrip),
-            _buildStaysAndFlightsTab(_activeTrip),
-          ],
-        ),
+            body: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildOverviewTab(_activeTrip, hideEmbeddedMap: isDesktop),
+                _buildDayByDayTab(_activeTrip),
+                _buildStaysAndFlightsTab(_activeTrip),
+              ],
+            ),
+          );
+          if (isDesktop) {
+            return Row(
+              children: [
+                Expanded(flex: 5, child: nestedScrollView),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  flex: 6,
+                  child: SafeArea(
+                    left: false,
+                    child: _buildDesktopRightMapPane(_activeTrip),
+                  ),
+                ),
+              ],
+            );
+          }
+          return nestedScrollView;
+        },
       ),
       bottomNavigationBar: SafeArea(
         child: Container(
@@ -620,68 +1193,212 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     );
   }
 
-  Widget _buildOverviewTab(ItineraryTrip trip) {
-    final waypoints = trip.routeWaypoints;
-    final stopMarkers = <LakbayMapMarker>[];
-    for (final day in trip.days) {
-      if (day.isContinuationDay) continue;
-      final media = widget.repo.resolveDayMarkerMedia(trip, day);
-      final dayStops = day.stops.where((s) => s.category != 'stay').toList();
-      if (dayStops.isNotEmpty) {
-        for (var sIdx = 0; sIdx < dayStops.length; sIdx++) {
-          final stop = dayStops[sIdx];
-          final badge = dayStops.length == 1
-              ? 'D${day.dayNumber}'
-              : 'D${day.dayNumber}.${sIdx + 1}';
-          stopMarkers.add(
-            LakbayMapMarker(
-              id: 'stop_${day.dayNumber}_$sIdx',
-              lat: stop.lat,
-              lng: stop.lng,
-              badgeText: badge,
-              title: stop.title,
-              imageUrl: media.imageUrl,
-              imageAsset: media.imageAsset,
+  Future<void> _confirmAndCompleteTrip(ItineraryTrip trip) async {
+    if (_updatingStatus || trip.isArchived || trip.isCompleted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark as Completed'),
+        content: Text(
+          'Mark "${trip.title}" as completed? You can still export PDFs and reopen this trip anytime.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Mark as Completed'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _updatingStatus = true);
+    final result = await widget.repo.setTripStatus(trip, 'completed');
+    if (!mounted) return;
+    setState(() {
+      _updatingStatus = false;
+      if (result.ok) {
+        _liveTrip = result.trip;
+      }
+    });
+    if (!result.ok) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              result.error ?? 'Could not mark trip as completed.',
             ),
-          );
-        }
-      } else {
-        stopMarkers.add(
-          LakbayMapMarker(
-            id: 'day_${day.dayNumber}',
-            lat: day.lat,
-            lng: day.lng,
-            badgeText: 'D${day.dayNumber}',
-            title: day.cityTitle,
-            imageUrl: media.imageUrl,
-            imageAsset: media.imageAsset,
           ),
         );
-      }
     }
-    final markers = <LakbayMapMarker>[
-      for (var i = 0; i < stopMarkers.length; i++)
-        LakbayMapMarker(
-          id: stopMarkers[i].id,
-          lat: stopMarkers[i].lat,
-          lng: stopMarkers[i].lng,
-          badgeText: stopMarkers[i].badgeText,
-          title: stopMarkers[i].title,
-          imageUrl: stopMarkers[i].imageUrl,
-          imageAsset: stopMarkers[i].imageAsset,
-          isPrimary: i == 0,
-          isOrigin: i == 0,
-          isDestination: i == stopMarkers.length - 1,
+  }
+
+  Future<void> _reopenTrip(ItineraryTrip trip) async {
+    if (_updatingStatus || trip.isArchived || !trip.isCompleted) return;
+    setState(() => _updatingStatus = true);
+    final result = await widget.repo.setTripStatus(trip, 'planned');
+    if (!mounted) return;
+    setState(() {
+      _updatingStatus = false;
+      if (result.ok) {
+        _liveTrip = result.trip;
+      }
+    });
+    if (!result.ok) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(result.error ?? 'Could not reopen trip.'),
+          ),
+        );
+    }
+  }
+
+  Widget _buildLifecycleSection(ItineraryTrip trip) {
+    final statusLabel = trip.isCompleted
+        ? 'Completed'
+        : trip.isArchived
+            ? 'Archived'
+            : trip.backendStatus == 'ongoing'
+                ? 'Ongoing'
+                : 'Planned';
+    final statusColor = trip.isCompleted
+        ? LakbayColors.successGreen
+        : trip.isArchived
+            ? LakbayColors.textSecondary
+            : LakbayColors.primaryDark;
+
+    Widget buildBadge() => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            statusLabel,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: statusColor,
+            ),
+          ),
+        );
+
+    final subtitleText = trip.isCompleted
+        ? 'Trip finished — PDF export and itinerary stay available.'
+        : trip.isArchived
+            ? 'Archived trips are read-only for new memories.'
+            : trip.isEndDatePassed
+                ? 'Trip end date has passed — ready to wrap up?'
+                : 'Trip in progress — wrap up whenever you return.';
+
+    Widget? buildActionButton() {
+      if (trip.isArchived) return null;
+      if (trip.isCompleted) {
+        return OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+          onPressed: _updatingStatus ? null : () => _reopenTrip(trip),
+          icon: const Icon(Icons.replay_rounded, size: 17),
+          label: Text(_updatingStatus ? 'Updating...' : 'Reopen Trip'),
+        );
+      }
+      return FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         ),
-      if (widget.repo.originLat != null && widget.repo.originLng != null)
-        LakbayMapMarker(
-          id: 'user_gps',
-          lat: widget.repo.originLat!,
-          lng: widget.repo.originLng!,
-          title: 'You (${widget.repo.effectiveOriginLabel})',
-          isUserLocation: true,
+        onPressed: _updatingStatus ? null : () => _confirmAndCompleteTrip(trip),
+        icon: const Icon(Icons.check_circle_outline_rounded, size: 17),
+        label: Text(
+          _updatingStatus ? 'Updating...' : 'Mark Trip as Completed',
         ),
-    ];
+      );
+    }
+
+    final actionButton = buildActionButton();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: LakbayColors.cardBorder),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 500) {
+            return Row(
+              children: [
+                buildBadge(),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    subtitleText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: LakbayColors.textSecondary,
+                    ),
+                  ),
+                ),
+                if (actionButton != null) ...[
+                  const SizedBox(width: 10),
+                  actionButton,
+                ],
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  buildBadge(),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      subtitleText,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: LakbayColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (actionButton != null) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [actionButton],
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildOverviewTab(
+    ItineraryTrip trip, {
+    bool hideEmbeddedMap = false,
+  }) {
+    final waypoints = trip.routeWaypoints;
+    final markers = _buildTripMapMarkers(
+      trip,
+      activeDayNumber: _focusedDayNumber,
+    );
     final combinedWarnings = <String>{
       ...trip.routeWarnings,
       ..._routeWarnings,
@@ -689,8 +1406,10 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     final optSummary = trip.optimizationSummary;
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       children: [
+        _buildLifecycleSection(trip),
+        const SizedBox(height: 10),
         Row(
           children: [
             // Weather and best months are shown only when real data exists.
@@ -727,6 +1446,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 route: _route,
                 stops: trip.routeWaypoints,
                 origin: widget.repo.routeOrigin,
+                mode: _selectedTravelMode,
               );
               return _buildInfoChip(
                 iconWidget: const Icon(Icons.route_rounded,
@@ -807,6 +1527,12 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               label: const Text('Walking'),
               selected: _selectedTravelMode == 'walking',
               onSelected: (_) => _changeTravelMode('walking'),
+            ),
+            ChoiceChip(
+              avatar: const Icon(Icons.directions_bike_outlined, size: 16),
+              label: const Text('Cycling'),
+              selected: _selectedTravelMode == 'cycling',
+              onSelected: (_) => _changeTravelMode('cycling'),
             ),
           ],
         ),
@@ -921,32 +1647,14 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ],
         ),
         const SizedBox(height: 8),
-        Builder(
+        if (!hideEmbeddedMap)
+          Builder(
           builder: (context) {
-            final originLat = widget.repo.originLat;
-            final originLng = widget.repo.originLng;
-            final hasNearbyOrigin = originLat != null &&
-                originLng != null &&
-                (waypoints.isEmpty ||
-                    waypoints.any(
-                      (p) =>
-                          MapboxService.haversineKm(
-                            p.lat,
-                            p.lng,
-                            originLat,
-                            originLng,
-                          ) <=
-                          120.0,
-                    ));
-            final previewBoundsPts = <GeoPoint>[
-              ...waypoints,
-              for (final seg in trip.routeSegments) ...seg.points,
-              if (hasNearbyOrigin) GeoPoint(lat: originLat, lng: originLng),
-            ];
+            final segments = _route != null && _route!.segments.isNotEmpty
+                ? _route!.segments
+                : trip.routeSegments;
             final (previewLat, previewLng, previewZoom) =
-                previewBoundsPts.isEmpty
-                    ? (trip.centerLat, trip.centerLng, 8.4)
-                    : MapboxService.computeBoundsCenterAndZoom(previewBoundsPts);
+                _overviewCameraFrame(trip);
             return Container(
               height: 240,
               decoration: BoxDecoration(
@@ -962,14 +1670,18 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                     initialLng: previewLng,
                     initialZoom: previewZoom,
                     routePoints: waypoints,
-                    routeSegments: trip.routeSegments,
+                    roadGeometry: _route?.geometryPoints ?? const [],
+                    routeSegments: segments,
                     markers: markers,
                     showControls: false,
+                    showLegend: true,
+                    isLoadingRoute: _loadingLive,
+                    focusedDayNumber: _focusedDayNumber,
                     onMarkerTap: (_) => _openFullRouteMap(),
                     onMapTap: (_, _) => _openFullRouteMap(),
                   ),
                   Positioned(
-                    top: 10,
+                    bottom: 10,
                     right: 10,
                     child: Material(
                       color: LakbayColors.tealDeep.withValues(alpha: 0.88),
@@ -1189,37 +1901,38 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           child: Wrap(
             spacing: 8,
             runSpacing: 6,
-            children: _derivePackingChecklist(trip)
-                .map(
-                  (item) => FilterChip(
-                    label: Text(item, style: const TextStyle(fontSize: 12)),
-                    selected: _packedItems.contains(item),
-                    selectedColor: LakbayColors.primaryLight,
-                    onSelected: (checked) {
-                      setState(() {
-                        if (checked) {
-                          _packedItems.add(item);
-                        } else {
-                          _packedItems.remove(item);
-                        }
-                      });
-                    },
+            children: [
+              ..._derivePackingChecklist(trip).map((label) {
+                final itemId = 'default_${label.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
+                final checked = trip.checklist.any(
+                  (c) => (c.id == itemId || c.label == label) && c.checked,
+                );
+                return FilterChip(
+                  label: Text(label, style: const TextStyle(fontSize: 12)),
+                  selected: checked,
+                  selectedColor: LakbayColors.primaryLight,
+                  onSelected: (_) => _toggleChecklistItem(itemId, label),
+                );
+              }),
+              ...trip.checklist
+                  .where((c) => !c.id.startsWith('default_'))
+                  .map(
+                    (c) => FilterChip(
+                      label: Text(c.label, style: const TextStyle(fontSize: 12)),
+                      selected: c.checked,
+                      selectedColor: LakbayColors.primaryLight,
+                      onSelected: (_) => _toggleChecklistItem(c.id, c.label),
+                    ),
                   ),
-                )
-                .toList(),
+              ActionChip(
+                avatar: const Icon(Icons.add_rounded, size: 15),
+                label: const Text('Add item', style: TextStyle(fontSize: 12)),
+                onPressed: _showAddChecklistItemDialog,
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 18),
-        const SizedBox(height: 8),
-        Text(
-          trip.overviewText,
-          style: const TextStyle(
-            fontSize: 15,
-            height: 1.5,
-            color: LakbayColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 20),
 
         // Travel notes from the catalog; hidden when there are none.
         if (trip.expertTip.trim().isNotEmpty) Container(
@@ -1337,7 +2050,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   ),
                 IconButton(
                   tooltip: 'View on map',
-                  onPressed: _openFullRouteMap,
+                  onPressed: () =>
+                      _openFullRouteMap(dayIndex: trip.days.indexOf(day)),
                   icon: const Icon(Icons.location_on_outlined,
                       color: LakbayColors.primary, size: 20),
                 ),
@@ -1405,7 +2119,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
-                    'Archived trips are read-only for new memories.',
+                    'Read-only archive.',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: LakbayColors.textSecondary,
@@ -1751,9 +2465,21 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                           ),
                         ),
                       ],
+                      if (_activeTrip.backendTripId != null && index == 0)
+                        IconButton(
+                          tooltip: 'Timeline revision history',
+                          onPressed: () => TripTimelineDrawer.show(
+                            context,
+                            repo: widget.repo,
+                            backendTripId: _activeTrip.backendTripId!,
+                            onRestored: _loadLiveDetails,
+                          ),
+                          icon: const Icon(Icons.history_rounded,
+                              color: LakbayColors.tealDeep, size: 20),
+                        ),
                       IconButton(
                         tooltip: 'See this day on the map',
-                        onPressed: _openFullRouteMap,
+                        onPressed: () => _openFullRouteMap(dayIndex: index),
                         icon: const Icon(Icons.map_outlined,
                             color: LakbayColors.tealAccent, size: 20),
                       ),
@@ -1827,122 +2553,281 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                     ),
                   ),
                   const Divider(height: 22),
-                  for (int sIdx = 0; sIdx < day.stops.length; sIdx++) ...[
-                    if (sIdx > 0 &&
-                        day.stops[sIdx].travelFromPrevMinutes != null &&
-                        day.stops[sIdx].travelFromPrevMinutes! > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8, left: 68),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              day.stops[sIdx].isSeaCrossingFromPrev ||
-                                      day.stops[sIdx].travelFromPrevMode ==
-                                          TransportMode.ferry
-                                  ? Icons.directions_boat_rounded
-                                  : Icons.directions_car_outlined,
-                              size: 14,
-                              color: LakbayColors.tealAccent,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '${day.stops[sIdx].isSeaCrossingFromPrev ? 'Boat + drive' : 'Drive'}: ~${day.stops[sIdx].travelFromPrevMinutes} min'
-                              '${day.stops[sIdx].travelFromPrevKm != null ? ' (${day.stops[sIdx].travelFromPrevKm!.toStringAsFixed(1)} km)' : ''}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: LakbayColors.tealAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
+                  ReorderableListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    itemCount: day.stops.length,
+                    onReorder: (oldIdx, newIdx) =>
+                        _reorderStop(index, oldIdx, newIdx),
+                    itemBuilder: (context, sIdx) {
+                      final stop = day.stops[sIdx];
+                      final nonStayIdx = stop.category == 'stay'
+                          ? -1
+                          : day.stops
+                              .sublist(0, sIdx)
+                              .where((s) => s.category != 'stay')
+                              .length;
+                      final markerId = nonStayIdx >= 0
+                          ? 'stop_${day.dayNumber}_$nonStayIdx'
+                          : 'day_${day.dayNumber}';
+                      final isFocused = _focusedMarkerId == markerId;
+                      return Column(
+                        key: ValueKey('day_${day.dayNumber}_stop_${sIdx}_${stop.title}'),
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            width: 68,
-                            child: Text(
-                              day.stops[sIdx].time,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                                color: LakbayColors.tealAccent,
+                          if (sIdx > 0 &&
+                              stop.travelFromPrevMinutes != null &&
+                              stop.travelFromPrevMinutes! > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8, left: 68),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    stop.isSeaCrossingFromPrev ||
+                                            stop.travelFromPrevMode ==
+                                                TransportMode.ferry
+                                        ? Icons.directions_boat_rounded
+                                        : Icons.directions_car_outlined,
+                                    size: 14,
+                                    color: LakbayColors.tealAccent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '${stop.isSeaCrossingFromPrev ? 'Boat + drive' : 'Drive'}: ~${stop.travelFromPrevMinutes} min'
+                                    '${stop.travelFromPrevKm != null ? ' (${stop.travelFromPrevKm!.toStringAsFixed(1)} km)' : ''}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: LakbayColors.tealAccent,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          Expanded(
-                            child: Column(
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            decoration: BoxDecoration(
+                              color: isFocused ? LakbayColors.primarySoft : null,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Wrap(
-                                  spacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      day.stops[sIdx].title,
-                                      style: const TextStyle(
-                                        fontFamily: 'FigGrotesk',
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14.5,
+                                ReorderableDragStartListener(
+                                  index: sIdx,
+                                  child: const Padding(
+                                    padding: EdgeInsets.only(top: 6, right: 2),
+                                    child: Icon(
+                                      Icons.drag_indicator_rounded,
+                                      size: 16,
+                                      color: LakbayColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () => _focusOnMapStop(
+                                      dayIndex: index,
+                                      dayNumber: day.dayNumber,
+                                      markerId: markerId,
+                                      lat: stop.lat,
+                                      lng: stop.lng,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 4,
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          SizedBox(
+                                            width: 60,
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  stop.time,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 11.5,
+                                                    color:
+                                                        LakbayColors.tealAccent,
+                                                  ),
+                                                ),
+                                                if (stop.durationMinutes !=
+                                                    null)
+                                                  Text(
+                                                    '${stop.durationMinutes}m',
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      color: LakbayColors
+                                                          .textMuted,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment:
+                                                      WrapCrossAlignment.center,
+                                                  children: [
+                                                    Text(
+                                                      stop.title,
+                                                      style: const TextStyle(
+                                                        fontFamily: 'FigGrotesk',
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        fontSize: 14.5,
+                                                      ),
+                                                    ),
+                                                    if (stop.isPinned)
+                                                      const Icon(
+                                                        Icons.push_pin_rounded,
+                                                        size: 13,
+                                                        color:
+                                                            LakbayColors.primary,
+                                                      ),
+                                                    if (_stayLengthLabel(
+                                                            stop.stayDurationType) !=
+                                                        null)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: LakbayColors
+                                                              .canvasBg,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(6),
+                                                        ),
+                                                        child: Text(
+                                                          'Typical visit: ${_stayLengthLabel(stop.stayDurationType)!}',
+                                                          style:
+                                                              const TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: LakbayColors
+                                                                .textSecondary,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  stop.description,
+                                                  style: const TextStyle(
+                                                    fontSize: 12.5,
+                                                    color: LakbayColors
+                                                        .textSecondary,
+                                                  ),
+                                                ),
+                                                if (stop.whyThisFits != null &&
+                                                    stop.whyThisFits!
+                                                        .isNotEmpty) ...[
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    'Why it fits: ${stop.whyThisFits}',
+                                                    style: const TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontStyle:
+                                                          FontStyle.italic,
+                                                      color: LakbayColors
+                                                          .tealDeep,
+                                                    ),
+                                                  ),
+                                                ],
+                                                if (stop.localTip != null &&
+                                                    stop.localTip!
+                                                        .isNotEmpty) ...[
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    'Tip: ${stop.localTip}',
+                                                    style: const TextStyle(
+                                                      fontSize: 11.5,
+                                                      color: LakbayColors
+                                                          .textSecondary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    if (_stayLengthLabel(
-                                            day.stops[sIdx].stayDurationType) !=
-                                        null)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: LakbayColors.canvasBg,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          _stayLengthLabel(
-                                              day.stops[sIdx].stayDurationType)!,
-                                          style: const TextStyle(
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: LakbayColors.textSecondary,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
+                                  ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  day.stops[sIdx].description,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    color: LakbayColors.textSecondary,
+                                IconButton(
+                                  tooltip: stop.isPinned
+                                      ? 'Unpin stop'
+                                      : 'Pin stop (keep during AI refine)',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  onPressed: () => _toggleStopPin(index, sIdx),
+                                  icon: Icon(
+                                    stop.isPinned
+                                        ? Icons.push_pin_rounded
+                                        : Icons.push_pin_outlined,
+                                    size: 16,
+                                    color: stop.isPinned
+                                        ? LakbayColors.primary
+                                        : LakbayColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  tooltip: 'Edit stop',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  onPressed: () => _editStop(index, sIdx),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 16,
+                                    color: LakbayColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  tooltip: 'Remove stop',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  onPressed: () => _removeStop(index, sIdx),
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 17,
+                                    color: LakbayColors.textMuted,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          if (day.stops.length > 1)
-                            IconButton(
-                              tooltip: 'Remove stop',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: () => _removeStop(index, sIdx),
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 17,
-                                color: LakbayColors.textMuted,
-                              ),
-                            ),
                         ],
-                      ),
-                    ),
-                  ],
+                      );
+                    },
+                  ),
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
@@ -1962,7 +2847,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
 
   Widget _buildStaysAndFlightsTab(ItineraryTrip trip) {
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       children: [
         if (trip.flights.isNotEmpty) ...[
           const Text(

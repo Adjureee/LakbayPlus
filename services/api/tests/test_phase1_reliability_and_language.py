@@ -58,7 +58,8 @@ def test_itinerary_prompt_compact_v7_and_language_rules():
     rules_text = " ".join(user_payload["rules"])
 
     assert "Return exactly 2 options as ONE JSON object" in rules_text
-    assert "at most 140 characters" in rules_text
+    assert "up to 220 characters" in rules_text
+    assert "duration_minutes" in rules_text
     assert "Bisaya/Cebuano" in rules_text
     assert user_payload["language"] == "bisaya"
 

@@ -6,8 +6,9 @@ import '../services/mapbox_service.dart';
 import '../services/route_optimizer.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../widgets/explore/explore_map_split_view.dart';
+import '../widgets/lakbay_destination_media.dart';
 import '../widgets/lakbay_image.dart';
-import '../widgets/lakbay_mapbox_widget.dart';
 import 'trip_detail_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -329,7 +330,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         ),
                         visualDensity: VisualDensity.compact,
                         label: const Text(
-                          'Top-5 Match',
+                          'Top 5 for you',
                           style: TextStyle(
                             fontFamily: 'FigGrotesk',
                             fontWeight: FontWeight.w700,
@@ -467,12 +468,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
-                                          LakbayNetworkOrAssetImage(
-                                            networkUrl: trip.hasRemoteThumbnail
+                                          LakbayDestinationMedia(
+                                            posterUrl: trip.hasRemoteThumbnail
                                                 ? trip.thumbnailUrl
                                                 : null,
                                             assetPath: trip.localAssetPath,
- category: trip.tag,
+                                            mediaUrl: trip.mediaUrl,
+                                            mediaType: trip.mediaType,
+                                            mediaDurationSeconds:
+                                                trip.mediaDurationSeconds,
+                                            category: trip.tag,
                                           ),
                                           Container(
                                             decoration: const BoxDecoration(
@@ -504,7 +509,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                                       BorderRadius.circular(14),
                                                 ),
                                                 child: Text(
-                                                  '${trip.tag ?? "Place"} • ${trip.stayDurationLabel}',
+                                                  trip.tag ?? 'Place',
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -551,6 +556,37 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                                     color: Colors.white70,
                                                   ),
                                                 ),
+                                                if (trip.typicalVisitLabel !=
+                                                    null) ...[
+                                                  const SizedBox(height: 2),
+                                                  Row(
+                                                    children: [
+                                                      const Icon(
+                                                        Icons.schedule_rounded,
+                                                        size: 11.5,
+                                                        color: Colors.white70,
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Expanded(
+                                                        child: Text(
+                                                          trip
+                                                              .typicalVisitLabel!,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color:
+                                                                Colors.white70,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
                                                 const SizedBox(height: 6),
                                                 SizedBox(
                                                   width: double.infinity,
@@ -627,15 +663,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Davao Region Encyclopedia',
-                                    style: TextStyle(
-                                      fontFamily: 'FigGrotesk',
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 21,
-                                      color: LakbayColors.tealDeep,
+                                  const Expanded(
+                                    child: Text(
+                                      'Davao Region Encyclopedia',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'FigGrotesk',
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 21,
+                                        color: LakbayColors.tealDeep,
+                                      ),
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   TextButton(
                                     onPressed: () => setState(
                                         () => _selectedFilter = 'City Guides'),
@@ -730,148 +771,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _buildInteractiveMapboxExplorer() {
     final trips = _filteredMapTrips();
-    final activeTrip =
-        _selectedMapTrip ?? (trips.isNotEmpty ? trips.first : null);
-    final markers = [
-      ...trips.map(
-        (t) => LakbayMapMarker(
-          id: t.id,
-          lat: t.lat,
-          lng: t.lng,
-          badgeText: t.stayDurationLabel,
-          title: t.title,
-          subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
-          imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
-          imageAsset: t.localAssetPath,
-          isPrimary: activeTrip?.id == t.id,
-          isCompact: activeTrip?.id != t.id,
-        ),
-      ),
-      if (widget.repo.originLat != null && widget.repo.originLng != null)
-        LakbayMapMarker(
-          id: 'user_gps',
-          lat: widget.repo.originLat!,
-          lng: widget.repo.originLng!,
-          title: 'You (${widget.repo.effectiveOriginLabel})',
-          subtitle: widget.repo.hasManualOrigin
-              ? 'Chosen starting place'
-              : 'Current GPS location',
-          isUserLocation: true,
-        ),
-    ];
-
-    final startLat = _selectedMapTrip?.lat ??
-        (widget.repo.originLat ??
-            (activeTrip?.lat ?? MapboxService.davaoCenterLat));
-    final startLng = _selectedMapTrip?.lng ??
-        (widget.repo.originLng ??
-            (activeTrip?.lng ?? MapboxService.davaoCenterLng));
-    final startZoom =
-        _selectedMapTrip == null && widget.repo.originLat != null ? 10.5 : 8.3;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Stack(
-        children: [
-          LakbayMapboxMap(
-            repo: widget.repo,
-            initialLat: startLat,
-            initialLng: startLng,
-            initialZoom: startZoom,
-            markers: markers,
-            selectedMarkerId: activeTrip?.id,
-            controlsBottomOffset: activeTrip != null ? 116 : 24,
-            animateRoute: false,
-            onMarkerTap: (m) {
-              final found = trips.where((t) => t.id == m.id).firstOrNull;
-              if (found != null) {
-                setState(() => _selectedMapTrip = found);
-              }
-            },
-          ),
-          if (activeTrip != null)
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 16,
-              child: InkWell(
-                onTap: () => _openExploreTrip(activeTrip),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.96),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.18),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: SizedBox(
-                          width: 72,
-                          height: 72,
-                          child: LakbayNetworkOrAssetImage(
-                            networkUrl: activeTrip.hasRemoteThumbnail
-                                ? activeTrip.thumbnailUrl
-                                : null,
-                            assetPath: activeTrip.localAssetPath,
- category: activeTrip.tag,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              activeTrip.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'FigGrotesk',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${activeTrip.municipalityLabel} • ${activeTrip.tag ?? "Place"} • ${activeTrip.stayDurationLabel}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: LakbayColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: () => _openExploreTrip(activeTrip),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: LakbayColors.primary,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                        ),
-                        child: const Text('Open'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+    return ExploreMapSplitView(
+      repo: widget.repo,
+      places: trips,
+      selectedPlace: _selectedMapTrip,
+      onSelectPlace: (place) => setState(() => _selectedMapTrip = place),
+      onOpenPlace: _openExploreTrip,
     );
   }
 
@@ -1068,10 +973,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            LakbayNetworkOrAssetImage(
-              networkUrl: trip.hasRemoteThumbnail ? trip.thumbnailUrl : null,
+            LakbayDestinationMedia(
+              posterUrl: trip.hasRemoteThumbnail ? trip.thumbnailUrl : null,
               assetPath: trip.localAssetPath,
- category: trip.tag,
+              mediaUrl: trip.mediaUrl,
+              mediaType: trip.mediaType,
+              mediaDurationSeconds: trip.mediaDurationSeconds,
+              category: trip.tag,
             ),
             Container(
               decoration: const BoxDecoration(
@@ -1140,7 +1048,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${trip.municipalityLabel} • ${trip.stayDurationLabel}',
+                          [
+                            trip.municipalityLabel,
+                            if (trip.typicalVisitLabel != null)
+                              trip.typicalVisitLabel!,
+                          ].join(' • '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1222,7 +1134,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 245,
+            height: 262,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               scrollDirection: Axis.horizontal,
@@ -1249,12 +1161,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              LakbayNetworkOrAssetImage(
-                                networkUrl: trip.hasRemoteThumbnail
+                              LakbayDestinationMedia(
+                                posterUrl: trip.hasRemoteThumbnail
                                     ? trip.thumbnailUrl
                                     : null,
                                 assetPath: trip.localAssetPath,
- category: trip.tag,
+                                mediaUrl: trip.mediaUrl,
+                                mediaType: trip.mediaType,
+                                mediaDurationSeconds:
+                                    trip.mediaDurationSeconds,
+                                category: trip.tag,
                               ),
                               Positioned(
                                 top: 8,
@@ -1267,7 +1183,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                     borderRadius: BorderRadius.circular(14),
                                   ),
                                   child: Text(
-                                    '${trip.tag ?? "Place"} • ${trip.stayDurationLabel}',
+                                    trip.tag ?? 'Place',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -1346,6 +1262,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                   height: 1.2,
                                 ),
                               ),
+                              if (trip.typicalVisitLabel != null) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.schedule_rounded,
+                                      size: 12,
+                                      color: LakbayColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        trip.typicalVisitLabel!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: LakbayColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               const SizedBox(height: 6),
                               Row(
                                 children: [
@@ -1491,7 +1432,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
               subtitle: Text(
-                '${trip.municipalityLabel} • ${trip.tag ?? "Place"} • ${trip.stayDurationLabel}',
+                [
+                  trip.municipalityLabel,
+                  trip.tag ?? 'Place',
+                  if (trip.typicalVisitLabel != null) trip.typicalVisitLabel!,
+                ].join(' • '),
                 style: const TextStyle(fontSize: 12.5),
               ),
               trailing: TextButton(
@@ -1640,13 +1585,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Tap for full Davao guide',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: LakbayColors.textMuted,
+                      const Expanded(
+                        child: Text(
+                          'Tap for full Davao guide',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: LakbayColors.textMuted,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       TextButton.icon(
                         onPressed: () => _openCityPlanSheet(cityObj.city),
                         icon: const Icon(Icons.route_rounded, size: 16),
@@ -2118,7 +2068,11 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
                                 ),
                               ),
                               Text(
-                                '${stop.regionName} · ${stop.stayDurationLabel}',
+                                [
+                                  stop.regionName,
+                                  if (stop.typicalVisitLabel != null)
+                                    stop.typicalVisitLabel!,
+                                ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -2493,8 +2447,8 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
                     const SizedBox(height: 3),
                     Text(
                       savedKm >= 0.5 && savedPct >= 1.0
-                          ? 'Visit order optimized: ${_preview.savingsVsInput.baselineDistanceKm.toStringAsFixed(0)} km → ${_preview.savingsVsInput.optimizedDistanceKm.toStringAsFixed(0)} km (−${savedPct.toStringAsFixed(0)}%) · ${_preview.orderMethod == 'exact_held_karp' ? 'Exact Held-Karp' : 'NN + 2-opt'}'
-                          : 'Order method: ${_preview.orderMethod == 'exact_held_karp' ? 'Exact Held-Karp' : 'Adaptive NN + 2-opt'}',
+                          ? 'Visit order optimized: ${_preview.savingsVsInput.baselineDistanceKm.toStringAsFixed(0)} km → ${_preview.savingsVsInput.optimizedDistanceKm.toStringAsFixed(0)} km (−${savedPct.toStringAsFixed(0)}%) · ${RoutePlanOptimizationSummary.labelForMethod(_preview.orderMethod)}'
+                          : 'Order method: ${RoutePlanOptimizationSummary.labelForMethod(_preview.orderMethod)}',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: LakbayColors.textSecondary,

@@ -4,10 +4,12 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 from time import perf_counter
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import status
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -35,12 +37,16 @@ from app.features.ai.destination_resolver import (
     match_destinations,
     pick_single_destination,
 )
-from app.features.ai.geo_context import selected_geo_inputs
+from app.features.ai.geo_context import (
+    compute_geographic_itinerary_plan,
+    selected_geo_inputs,
+)
 from app.features.ai.repository import AIItineraryRepository
 from app.features.ai.rag import VectorRAGRetriever
 from app.features.ai.schemas import (
     AIChatRequest,
     AIChatResponse,
+    AIItineraryOption,
     AIPlaceQuery,
     AIPlanningChatOutput,
     AIPlanningChatResult,
@@ -55,6 +61,7 @@ from app.features.ai.validators import (
     AIItineraryCatalog,
     AIOutputInvalidJsonError,
     AIOutputValidationError,
+    _repair_truncated_json,
     parse_and_validate_itinerary_output,
 )
 from app.features.destinations.catalog_selection import (
@@ -83,8 +90,16 @@ from app.features.recommendations.service import (
     RecommendationService,
     planning_recommendation_from_top_place,
 )
+from app.features.routes.day_planner import (
+    StopPlanInput,
+    normalize_island_group,
+    plan_multi_day_route,
+)
+from app.features.routes.multimodal import network_from_links
 from app.features.routes.schemas import RouteCoordinate
+from app.features.routes.sea_planner import PlannerPoint, haversine_km
 from app.features.routes.service import RouteService
+from app.features.sea_links.repository import SeaLinkRepository
 from app.features.transportations.models import Transportation
 from app.features.users.models import User
 from app.integrations.groq.client import GroqClient
@@ -251,8 +266,22 @@ class AIItineraryService:
 
         geo_analytics_context = None
         route_destination_order = None
+        origin_pt: PlannerPoint | None = None
+        travel_mode = "driving"
         if planning_preview is not None:
             route = planning_preview.route
+            if route.travel_mode:
+                travel_mode = route.travel_mode
+            if (
+                planning_preview.state.origin is not None
+                and planning_preview.state.origin.lat is not None
+                and planning_preview.state.origin.lng is not None
+            ):
+                origin_pt = PlannerPoint(
+                    lat=float(planning_preview.state.origin.lat),
+                    lng=float(planning_preview.state.origin.lng),
+                    island_group=None,
+                )
             if route.status == "calculated" and route.summary is not None:
                 route_destination_order = tuple(
                     stop.destination_id
@@ -273,6 +302,28 @@ class AIItineraryService:
                 scored_groups=scored_groups,
             )
 
+        network = None
+        if len(destinations) >= 2:
+            network = network_from_links(await SeaLinkRepository(self.session).list_active_links())
+        geo_plan = compute_geographic_itinerary_plan(
+            destinations=destinations,
+            day_count=data.day_count,
+            origin=origin_pt,
+            network=network,
+            travel_mode=travel_mode,
+        )
+        if route_destination_order is None and len(destinations) >= 2:
+            route_destination_order = geo_plan.ordered_destination_ids
+
+        geographic_guidance = (
+            {
+                "suggested_day_clusters": geo_plan.suggested_day_clusters,
+                "consecutive_legs": geo_plan.consecutive_legs,
+            }
+            if geo_plan.suggested_day_clusters
+            else None
+        )
+
         selections = self._select_models(settings=settings, data=data)
         catalog_payload = _build_catalog_payload(
             destinations=destinations,
@@ -292,6 +343,8 @@ class AIItineraryService:
             minimum_option_count=settings.ai_itinerary_option_count,
             required_destination_ids=set(data.destination_ids),
             route_destination_order=route_destination_order,
+            destination_coords=geo_plan.destination_coords,
+            destination_island_groups=geo_plan.destination_island_groups,
             required_accommodation_ids=set(data.accommodation_ids) if planning_preview else None,
             required_transportation_ids=set(data.transportation_ids) if planning_preview else None,
             accommodation_destination_ids={
@@ -308,6 +361,7 @@ class AIItineraryService:
             planning_preview=planning_preview,
             geo_analytics_context=geo_analytics_context,
             route_destination_order=route_destination_order,
+            geographic_guidance=geographic_guidance,
         )
         quality_warnings = _itinerary_quality_warnings(
             destinations=destinations,
@@ -334,6 +388,7 @@ class AIItineraryService:
                     planning_preview=planning_preview,
                     geo_analytics_context=geo_analytics_context,
                     quality_warnings=quality_warnings,
+                    destinations=destinations,
                 )
             except LakbayAPIError as exc:
                 # On a rate limit, try the next (fallback) selection if there is one.
@@ -474,13 +529,21 @@ class AIItineraryService:
             started_at = perf_counter()
 
             try:
+                response_format = (
+                    {"type": "json_object"} if data.planning_state is not None else None
+                )
                 completion = await self.groq_client.create_chat_completion(
                     model=selection.model_id,
                     messages=messages,
+                    response_format=response_format,
                     provider=selection.provider,
                     temperature=settings.groq_chat_temperature,
                 )
                 response_time_ms = _elapsed_ms(started_at)
+                prompt_tokens = completion.prompt_tokens
+                completion_tokens = completion.completion_tokens
+                total_tokens = completion.total_tokens
+                json_retry_used = False
                 _log_timing(
                     "model", started_at,
                     model=selection.model_id, provider=selection.provider,
@@ -496,6 +559,56 @@ class AIItineraryService:
                     )
                     chat_response, _ = ground_figures(chat_response, support_text)
                 else:
+                    last_assistant = (
+                        data.history[-1].content
+                        if data.history and data.history[-1].role == "assistant"
+                        else None
+                    )
+                    answered_preview = {
+                        field: value
+                        for field, value in interpret_short_answer(
+                            data.message,
+                            data.planning_state,
+                            _local_today(),
+                            last_assistant=last_assistant,
+                        ).items()
+                        if getattr(data.planning_state, field) != value
+                    }
+                    parsed_output, _, caller_selection_rejected, _ = (
+                        _parse_planning_chat_output_detailed(completion.content)
+                    )
+                    salvaged_preview = (
+                        _salvage_reply(completion.content)
+                        if parsed_output is None
+                        else None
+                    )
+                    if (
+                        parsed_output is None
+                        and salvaged_preview is None
+                        and not caller_selection_rejected
+                        and not answered_preview
+                    ):
+                        json_retry_used = True
+                        nudge_messages = build_chat_json_retry_nudge_messages(messages)
+                        completion = await self.groq_client.create_chat_completion(
+                            model=selection.model_id,
+                            messages=nudge_messages,
+                            response_format={"type": "json_object"},
+                            provider=selection.provider,
+                            temperature=settings.groq_chat_temperature,
+                        )
+                        response_time_ms = _elapsed_ms(started_at)
+                        prompt_tokens = _sum_tokens(prompt_tokens, completion.prompt_tokens)
+                        completion_tokens = _sum_tokens(
+                            completion_tokens, completion.completion_tokens
+                        )
+                        total_tokens = _sum_tokens(total_tokens, completion.total_tokens)
+                        _log_timing(
+                            "model_retry", started_at,
+                            model=selection.model_id, provider=selection.provider,
+                            prompt_tokens=completion.prompt_tokens,
+                            completion_tokens=completion.completion_tokens,
+                        )
                     planning_started = perf_counter()
                     # Recognize a place the traveler named even if the model does not.
                     # Also needed after stops are picked, so a place the traveler names
@@ -537,9 +650,9 @@ class AIItineraryService:
                     status="succeeded",
                     validation_status=validation_status,
                     response_time_ms=response_time_ms,
-                    prompt_tokens=completion.prompt_tokens,
-                    completion_tokens=completion.completion_tokens,
-                    total_tokens=completion.total_tokens,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
                     output_summary={
                         "response_length": len(chat_response),
                         "retrieved_context_count": len(retrieved_context),
@@ -549,6 +662,7 @@ class AIItineraryService:
                         "planning_input_revision": (
                             planning_result.input_revision if planning_result else None
                         ),
+                        **({"json_retry_used": True} if json_retry_used else {}),
                     },
                 )
                 await self.session.commit()
@@ -663,7 +777,18 @@ class AIItineraryService:
         selections = self._select_chat_models(
             settings=settings, model_role="default", allow_fallback=True,
         )
-        names = [name for _, name in await self.ai.list_active_destination_names()]
+        active_dest_result = await self.session.execute(
+            select(Destination)
+            .where(Destination.is_active.is_(True))
+            .order_by(Destination.destination_id)
+        )
+        active_destinations = list(active_dest_result.scalars().all())
+        names = [dest.name for dest in active_destinations]
+        network = (
+            network_from_links(await SeaLinkRepository(self.session).list_active_links())
+            if len(active_destinations) >= 2
+            else None
+        )
         messages = build_trip_draft_messages(
             request=data, catalog_names=names[:TRIP_DRAFT_CATALOG_LIMIT],
         )
@@ -715,6 +840,10 @@ class AIItineraryService:
                 continue
 
             draft = _parse_trip_draft(completion.content)
+            if draft is not None and active_destinations:
+                draft = _ground_trip_draft(
+                    draft, active_destinations, network=network,
+                )
             await self.ai.update_generation_run(
                 run,
                 status="succeeded" if draft is not None else "failed",
@@ -780,6 +909,7 @@ class AIItineraryService:
         planning_preview: PlanningPreviewResponse | None = None,
         geo_analytics_context: dict | None = None,
         quality_warnings: list[str] | None = None,
+        destinations: list[Destination] | None = None,
     ) -> AIModelRunResult:
         settings = get_settings()
         if user is not None:
@@ -848,6 +978,11 @@ class AIItineraryService:
                     catalog=catalog,
                 )
             response_time_ms = _elapsed_ms(started_at)
+            if destinations:
+                options = _hydrate_option_coordinates(
+                    options=options,
+                    destinations=destinations,
+                )
             options = [
                 option.model_copy(update={"quality_warnings": list(quality_warnings or [])})
                 for option in options
@@ -920,6 +1055,63 @@ class AIItineraryService:
             return _build_run_result(run=updated_run, options=[])
 
 
+def _hydrate_option_coordinates(
+    *,
+    options: list[AIItineraryOption],
+    destinations: list[Destination],
+) -> list[AIItineraryOption]:
+    """Attach verified catalog coordinates & island metadata to every activity."""
+    if not destinations:
+        return options
+    by_id = {dest.destination_id: dest for dest in destinations}
+    catalog_pairs = [(dest.destination_id, dest.name) for dest in destinations]
+    fallback_dest = destinations[0]
+    hydrated_options: list[AIItineraryOption] = []
+
+    for option in options:
+        last_known = fallback_dest
+        hydrated_days = []
+        for day in sorted(option.days, key=lambda item: item.day):
+            resolved_acts = []
+            for activity in day.activities:
+                dest = (
+                    by_id.get(activity.destination_id)
+                    if activity.destination_id is not None
+                    else None
+                )
+                if dest is None:
+                    matched = pick_single_destination(activity.title, catalog_pairs)
+                    if matched is not None:
+                        dest = by_id.get(matched.destination_id)
+                if dest is not None:
+                    last_known = dest
+                resolved_acts.append((activity, dest))
+
+            day_fallback = next((d for _, d in resolved_acts if d is not None), last_known)
+            current_anchor = day_fallback
+            updated_acts = []
+            for activity, dest in resolved_acts:
+                anchor = dest or current_anchor
+                if dest is not None:
+                    current_anchor = dest
+                updated_acts.append(
+                    activity.model_copy(
+                        update={
+                            "destination_id": (
+                                dest.destination_id if dest is not None else activity.destination_id
+                            ),
+                            "lat": float(anchor.lat),
+                            "lng": float(anchor.lng),
+                            "island_group": getattr(anchor, "island_group", None),
+                            "destination_name": anchor.name if dest is not None else None,
+                        }
+                    )
+                )
+            hydrated_days.append(day.model_copy(update={"activities": updated_acts}))
+        hydrated_options.append(option.model_copy(update={"days": hydrated_days}))
+    return hydrated_options
+
+
 def _itinerary_quality_warnings(
     *,
     destinations: list[Destination],
@@ -929,10 +1121,11 @@ def _itinerary_quality_warnings(
 ) -> list[str]:
     warnings: list[str] = []
     for destination in destinations:
-        warnings.append(
-            f"Current opening hours for {destination.name} are not verified by Lakbay; "
-            "confirm before traveling."
-        )
+        if getattr(destination, "hours_verified_at", None) is None:
+            warnings.append(
+                f"Current opening hours for {destination.name} are not verified by Lakbay; "
+                "confirm before traveling."
+            )
         access_text = " ".join(
             part for part in (destination.description, destination.how_to_get_there) if part
         )
@@ -1131,6 +1324,34 @@ def _asks_to_add(message: str) -> bool:
     return _ADD_WORDS.search(message) is not None
 
 
+_PLAN_REQUEST = re.compile(
+    r"\b(?:start planning|(?:let'?s|lets|please|go ahead and)\s+plan"
+    r"|plan\s+(?:it|this|that|my|our|the)\b"
+    r"|(?:build|make|create|generate)\s+(?:it|this|that|my|our|the|an?)?\s*(?:trip|itinerary|plan)\b)",
+    re.IGNORECASE,
+)
+_YES_ONLY = re.compile(
+    r"(?:yes|yeah|yep|sure|ok|okay|go ahead|do it|yes please|please do)[\s.!]*", re.IGNORECASE,
+)
+_OFFERED_PLANNING = re.compile(r"\bstart planning\b|\bplan (?:the|your|this)\b", re.IGNORECASE)
+_NOT_A_GO_AHEAD = re.compile(r"\b(?:more|another|other|instead)\b", re.IGNORECASE)
+PLAN_NOW_REPLY = "Planning your trip now."
+
+
+def _is_go_ahead(data: AIChatRequest) -> bool:
+    """The traveler clearly asks to build the trip now ("Let's plan this trip", or "yes"
+    to the assistant's own offer to start planning). Asking to add or see more places,
+    or a question about planning, is not one."""
+    message = data.message.strip()
+    if _asks_to_add(message) or _NOT_A_GO_AHEAD.search(message):
+        return False
+    if _PLAN_REQUEST.search(message):
+        return _QUESTION_START.match(message) is None
+    if _YES_ONLY.fullmatch(message) and data.history and data.history[-1].role == "assistant":
+        return _OFFERED_PLANNING.search(data.history[-1].content) is not None
+    return False
+
+
 def _state_with_destinations(state: PlanningState, ids: list[int]) -> PlanningState:
     """The state with these stops; choices tied to the old stops are cleared."""
     values = state.model_dump()
@@ -1217,11 +1438,13 @@ async def _build_planning_chat_result(
 ) -> tuple[str, AIPlanningChatResult, str]:
     assert data.planning_state is not None
     current_state = data.planning_state
-    fallback_response = (
-        "I couldn't safely update your plan from that response. Your current "
-        "preview is shown below; try restating the change or use the preview controls."
+    output, rejected_fields, caller_selection_rejected, stripped_benign = (
+        _parse_planning_chat_output_detailed(content)
     )
-    output, rejected_fields = _parse_planning_chat_output(content)
+    fallback_response = _build_recovery_reply(
+        current_state,
+        caller_selection_rejected=caller_selection_rejected,
+    )
     # Details the model guessed (never said by the traveler) are dropped, not blamed.
     unconfirmed_fields: list[str] = []
     if output is not None:
@@ -1305,9 +1528,13 @@ async def _build_planning_chat_result(
                         accommodation_pricing=[],
                         age_pricing_rules=[],
                     )
-                next_state = PlanningState.model_validate(
-                    {**state_values, **changes},
+                base_for_merge = PlanningState.model_validate(state_values)
+                next_state, reconciled_updates = _merge_and_reconcile_planning_state(
+                    base_for_merge, changes,
                 )
+                for field_name, value in reconciled_updates.items():
+                    if field_name not in changes:
+                        changes_json[field_name] = json.loads(json.dumps(value, default=str))
                 if update_status != "needs_clarification":
                     update_status = "applied"
             elif update_status != "needs_clarification":
@@ -1322,17 +1549,24 @@ async def _build_planning_chat_result(
     # Short answers ("Just me", "600", "Easy", "Tomorrow") are read here, beside the
     # question they answer, so a model failure never loses them. What the words clearly
     # say wins over what the model proposed.
+    last_assistant = (
+        data.history[-1].content
+        if data.history and data.history[-1].role == "assistant"
+        else None
+    )
     answered = {
         field: value
         for field, value in interpret_short_answer(
-            data.message, current_state, _local_today(),
+            data.message, current_state, _local_today(), last_assistant=last_assistant,
         ).items()
         if getattr(next_state, field) != value
     }
     if answered:
         try:
-            next_state = PlanningState.model_validate({**next_state.model_dump(), **answered})
-            changes_json.update(json.loads(json.dumps(answered, default=str)))
+            next_state, reconciled_answered = _merge_and_reconcile_planning_state(
+                next_state, answered,
+            )
+            changes_json.update(json.loads(json.dumps(reconciled_answered, default=str)))
             update_status = "applied"
             if chat_response == fallback_response:
                 # The model gave nothing usable, so say what was saved and ask the next
@@ -1422,6 +1656,23 @@ async def _build_planning_chat_result(
             named_card_ids = [
                 match.destination_id for match in named_matches[:MORE_WITH_PICKS]
             ]
+
+    if (
+        output is not None
+        and stripped_benign
+        and not changes_json
+        and auto_added is None
+        and not named_add_done
+        and not rejected_fields
+        and not unconfirmed_fields
+        and _CLAIMS_A_CHANGE.search(chat_response)
+    ):
+        next_q = compute_stage(next_state).next_question
+        note = (
+            "I couldn't save that detail directly from chat, so your current "
+            "plan is unchanged. Use the options below or state it directly."
+        )
+        chat_response = f"{note} {next_q}" if next_q else note
 
     # "Is there a place to go in Panabo?" asks for places. Whatever the model labelled
     # it, the traveler gets that town's places as cards (never when something was just
@@ -1669,6 +1920,18 @@ async def _build_planning_chat_result(
                 # Only when there are no cards: the catalog and route checks are
                 # authoritative over model prose. With cards, the reason stays a note.
                 chat_response = recommendation_shortfall_reason
+    # The stage never moves past "picking" and only the model can label a message
+    # "plan_trip", so a clear "plan it" got the same offer again. With picks and every
+    # detail in hand, the go-ahead starts the trip: the app builds it on this intent.
+    planning_now = (
+        bool(next_state.destination_ids)
+        and not compute_stage(next_state).missing_details
+        and _is_go_ahead(data)
+    )
+    if planning_now:
+        output_intent = "plan_trip"
+        chat_response = PLAN_NOW_REPLY
+        recommendations = []
     chat_response = align_text_with_cards(
         chat_response,
         cards=[(item.destination_id, item.name) for item in recommendations],
@@ -1711,7 +1974,7 @@ async def _build_planning_chat_result(
             place_query=output_place_query,
             suggested_replies=(
                 []
-                if output is None or _next_question_is_structured(next_state)
+                if output is None or planning_now or _next_question_is_structured(next_state)
                 else output.suggested_replies
             ),
             state_updates=changes_json,
@@ -1758,6 +2021,247 @@ def _parse_trip_draft(content: str) -> dict | None:
                 activity["lat"] = None
                 activity["lng"] = None
     return draft
+
+
+_FILLER_ACTIVITY_CATEGORIES = frozenset({
+    "food", "meal", "restaurant", "dining", "cafe",
+    "transit", "travel", "ferry", "boat",
+    "stay", "hotel", "accommodation", "rest", "buffer", "depart", "return",
+})
+_FILLER_ACTIVITY_WORDS = re.compile(
+    r"\b(?:breakfast|lunch|dinner|merienda|snack|coffee|ferry|barge|roro|pier|"
+    r"wharf|port|check[- ]?in|check[- ]?out|drive|transfer|travel|return|depart|"
+    r"arrival|arrive|rest)\b",
+    re.IGNORECASE,
+)
+
+
+def _match_draft_destination(
+    title: str,
+    dest_id: Any,
+    *,
+    by_id: dict[int, Destination],
+    by_lower: dict[str, Destination],
+    catalog_pairs: list[tuple[int, str]],
+) -> Destination | None:
+    if isinstance(dest_id, int) and not isinstance(dest_id, bool) and dest_id in by_id:
+        return by_id[dest_id]
+    normalized = " ".join(title.split()).casefold()
+    if normalized in by_lower:
+        return by_lower[normalized]
+    picked = pick_single_destination(title, catalog_pairs)
+    if picked is not None and picked.destination_id in by_id:
+        return by_id[picked.destination_id]
+    matches = match_destinations(title, catalog_pairs)
+    if matches and (matches[0].full or matches[0].strong):
+        return by_id.get(matches[0].destination_id)
+    return None
+
+
+def _is_logistics_or_meal_activity(activity: dict) -> bool:
+    category = str(activity.get("category") or "").strip().lower()
+    title = str(activity.get("title") or "").strip()
+    return category in _FILLER_ACTIVITY_CATEGORIES or bool(
+        _FILLER_ACTIVITY_WORDS.search(title)
+    )
+
+
+def _has_geo_violation(
+    days_with_stops: list[list[Destination]],
+    *,
+    max_same_day_jump_km: float = 140.0,
+) -> bool:
+    seen_islands: set[str] = set()
+    current_island: str | None = None
+    for stops in days_with_stops:
+        for dest in stops:
+            island = normalize_island_group(getattr(dest, "island_group", None))
+            if island != current_island:
+                if island in seen_islands:
+                    return True
+                seen_islands.add(island)
+                current_island = island
+        if len(days_with_stops) >= 2:
+            for a, b in zip(stops, stops[1:]):
+                if (
+                    haversine_km(
+                        PlannerPoint(float(a.lat), float(a.lng), None),
+                        PlannerPoint(float(b.lat), float(b.lng), None),
+                    )
+                    > max_same_day_jump_km
+                ):
+                    return True
+    return False
+
+
+def _ground_trip_draft(
+    draft: dict,
+    destinations: list[Destination],
+    *,
+    network=None,
+) -> dict:
+    """Resolve trip-draft stops to catalog rows, drop ungrounded attractions, and cluster days."""
+    raw_days = draft.get("days")
+    if not destinations or not isinstance(raw_days, list):
+        return draft
+
+    by_id = {dest.destination_id: dest for dest in destinations}
+    by_lower = {" ".join(dest.name.split()).casefold(): dest for dest in destinations}
+    catalog_pairs = [(dest.destination_id, dest.name) for dest in destinations]
+
+    day_entries: list[tuple[dict, list[tuple[dict, Destination | None]]]] = []
+    any_grounded = False
+    for day in raw_days:
+        if not isinstance(day, dict):
+            continue
+        raw_acts = day.get("activities")
+        if not isinstance(raw_acts, list):
+            continue
+        kept: list[tuple[dict, Destination | None]] = []
+        for activity in raw_acts:
+            if not isinstance(activity, dict):
+                continue
+            title = str(activity.get("title") or "").strip()
+            if not title:
+                continue
+            dest = _match_draft_destination(
+                title,
+                activity.get("destination_id"),
+                by_id=by_id,
+                by_lower=by_lower,
+                catalog_pairs=catalog_pairs,
+            )
+            if dest is not None:
+                any_grounded = True
+                enriched = {
+                    **activity,
+                    "destination_id": dest.destination_id,
+                    "lat": float(dest.lat),
+                    "lng": float(dest.lng),
+                    "island_group": getattr(dest, "island_group", None),
+                    "district": dest.district,
+                }
+                kept.append((enriched, dest))
+            elif _is_logistics_or_meal_activity(activity):
+                kept.append((dict(activity), None))
+        if kept:
+            day_entries.append((dict(day), kept))
+
+    if draft.get("should_create_itinerary") is True and not any_grounded:
+        return {**draft, "should_create_itinerary": False, "days": []}
+    if not any_grounded:
+        return draft
+
+    # Fill coordinates on meal/transit items from nearest grounded stop in that day.
+    first_grounded = next(
+        dest for _, acts in day_entries for _, dest in acts if dest is not None
+    )
+    cleaned_days: list[dict] = []
+    days_dests: list[list[Destination]] = []
+    for day_meta, acts in day_entries:
+        day_anchor = next((d for _, d in acts if d is not None), first_grounded)
+        cur_anchor = day_anchor
+        day_acts: list[dict] = []
+        day_dest_list: list[Destination] = []
+        for act, dest in acts:
+            if dest is not None:
+                cur_anchor = dest
+                if not day_dest_list or day_dest_list[-1].destination_id != dest.destination_id:
+                    day_dest_list.append(dest)
+                day_acts.append(act)
+            else:
+                if act.get("lat") is None or act.get("lng") is None:
+                    act = {
+                        **act,
+                        "lat": float(cur_anchor.lat),
+                        "lng": float(cur_anchor.lng),
+                        "island_group": getattr(cur_anchor, "island_group", None),
+                    }
+                day_acts.append(act)
+        cleaned_days.append({
+            **day_meta,
+            "day": len(cleaned_days) + 1,
+            "activities": day_acts,
+        })
+        days_dests.append(day_dest_list)
+
+    # Re-cluster grounded stops if days ping-pong across islands or make impossible same-day jumps.
+    unique_dests: dict[int, Destination] = {}
+    act_by_dest_id: dict[int, list[dict]] = {}
+    filler_by_anchor_id: dict[int, list[dict]] = {}
+    for day in cleaned_days:
+        last_did_in_day = next(
+            (a["destination_id"] for a in day["activities"] if isinstance(a.get("destination_id"), int)),
+            first_grounded.destination_id,
+        )
+        for act in day["activities"]:
+            did = act.get("destination_id")
+            if isinstance(did, int) and did in by_id:
+                unique_dests[did] = by_id[did]
+                act_by_dest_id.setdefault(did, []).append(act)
+                last_did_in_day = did
+            else:
+                filler_by_anchor_id.setdefault(last_did_in_day, []).append(act)
+
+    if len(cleaned_days) >= 2 and len(unique_dests) >= 2 and _has_geo_violation(days_dests):
+        plan = plan_multi_day_route(
+            stops=[
+                StopPlanInput(
+                    destination_id=d.destination_id,
+                    name=d.name,
+                    lat=float(d.lat),
+                    lng=float(d.lng),
+                    island_group=getattr(d, "island_group", None),
+                    stay_duration_type=getattr(d, "stay_duration_type", None) or "half_day",
+                    must_visit=True,
+                )
+                for d in unique_dests.values()
+            ],
+            days=len(cleaned_days),
+            pace="balanced",
+            driving=True,
+            network=network,
+        )
+        rebuilt_days: list[dict] = []
+        for planned_day in plan.days:
+            if not planned_day.stops:
+                continue
+            acts_for_day: list[dict] = []
+            for stop in planned_day.stops:
+                if stop.destination_id is not None:
+                    acts_for_day.extend(act_by_dest_id.get(stop.destination_id, []))
+                    acts_for_day.extend(filler_by_anchor_id.get(stop.destination_id, []))
+            if not acts_for_day:
+                continue
+            lead_names = ", ".join(s.name for s in planned_day.stops[:2])
+            rebuilt_days.append({
+                "day": len(rebuilt_days) + 1,
+                "title": f"Day {len(rebuilt_days) + 1} • {lead_names}",
+                "summary": f"Explore {lead_names} without backtracking.",
+                "activities": acts_for_day,
+            })
+        if rebuilt_days:
+            cleaned_days = rebuilt_days
+
+    grounded_coords = [
+        (act["lat"], act["lng"])
+        for day in cleaned_days
+        for act in day["activities"]
+        if isinstance(act.get("destination_id"), int)
+        and isinstance(act.get("lat"), (int, float))
+        and isinstance(act.get("lng"), (int, float))
+    ]
+    updated = {**draft, "days": cleaned_days}
+    if cleaned_days:
+        updated["days_count"] = len(cleaned_days)
+    if grounded_coords:
+        updated["center_lat"] = round(
+            sum(lat for lat, _ in grounded_coords) / len(grounded_coords), 5
+        )
+        updated["center_lng"] = round(
+            sum(lng for _, lng in grounded_coords) / len(grounded_coords), 5
+        )
+    return updated
 
 
 _QUESTION_START = re.compile(
@@ -1840,6 +2344,138 @@ _CLAIMS_A_CHANGE = re.compile(
 )
 
 
+CALLER_OWNED_SELECTION_FIELDS = frozenset({
+    "selected_transport_option_ids",
+    "selected_activity_option_ids",
+    "selected_accommodation_ids",
+    "cost_allowances",
+    "transport_pricing",
+    "accommodation_pricing",
+    "age_pricing_rules",
+    "route_preferences",
+    "fuel_assumptions",
+})
+
+
+def _is_caller_owned_selection_field(field_name: str) -> bool:
+    return field_name in CALLER_OWNED_SELECTION_FIELDS or field_name.startswith("selected_")
+
+
+CHAT_JSON_RETRY_NUDGE = (
+    "Your previous reply was not valid planning JSON or could not be used. "
+    "Return ONLY one valid JSON object with keys `chat_response`, `state_updates`, "
+    "`intent`, and `suggested_replies` (no markdown fences, no extra prose). "
+    "Only include explicitly stated changes in `state_updates`, and never include "
+    "selected_* or route_preferences fields."
+)
+
+
+def build_chat_json_retry_nudge_messages(
+    messages: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    return [
+        *messages,
+        {"role": "user", "content": CHAT_JSON_RETRY_NUDGE},
+    ]
+
+
+def _build_recovery_reply(
+    state: PlanningState,
+    *,
+    caller_selection_rejected: bool = False,
+) -> str:
+    next_q = compute_stage(state).next_question
+    if caller_selection_rejected:
+        base = (
+            "I can't change your selected transport, accommodation, or route options "
+            "from chat — your current preview is unchanged. Use the preview controls "
+            "below to adjust those, or tell me what else to update."
+        )
+    else:
+        base = (
+            "I couldn't safely update your plan from that response, so your saved "
+            "details are unchanged. Try stating one detail directly (for example: "
+            "'3 travelers', '2 days, 1 night', or 'budget 5000') or use the "
+            "preview controls."
+        )
+    return f"{base} {next_q}" if next_q else base
+
+
+def _merge_and_reconcile_planning_state(
+    base_state: PlanningState,
+    updates: dict[str, Any],
+) -> tuple[PlanningState, dict[str, Any]]:
+    """Apply updates and reconcile cross-field PlanningState invariants before validation."""
+    merged = base_state.model_dump()
+    merged.update(updates)
+    reconciled_updates = dict(updates)
+
+    # Days vs nights: keep night_count <= day_count.
+    if (
+        "day_count" in updates
+        and "night_count" not in updates
+        and merged.get("day_count") is not None
+        and merged.get("night_count") is not None
+        and merged["night_count"] > merged["day_count"]
+    ):
+        reconciled_nights = max(0, merged["day_count"] - 1)
+        merged["night_count"] = reconciled_nights
+        reconciled_updates["night_count"] = reconciled_nights
+    elif (
+        "night_count" in updates
+        and "day_count" not in updates
+        and merged.get("night_count") is not None
+        and merged.get("day_count") is not None
+        and merged["night_count"] > merged["day_count"]
+    ):
+        reconciled_days = min(30, merged["night_count"] + 1)
+        merged["day_count"] = reconciled_days
+        reconciled_updates["day_count"] = reconciled_days
+
+    # Travelers vs adults / child_ages / age_pricing_rules.
+    if (
+        "traveler_count" in updates
+        and "adult_count" not in updates
+        and "child_ages" not in updates
+    ):
+        new_total = merged.get("traveler_count")
+        child_ages = list(merged.get("child_ages") or [])
+        child_count = len(child_ages)
+        if merged.get("adult_count") is not None or child_count > 0:
+            if new_total is not None and child_count > 0 and new_total > child_count:
+                new_adults = new_total - child_count
+                merged["adult_count"] = new_adults
+                reconciled_updates["adult_count"] = new_adults
+            else:
+                if merged.get("adult_count") is not None:
+                    merged["adult_count"] = None
+                    reconciled_updates["adult_count"] = None
+                if child_ages:
+                    merged["child_ages"] = []
+                    reconciled_updates["child_ages"] = []
+                if merged.get("age_pricing_rules"):
+                    merged["age_pricing_rules"] = []
+                    reconciled_updates["age_pricing_rules"] = []
+    elif "adult_count" in updates or "child_ages" in updates:
+        child_ages = list(merged.get("child_ages") or [])
+        if "child_ages" in updates and child_ages and merged.get("adult_count") is None:
+            total = merged.get("traveler_count")
+            if total is not None and total >= len(child_ages):
+                merged["adult_count"] = total - len(child_ages)
+                reconciled_updates["adult_count"] = merged["adult_count"]
+        if merged.get("adult_count") is not None and "traveler_count" not in updates:
+            new_total = merged["adult_count"] + len(child_ages)
+            if new_total >= 1 and merged.get("traveler_count") != new_total:
+                merged["traveler_count"] = new_total
+                reconciled_updates["traveler_count"] = new_total
+        if not child_ages and merged.get("age_pricing_rules"):
+            merged["age_pricing_rules"] = []
+            reconciled_updates["age_pricing_rules"] = []
+
+    validated = PlanningState.model_validate(merged)
+    return validated, reconciled_updates
+
+
 def _salvage_reply(content: str) -> str | None:
     """The traveler-facing text from a model reply that is not valid planning JSON.
 
@@ -1857,13 +2493,18 @@ def _salvage_reply(content: str) -> str | None:
         loaded = None
     if isinstance(loaded, dict):
         if "chat_response" in loaded:
-            # Valid JSON that was still refused (for example a field the model may
-            # not set): its text may claim changes that were never made.
-            return None
-        # A misspelt key such as "chat__response": the text is still the answer.
-        key = next((k for k in loaded if re.fullmatch(r"chat_*response", str(k))), None)
-        value = loaded.get(key) if key else None
-        candidate = value.strip() if isinstance(value, str) else None
+            updates = loaded.get("state_updates")
+            if isinstance(updates, dict) and any(
+                _is_caller_owned_selection_field(str(k)) for k in updates
+            ):
+                return None
+            value = loaded.get("chat_response")
+            candidate = value.strip() if isinstance(value, str) else None
+        else:
+            # A misspelt key such as "chat__response": the text is still the answer.
+            key = next((k for k in loaded if re.fullmatch(r"chat_*response", str(k))), None)
+            value = loaded.get(key) if key else None
+            candidate = value.strip() if isinstance(value, str) else None
     elif loaded is not None:
         return None
     else:
@@ -1875,7 +2516,7 @@ def _salvage_reply(content: str) -> str | None:
                 return None
         elif text[0] not in "{[`" and '"state_updates"' not in text and len(text) <= 1500:
             candidate = text
-    if not candidate:
+    if not candidate or len(candidate) > 2000:
         return None
     # Nothing was saved, so never show text that says something was.
     if _CLAIMS_A_CHANGE.search(candidate):
@@ -1906,44 +2547,60 @@ def _strip_json_fence(content: str) -> str:
     return value
 
 
-def _parse_planning_chat_output(
+def _parse_planning_chat_output_detailed(
     content: str,
-) -> tuple[AIPlanningChatOutput | None, list[str]]:
-    """Retain valid allowlisted fields when a sibling field has bad shape."""
+) -> tuple[AIPlanningChatOutput | None, list[str], bool, dict[str, Any]]:
+    """Parse planning chat JSON, separating caller-owned selection rejections from benign fields."""
     cleaned = _strip_json_fence(content)
     try:
-        return AIPlanningChatOutput.model_validate_json(cleaned), []
+        return AIPlanningChatOutput.model_validate_json(cleaned), [], False, {}
     except ValidationError:
         pass
 
+    repaired_from_truncation = False
     try:
         raw = json.loads(cleaned)
     except (TypeError, ValueError):
-        return None, []
+        raw = None
+        if "{" in cleaned:
+            raw = _repair_truncated_json(cleaned[cleaned.find("{"):])
+            repaired_from_truncation = raw is not None
+        if raw is None:
+            return None, [], False, {}
+
     required = {"chat_response"}
     optional = {"state_updates", "intent", "suggested_replies", "place_query"}
     if not isinstance(raw, dict) or not required <= set(raw):
-        return None, []
+        return None, [], False, {}
     if set(raw) - (required | optional):
         # A stray top-level key (for example "tag") changes nothing, so it is ignored.
         raw = {key: value for key, value in raw.items() if key in required | optional}
-        try:
-            return AIPlanningChatOutput.model_validate(raw), []
-        except ValidationError:
-            pass
+        if not repaired_from_truncation:
+            try:
+                return AIPlanningChatOutput.model_validate(raw), [], False, {}
+            except ValidationError:
+                pass
     updates = raw.get("state_updates", {})
     if updates is None:
         updates = {}
     if not isinstance(updates, dict):
-        return None, []
+        return None, [], False, {}
+
+    if any(_is_caller_owned_selection_field(str(field)) for field in updates):
+        # Caller-owned selections are never silently accepted or ignored.
+        return None, [], True, {}
+
     allowed_fields = set(AIPlanningStateUpdates.model_fields)
-    if set(updates) - allowed_fields:
-        # Unsupported selections are never silently accepted or ignored.
-        return None, []
+    stripped_benign = {
+        field: value for field, value in updates.items() if field not in allowed_fields
+    }
+    filtered_updates = {
+        field: value for field, value in updates.items() if field in allowed_fields
+    }
 
     valid_updates: dict = {}
     rejected_fields: list[str] = []
-    for field_name, value in updates.items():
+    for field_name, value in filtered_updates.items():
         try:
             validated = AIPlanningStateUpdates.model_validate({field_name: value})
         except ValidationError:
@@ -1952,8 +2609,12 @@ def _parse_planning_chat_output(
         valid_updates[field_name] = validated.model_dump(
             exclude_unset=True, mode="python",
         )[field_name]
-    if not rejected_fields:
-        return None, []
+
+    if repaired_from_truncation and not valid_updates:
+        chat_text = raw.get("chat_response")
+        if isinstance(chat_text, str) and _CLAIMS_A_CHANGE.search(chat_text):
+            return None, [], False, {}
+
     try:
         output = AIPlanningChatOutput.model_validate({
             "chat_response": raw["chat_response"],
@@ -1963,7 +2624,15 @@ def _parse_planning_chat_output(
             "suggested_replies": raw.get("suggested_replies", []),
         })
     except ValidationError:
-        return None, []
+        return None, [], False, {}
+    return output, rejected_fields, False, stripped_benign
+
+
+def _parse_planning_chat_output(
+    content: str,
+) -> tuple[AIPlanningChatOutput | None, list[str]]:
+    """Retain valid allowlisted fields when a sibling field has bad shape."""
+    output, rejected_fields, _, _ = _parse_planning_chat_output_detailed(content)
     return output, rejected_fields
 
 
