@@ -12,6 +12,7 @@ import '../theme/lakbay_theme.dart';
 import '../widgets/lakbay_image.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/origin_picker_sheet.dart';
+import '../widgets/planner/ai_option_comparison_sheet.dart';
 import '../widgets/timeline_widgets.dart';
 import '../widgets/user_avatar.dart';
 import 'trip_detail_screen.dart';
@@ -2164,6 +2165,35 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                 ),
               ),
             ),
+            if (options.length > 1) ...[
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () => AiOptionComparisonSheet.show(
+                  context,
+                  options: options,
+                  onSelectOption: (chosen) {
+                    widget.repo.saveTripToMyTrips(chosen.trip);
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => TripDetailScreen(
+                          trip: chosen.trip,
+                          repo: widget.repo,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                icon: const Icon(Icons.compare_arrows_rounded, size: 15),
+                label: const Text(
+                  'Compare',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
             if (isCatalogBuilt && options.isNotEmpty)
               ActionChip(
                 visualDensity: VisualDensity.compact,

@@ -438,10 +438,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('DAY 2'),
       250,
-      scrollable: find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ),
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     expect(find.text('DAY 2'), findsOneWidget);
   });

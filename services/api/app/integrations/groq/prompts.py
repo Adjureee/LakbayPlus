@@ -87,7 +87,8 @@ def build_itinerary_messages(
         "language": request.language,
         "rules": [
             f"Return exactly {option_count} options as ONE JSON object, nothing before or after, no markdown.",
-            "Keep it compact: activity `description` at most 140 characters, `notes` at most 80 characters or null, day `summary` one sentence. Never drop a selected destination to save space; shorten the wording instead.",
+            "Keep it crisp and rich: activity `description` up to 220 characters, `why_this_fits` one short personalized sentence (<=140 chars), `local_tip` a practical hours/weather/access tip (<=140 chars or null), `notes` <=80 chars or null, day `summary` one sentence. Never drop a selected destination to save space.",
+            "Include realistic `duration_minutes` (30-240), `category` ('sightseeing', 'food', 'transit', 'stay', or 'rest'), and `transit_buffer_minutes` between stops so consecutive start times do not overlap.",
             f"Each option must cover exactly {request.day_count} day(s).",
             "Every option must include an activity for each selected destination ID.",
             "Every day must contain at least one activity.",
@@ -119,6 +120,9 @@ def build_itinerary_messages(
                             "activities": [
                                 {
                                     "time": "08:00",
+                                    "duration_minutes": 120,
+                                    "category": "sightseeing",
+                                    "transit_buffer_minutes": 25,
                                     "title": "Activity title",
                                     "description": "Activity details",
                                     "destination_id": 1,
@@ -126,6 +130,8 @@ def build_itinerary_messages(
                                     "transportation_id": None,
                                     "estimated_cost": "100.00",
                                     "notes": "Optional short note",
+                                    "why_this_fits": "Matches your coastal nature preference",
+                                    "local_tip": "Arrive before 09:00 for cooler shade; bring rain poncho in afternoon",
                                 }
                             ],
                         }

@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from fastapi import status
 from pydantic import ValidationError
@@ -27,10 +28,12 @@ from app.features.trips.models import (
 )
 from app.features.trips.repository import TripRepository
 from app.features.trips.schemas import (
+    TripChecklistItem,
     TripCreate,
     TripFromAIOptionCreate,
     TripItineraryActivityCreate,
     TripItineraryDayCreate,
+    TripItineraryReplaceRequest,
     TripDestinationResponse,
     TripItineraryActivityResponse,
     TripItineraryDayResponse,
@@ -120,28 +123,7 @@ class TripService:
             )
             for index, destination_id in enumerate(data.destination_ids, start=1)
         ]
-        trip.itinerary_days = [
-            TripItineraryDay(
-                day_number=day.day_number,
-                title=day.title,
-                summary=day.summary,
-                activities=[
-                    TripItineraryActivity(
-                        activity_order=activity.activity_order,
-                        time=activity.time,
-                        title=activity.title,
-                        description=activity.description,
-                        destination_id=activity.destination_id,
-                        accommodation_id=activity.accommodation_id,
-                        transportation_id=activity.transportation_id,
-                        estimated_cost=activity.estimated_cost,
-                        notes=activity.notes,
-                    )
-                    for activity in day.activities
-                ],
-            )
-            for day in data.itinerary_days
-        ]
+        trip.itinerary_days = _build_itinerary_days(data.itinerary_days)
         if route_summary is not None:
             route_destinations = {
                 stop.destination_id for stop in route_summary.stops
@@ -252,6 +234,13 @@ class TripService:
                             transportation_id=activity.transportation_id,
                             estimated_cost=activity.estimated_cost,
                             notes=activity.notes,
+                            duration_minutes=activity.duration_minutes,
+                            category=activity.category,
+                            lat=activity.lat,
+                            lng=activity.lng,
+                            why_this_fits=activity.why_this_fits,
+                            local_tip=activity.local_tip,
+                            is_pinned=activity.is_pinned,
                         )
                         for index, activity in enumerate(day.activities, start=1)
                     ],
@@ -332,6 +321,12 @@ class TripService:
         elif new_status is not None and new_status != "completed":
             trip.completed_at = None
 
+        if "checklist" in values and values["checklist"] is not None:
+            values["checklist"] = [
+                item.model_dump(mode="json") if hasattr(item, "model_dump") else item
+                for item in values["checklist"]
+            ]
+
         for field, value in values.items():
             setattr(trip, field, value)
 
@@ -344,6 +339,99 @@ class TripService:
 
         updated_trip = await self._require_trip_access(user=user, trip_id=trip_id)
 
+        return _trip_response(updated_trip)
+
+    async def replace_trip_itinerary(
+        self,
+        *,
+        user: User,
+        trip_id: int,
+        data: TripItineraryReplaceRequest,
+    ) -> TripResponse:
+        trip = await self._require_trip_manager(user=user, trip_id=trip_id)
+        if trip.status == "archived":
+            raise LakbayAPIError(
+                "Archived trips cannot be edited.",
+                code="trip_archived_immutable",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        existing_dest_ids = [
+            item.destination_id
+            for item in sorted(trip.destinations, key=lambda item: item.stop_order)
+        ]
+        if data.destination_ids is not None:
+            resolved_dest_ids = list(data.destination_ids)
+        else:
+            seen: set[int] = set()
+            derived: list[int] = []
+            for day in data.itinerary_days:
+                for activity in day.activities:
+                    if activity.destination_id is not None and activity.destination_id not in seen:
+                        seen.add(activity.destination_id)
+                        derived.append(activity.destination_id)
+            resolved_dest_ids = derived or existing_dest_ids
+
+        destinations = await self.trips.list_active_destinations_by_ids(resolved_dest_ids)
+        require_all_destinations(resolved_dest_ids, destinations)
+
+        selected_destination_ids = set(resolved_dest_ids)
+        self._require_activity_destinations_belong_to_trip(
+            data=data,
+            destination_ids=selected_destination_ids,
+        )
+
+        accommodation_ids = _collect_activity_ids(data, "accommodation_id")
+        transportation_ids = _collect_activity_ids(data, "transportation_id")
+        accommodations = await self.trips.list_available_accommodations_by_ids(
+            accommodation_ids,
+        )
+        require_all_accommodations(accommodation_ids, accommodations)
+
+        transportations = await self.trips.list_available_transportations_by_ids(
+            transportation_ids,
+        )
+        require_all_transportations(transportation_ids, transportations)
+        require_rates_belong_to_destinations(
+            accommodations=accommodations,
+            transportations=transportations,
+            destination_ids=selected_destination_ids,
+        )
+
+        destinations_changed = resolved_dest_ids != existing_dest_ids
+        if destinations_changed:
+            trip.destinations.clear()
+            trip.route = None
+        trip.itinerary_days.clear()
+        await self.session.flush()
+
+        if destinations_changed:
+            trip.destinations = [
+                TripDestination(
+                    destination_id=destination_id,
+                    stop_order=index,
+                )
+                for index, destination_id in enumerate(resolved_dest_ids, start=1)
+            ]
+        trip.itinerary_days = _build_itinerary_days(data.itinerary_days)
+
+        if data.estimated_total_cost is not None:
+            trip.estimated_total_cost = data.estimated_total_cost
+        else:
+            computed_cost = sum(
+                (activity.estimated_cost for day in data.itinerary_days for activity in day.activities),
+                Decimal("0.00"),
+            )
+            trip.estimated_total_cost = computed_cost
+
+        await self.notifications.notify_trip_updated(
+            actor=user,
+            trip=trip,
+            changed_fields=["itinerary_days"],
+        )
+        await self.session.commit()
+
+        updated_trip = await self._require_trip_access(user=user, trip_id=trip_id)
         return _trip_response(updated_trip)
 
     async def archive_trip(self, *, user: User, trip_id: int) -> TripResponse:
@@ -1061,6 +1149,11 @@ def _trip_response(
             else None
         ),
         planning_snapshot=trip.planning_snapshot,
+        checklist=[
+            TripChecklistItem.model_validate(item)
+            for item in (trip.checklist or [])
+            if isinstance(item, dict)
+        ],
         members=[
             _member_response(member)
             for member in sorted(
@@ -1096,6 +1189,13 @@ def _day_response(day: TripItineraryDay) -> TripItineraryDayResponse:
                 description=activity.description,
                 estimated_cost=activity.estimated_cost,
                 notes=activity.notes,
+                duration_minutes=activity.duration_minutes,
+                category=activity.category,
+                lat=activity.lat,
+                lng=activity.lng,
+                why_this_fits=activity.why_this_fits,
+                local_tip=activity.local_tip,
+                is_pinned=bool(activity.is_pinned),
             )
             for activity in sorted(
                 day.activities,
@@ -1159,7 +1259,44 @@ def _active_member_for_user(trip: Trip, user_id: int) -> TripMember | None:
     )
 
 
-def _collect_activity_ids(data: TripCreate, field_name: str) -> list[int]:
+def _build_itinerary_days(
+    days: list[TripItineraryDayCreate],
+) -> list[TripItineraryDay]:
+    return [
+        TripItineraryDay(
+            day_number=day.day_number,
+            title=day.title,
+            summary=day.summary,
+            activities=[
+                TripItineraryActivity(
+                    activity_order=activity.activity_order,
+                    time=activity.time,
+                    title=activity.title,
+                    description=activity.description,
+                    destination_id=activity.destination_id,
+                    accommodation_id=activity.accommodation_id,
+                    transportation_id=activity.transportation_id,
+                    estimated_cost=activity.estimated_cost,
+                    notes=activity.notes,
+                    duration_minutes=activity.duration_minutes,
+                    category=activity.category,
+                    lat=activity.lat,
+                    lng=activity.lng,
+                    why_this_fits=activity.why_this_fits,
+                    local_tip=activity.local_tip,
+                    is_pinned=activity.is_pinned,
+                )
+                for activity in day.activities
+            ],
+        )
+        for day in days
+    ]
+
+
+def _collect_activity_ids(
+    data: TripCreate | TripItineraryReplaceRequest,
+    field_name: str,
+) -> list[int]:
     values = {
         value
         for day in data.itinerary_days

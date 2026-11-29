@@ -587,11 +587,54 @@ class OnboardingStep {
   }
 }
 
+class TripChecklistItem {
+  final String id;
+  final String label;
+  final String? category;
+  final bool checked;
+
+  const TripChecklistItem({
+    required this.id,
+    required this.label,
+    this.category,
+    this.checked = false,
+  });
+
+  TripChecklistItem copyWith({
+    String? id,
+    String? label,
+    String? category,
+    bool? checked,
+  }) {
+    return TripChecklistItem(
+      id: id ?? this.id,
+      label: label ?? this.label,
+      category: category ?? this.category,
+      checked: checked ?? this.checked,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        if (category != null && category!.isNotEmpty) 'category': category,
+        'checked': checked,
+      };
+
+  factory TripChecklistItem.fromJson(Map<String, dynamic> json) =>
+      TripChecklistItem(
+        id: (json['id'] ?? '').toString(),
+        label: (json['label'] ?? '').toString(),
+        category: json['category']?.toString(),
+        checked: json['checked'] == true,
+      );
+}
+
 class ItineraryStop {
   final String time;
   final String title;
   final String description;
-  final String category; // 'sight', 'food', 'nature', 'stay'
+  final String category; // 'sightseeing', 'food', 'transit', 'stay', 'rest', 'sight', 'nature'
   final double costEstimateUsd;
   final double lat;
   final double lng;
@@ -602,6 +645,11 @@ class ItineraryStop {
   final double? travelFromPrevKm;
   final TransportMode? travelFromPrevMode;
   final bool isSeaCrossingFromPrev;
+  final int? durationMinutes;
+  final String? notes;
+  final String? whyThisFits;
+  final String? localTip;
+  final bool isPinned;
 
   const ItineraryStop({
     required this.time,
@@ -618,6 +666,11 @@ class ItineraryStop {
     this.travelFromPrevKm,
     this.travelFromPrevMode,
     this.isSeaCrossingFromPrev = false,
+    this.durationMinutes,
+    this.notes,
+    this.whyThisFits,
+    this.localTip,
+    this.isPinned = false,
   });
 
   ItineraryStop copyWith({
@@ -635,6 +688,11 @@ class ItineraryStop {
     double? travelFromPrevKm,
     TransportMode? travelFromPrevMode,
     bool? isSeaCrossingFromPrev,
+    int? durationMinutes,
+    String? notes,
+    String? whyThisFits,
+    String? localTip,
+    bool? isPinned,
   }) {
     return ItineraryStop(
       time: time ?? this.time,
@@ -653,6 +711,11 @@ class ItineraryStop {
       travelFromPrevMode: travelFromPrevMode ?? this.travelFromPrevMode,
       isSeaCrossingFromPrev:
           isSeaCrossingFromPrev ?? this.isSeaCrossingFromPrev,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      notes: notes ?? this.notes,
+      whyThisFits: whyThisFits ?? this.whyThisFits,
+      localTip: localTip ?? this.localTip,
+      isPinned: isPinned ?? this.isPinned,
     );
   }
 
@@ -674,6 +737,12 @@ class ItineraryStop {
           'travelFromPrevMode': travelFromPrevMode!.name,
         if (isSeaCrossingFromPrev)
           'isSeaCrossingFromPrev': isSeaCrossingFromPrev,
+        if (durationMinutes != null) 'durationMinutes': durationMinutes,
+        if (notes != null && notes!.isNotEmpty) 'notes': notes,
+        if (whyThisFits != null && whyThisFits!.isNotEmpty)
+          'whyThisFits': whyThisFits,
+        if (localTip != null && localTip!.isNotEmpty) 'localTip': localTip,
+        if (isPinned) 'isPinned': isPinned,
       };
 
   factory ItineraryStop.fromJson(Map<String, dynamic> json) => ItineraryStop(
@@ -693,6 +762,12 @@ class ItineraryStop {
             ? _transportModeFromName(json['travelFromPrevMode'] as String?)
             : null,
         isSeaCrossingFromPrev: json['isSeaCrossingFromPrev'] == true,
+        durationMinutes: (json['durationMinutes'] as num?)?.toInt() ??
+            (json['duration_minutes'] as num?)?.toInt(),
+        notes: json['notes'] as String?,
+        whyThisFits: (json['whyThisFits'] ?? json['why_this_fits']) as String?,
+        localTip: (json['localTip'] ?? json['local_tip']) as String?,
+        isPinned: json['isPinned'] == true || json['is_pinned'] == true,
       );
 }
 
@@ -1181,6 +1256,7 @@ class ItineraryTrip {
   final String backendStatus; // planned | ongoing | completed | archived
   final DateTime? endDate;
   final DateTime? completedAt;
+  final List<TripChecklistItem> checklist;
 
   bool get isArchived => backendStatus == 'archived';
   bool get isCompleted => backendStatus == 'completed';
@@ -1246,6 +1322,7 @@ class ItineraryTrip {
     this.backendStatus = 'planned',
     this.endDate,
     this.completedAt,
+    this.checklist = const [],
   });
 
   int get totalEstimatedCostUsd {
@@ -1365,6 +1442,7 @@ class ItineraryTrip {
     DateTime? endDate,
     DateTime? completedAt,
     bool clearCompletedAt = false,
+    List<TripChecklistItem>? checklist,
     String? mediaUrl,
     String? mediaType,
     double? mediaDurationSeconds,
@@ -1421,6 +1499,7 @@ class ItineraryTrip {
       backendStatus: backendStatus ?? this.backendStatus,
       endDate: endDate ?? this.endDate,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+      checklist: checklist ?? this.checklist,
     );
   }
 
@@ -1481,6 +1560,8 @@ class ItineraryTrip {
         if (backendStatus != 'planned') 'backendStatus': backendStatus,
         if (endDate != null) 'endDate': endDate!.toIso8601String(),
         if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
+        if (checklist.isNotEmpty)
+          'checklist': checklist.map((c) => c.toJson()).toList(),
       };
 
   factory ItineraryTrip.fromJson(Map<String, dynamic> json) => ItineraryTrip(
@@ -1569,6 +1650,10 @@ class ItineraryTrip {
         completedAt: DateTime.tryParse(
           (json['completedAt'] ?? json['completed_at'] ?? '').toString(),
         ),
+        checklist: (json['checklist'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(TripChecklistItem.fromJson)
+            .toList(),
       );
 }
 

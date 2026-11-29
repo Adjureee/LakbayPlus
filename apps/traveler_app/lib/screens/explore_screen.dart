@@ -6,9 +6,9 @@ import '../services/mapbox_service.dart';
 import '../services/route_optimizer.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../widgets/explore/explore_map_split_view.dart';
 import '../widgets/lakbay_destination_media.dart';
 import '../widgets/lakbay_image.dart';
-import '../widgets/lakbay_mapbox_widget.dart';
 import 'trip_detail_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -771,153 +771,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _buildInteractiveMapboxExplorer() {
     final trips = _filteredMapTrips();
-    final activeTrip =
-        _selectedMapTrip ?? (trips.isNotEmpty ? trips.first : null);
-    final markers = [
-      ...trips.map(
-        (t) => LakbayMapMarker(
-          id: t.id,
-          lat: t.lat,
-          lng: t.lng,
-          badgeText: t.stayDurationLabel ?? t.tag ?? 'Place',
-          title: t.title,
-          subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
-          imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
-          imageAsset: t.localAssetPath,
-          isPrimary: activeTrip?.id == t.id,
-          isCompact: activeTrip?.id != t.id,
-        ),
-      ),
-      if (widget.repo.originLat != null && widget.repo.originLng != null)
-        LakbayMapMarker(
-          id: 'user_gps',
-          lat: widget.repo.originLat!,
-          lng: widget.repo.originLng!,
-          title: 'You (${widget.repo.effectiveOriginLabel})',
-          subtitle: widget.repo.hasManualOrigin
-              ? 'Chosen starting place'
-              : 'Current GPS location',
-          isUserLocation: true,
-        ),
-    ];
-
-    final startLat = _selectedMapTrip?.lat ??
-        (widget.repo.originLat ??
-            (activeTrip?.lat ?? MapboxService.davaoCenterLat));
-    final startLng = _selectedMapTrip?.lng ??
-        (widget.repo.originLng ??
-            (activeTrip?.lng ?? MapboxService.davaoCenterLng));
-    final startZoom =
-        _selectedMapTrip == null && widget.repo.originLat != null ? 10.5 : 8.3;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Stack(
-        children: [
-          LakbayMapboxMap(
-            repo: widget.repo,
-            initialLat: startLat,
-            initialLng: startLng,
-            initialZoom: startZoom,
-            markers: markers,
-            selectedMarkerId: activeTrip?.id,
-            controlsBottomOffset: activeTrip != null ? 116 : 24,
-            animateRoute: false,
-            onMarkerTap: (m) {
-              final found = trips.where((t) => t.id == m.id).firstOrNull;
-              if (found != null) {
-                setState(() => _selectedMapTrip = found);
-              }
-            },
-          ),
-          if (activeTrip != null)
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 16,
-              child: InkWell(
-                onTap: () => _openExploreTrip(activeTrip),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.96),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.18),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: SizedBox(
-                          width: 72,
-                          height: 72,
-                          child: LakbayNetworkOrAssetImage(
-                            networkUrl: activeTrip.hasRemoteThumbnail
-                                ? activeTrip.thumbnailUrl
-                                : null,
-                            assetPath: activeTrip.localAssetPath,
- category: activeTrip.tag,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              activeTrip.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'FigGrotesk',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              [
-                                activeTrip.municipalityLabel,
-                                activeTrip.tag ?? 'Place',
-                                if (activeTrip.typicalVisitLabel != null)
-                                  activeTrip.typicalVisitLabel!,
-                              ].join(' • '),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: LakbayColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: () => _openExploreTrip(activeTrip),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: LakbayColors.primary,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                        ),
-                        child: const Text('Open'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+    return ExploreMapSplitView(
+      repo: widget.repo,
+      places: trips,
+      selectedPlace: _selectedMapTrip,
+      onSelectPlace: (place) => setState(() => _selectedMapTrip = place),
+      onOpenPlace: _openExploreTrip,
     );
   }
 

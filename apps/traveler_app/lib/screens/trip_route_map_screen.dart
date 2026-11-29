@@ -10,8 +10,10 @@ import '../services/route_progress.dart';
 import '../services/route_summary.dart';
 import '../services/lakbay_api_catalog_service.dart';
 import '../services/travel_repository.dart';
+import '../services/trip_itinerary_controller.dart';
 import '../theme/lakbay_theme.dart';
 import '../widgets/lakbay_mapbox_widget.dart';
+import '../widgets/planner/catalog_stop_picker_sheet.dart';
 import '../widgets/route_trail.dart';
 import '../services/access_notices.dart';
 import '../services/nearby_places.dart';
@@ -506,24 +508,104 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     if (add == true && mounted) _addNearbyToTrip(place);
   }
 
-  void _addNearbyToTrip(ExploreTrip place) {
-    final before = _activeTrip;
-    final updated = addPlaceToTrip(before, place);
-    if (identical(updated, before)) return;
-    widget.repo.updateTripDetails(updated);
-    final day = updated.days.firstWhere(
-      (d) => d.stops.any((s) => s.title == place.title),
-      orElse: () => updated.days.first,
-    );
+  Future<void> _applyMapItineraryMutation(
+    ItineraryTrip updated, {
+    ItineraryTrip? previous,
+    String? undoLabel,
+  }) async {
     setState(() {
       _liveTrip = updated;
       _backendRoute = null;
       _fittedRouteOnce = false;
     });
+    await widget.repo.persistTripItinerary(updated);
+    if (mounted) {
+      _loadRoadRoute(optimize: false);
+    }
+    if (!mounted || undoLabel == null || previous == null) return;
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text('Added ${place.title} to Day ${day.dayNumber}.')),
+      SnackBar(
+        content: Text(undoLabel),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => _applyMapItineraryMutation(previous),
+        ),
+      ),
     );
-    _loadRoadRoute(optimize: false);
+  }
+
+  Future<void> _addStopFromMap(int dayIndex) async {
+    if (dayIndex < 0 || dayIndex >= _activeTrip.days.length) return;
+    final day = _activeTrip.days[dayIndex];
+    final stop = await CatalogStopPickerSheet.show(
+      context,
+      catalog: widget.repo.allTrips,
+      dayNumber: day.dayNumber,
+      defaultLat: day.lat,
+      defaultLng: day.lng,
+    );
+    if (stop == null || !mounted) return;
+    final previous = _activeTrip;
+    final updated = TripItineraryController.addStop(
+      previous,
+      dayIndex: dayIndex,
+      stop: stop,
+    );
+    await _applyMapItineraryMutation(
+      updated,
+      previous: previous,
+      undoLabel: 'Added "${stop.title}" to Day ${day.dayNumber}.',
+    );
+  }
+
+  void _shiftStopInDay(int dayIndex, ItineraryStop stop, int delta) {
+    final day = _activeTrip.days[dayIndex];
+    final rawIdx = day.stops.indexOf(stop);
+    if (rawIdx < 0) return;
+    final targetIdx = rawIdx + delta;
+    if (targetIdx < 0 || targetIdx >= day.stops.length) return;
+    final previous = _activeTrip;
+    final newIndexParam = delta > 0 ? targetIdx + 1 : targetIdx;
+    final updated = TripItineraryController.reorderStopInDay(
+      previous,
+      dayIndex: dayIndex,
+      oldIndex: rawIdx,
+      newIndex: newIndexParam,
+    );
+    _applyMapItineraryMutation(updated, previous: previous);
+  }
+
+  void _removeStopFromMap(int dayIndex, ItineraryStop stop) {
+    final day = _activeTrip.days[dayIndex];
+    final rawIdx = day.stops.indexOf(stop);
+    if (rawIdx < 0) return;
+    final previous = _activeTrip;
+    final updated = TripItineraryController.removeStop(
+      previous,
+      dayIndex: dayIndex,
+      stopIndex: rawIdx,
+    );
+    _applyMapItineraryMutation(
+      updated,
+      previous: previous,
+      undoLabel: 'Removed "${stop.title}".',
+    );
+  }
+
+  void _addNearbyToTrip(ExploreTrip place) {
+    final before = _activeTrip;
+    final updated = addPlaceToTrip(before, place);
+    if (identical(updated, before)) return;
+    final day = updated.days.firstWhere(
+      (d) => d.stops.any((s) => s.title == place.title),
+      orElse: () => updated.days.first,
+    );
+    _applyMapItineraryMutation(
+      updated,
+      previous: before,
+      undoLabel: 'Added ${place.title} to Day ${day.dayNumber}.',
+    );
   }
 
   List<SeaCrossingInfo> get _activeCrossings {
@@ -1866,6 +1948,18 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                         ),
                                       ),
                                     ),
+                                    IconButton(
+                                      tooltip: 'Add stop to Day ${day.dayNumber}',
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: () => _addStopFromMap(index),
+                                      icon: const Icon(
+                                        Icons.add_circle_outline_rounded,
+                                        size: 18,
+                                        color: LakbayColors.primary,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -2011,6 +2105,64 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                                   crossings,
                                                 ),
                                               ),
+                                            if (sIdx > 0)
+                                              IconButton(
+                                                tooltip: 'Move stop earlier',
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                padding: EdgeInsets.zero,
+                                                constraints:
+                                                    const BoxConstraints(),
+                                                onPressed: () =>
+                                                    _shiftStopInDay(
+                                                  index,
+                                                  stop,
+                                                  -1,
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.keyboard_arrow_up_rounded,
+                                                  size: 17,
+                                                  color: LakbayColors.textMuted,
+                                                ),
+                                              ),
+                                            if (sIdx < nonStayStops.length - 1)
+                                              IconButton(
+                                                tooltip: 'Move stop later',
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                padding: EdgeInsets.zero,
+                                                constraints:
+                                                    const BoxConstraints(),
+                                                onPressed: () =>
+                                                    _shiftStopInDay(
+                                                  index,
+                                                  stop,
+                                                  1,
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.keyboard_arrow_down_rounded,
+                                                  size: 17,
+                                                  color: LakbayColors.textMuted,
+                                                ),
+                                              ),
+                                            IconButton(
+                                              tooltip: 'Remove stop',
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints(),
+                                              onPressed: () =>
+                                                  _removeStopFromMap(
+                                                index,
+                                                stop,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 15,
+                                                color: LakbayColors.textMuted,
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       ),
@@ -2584,6 +2736,18 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                 ),
                               ),
                             ),
+                            IconButton(
+                              tooltip: 'Add stop to Day ${day.dayNumber}',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              onPressed: () => _addStopFromMap(dIdx),
+                              icon: const Icon(
+                                Icons.add_circle_outline_rounded,
+                                size: 18,
+                                color: LakbayColors.primary,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -2678,6 +2842,47 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                           onPressed: () =>
                                               _showSeaCrossingsSheet(crossings),
                                         ),
+                                      if (sIdx > 0)
+                                        IconButton(
+                                          tooltip: 'Move stop earlier',
+                                          visualDensity: VisualDensity.compact,
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          onPressed: () =>
+                                              _shiftStopInDay(dIdx, stop, -1),
+                                          icon: const Icon(
+                                            Icons.keyboard_arrow_up_rounded,
+                                            size: 17,
+                                            color: LakbayColors.textMuted,
+                                          ),
+                                        ),
+                                      if (sIdx < stops.length - 1)
+                                        IconButton(
+                                          tooltip: 'Move stop later',
+                                          visualDensity: VisualDensity.compact,
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          onPressed: () =>
+                                              _shiftStopInDay(dIdx, stop, 1),
+                                          icon: const Icon(
+                                            Icons.keyboard_arrow_down_rounded,
+                                            size: 17,
+                                            color: LakbayColors.textMuted,
+                                          ),
+                                        ),
+                                      IconButton(
+                                        tooltip: 'Remove stop',
+                                        visualDensity: VisualDensity.compact,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        onPressed: () =>
+                                            _removeStopFromMap(dIdx, stop),
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 15,
+                                          color: LakbayColors.textMuted,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),

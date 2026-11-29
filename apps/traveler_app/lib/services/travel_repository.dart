@@ -11,6 +11,7 @@ import 'cloudinary_service.dart';
 import 'google_auth_service.dart';
 import 'lakbay_ai_service.dart';
 import 'mapbox_service.dart';
+import 'trip_itinerary_controller.dart';
 import 'lakbay_api_catalog_service.dart';
 import 'location_service.dart';
 import 'notification_routing.dart';
@@ -1651,6 +1652,12 @@ class TravelRepository extends ChangeNotifier {
       final parsedDays = detail != null
           ? _parseCloudItineraryDays(detail['itinerary_days'], phpRate)
           : <ItineraryDay>[];
+      final parsedChecklist = detail != null && detail['checklist'] is List
+          ? (detail['checklist'] as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .map(TripChecklistItem.fromJson)
+              .toList()
+          : const <TripChecklistItem>[];
       final base = generateCustomTrip(
         id: 'cloud_$tripId',
         title: title,
@@ -1698,6 +1705,7 @@ class TravelRepository extends ChangeNotifier {
           backendStatus: rowStatus,
           endDate: rowEndDate,
           completedAt: rowCompletedAt,
+          checklist: parsedChecklist,
         ),
       );
       updated = true;
@@ -3438,8 +3446,67 @@ class TravelRepository extends ChangeNotifier {
             (updated.totalEstimatedCostUsd * phpRate),
         status: updated.backendStatus,
         notes: updated.overviewText,
+        checklist: updated.checklist.map((c) => c.toJson()).toList(),
       );
     }
+  }
+
+  /// Persists day-by-day stop edits (add/edit/delete/reorder/move/pin) locally
+  /// (including guest sessions via SharedPreferences) and atomically to
+  /// `PUT /api/v1/trips/{id}/itinerary` when signed in with a cloud trip.
+  Future<({bool synced, String? error})> persistTripItinerary(
+    ItineraryTrip updated,
+  ) async {
+    final idx = _savedTrips.indexWhere((t) => t.id == updated.id);
+    if (idx >= 0) {
+      _savedTrips[idx] = updated;
+    } else {
+      _savedTrips.insert(0, updated);
+    }
+    _scheduleSaveState();
+    notifyListeners();
+
+    if (!isSignedIn || updated.backendTripId == null || !apiCatalog.isConfigured) {
+      return (synced: false, error: null);
+    }
+    final phpRate = _currencyRates['PHP'] ?? 57.0;
+    final daysPayload = TripItineraryController.buildBackendItineraryDaysPayload(
+      updated,
+      phpPerUsd: phpRate,
+    );
+    final destIds = updated.effectiveBackendDestinationIds;
+    final res = await apiCatalog.replaceTripItinerary(
+      _authSession!.accessToken,
+      updated.backendTripId!,
+      itineraryDays: daysPayload,
+      destinationIds: destIds.isNotEmpty ? destIds : null,
+    );
+    if (res == null) {
+      return (
+        synced: false,
+        error: apiCatalog.lastTripErrorMessage ??
+            'Saved on this device; cloud sync will retry later.',
+      );
+    }
+    return (synced: true, error: null);
+  }
+
+  /// Persists checklist / packing items locally and to `PATCH /api/v1/trips/{id}`.
+  Future<bool> persistTripChecklist(ItineraryTrip updated) async {
+    final idx = _savedTrips.indexWhere((t) => t.id == updated.id);
+    if (idx >= 0) {
+      _savedTrips[idx] = updated;
+      _scheduleSaveState();
+      notifyListeners();
+    }
+    if (!isSignedIn || updated.backendTripId == null || !apiCatalog.isConfigured) {
+      return true;
+    }
+    return apiCatalog.updateTrip(
+      _authSession!.accessToken,
+      updated.backendTripId!,
+      checklist: updated.checklist.map((c) => c.toJson()).toList(),
+    );
   }
 
   /// Updates trip lifecycle status (`planned` | `ongoing` | `completed`).
@@ -3645,6 +3712,159 @@ class TravelRepository extends ChangeNotifier {
 
     updateTripDetails(rebuilt);
     return rebuilt;
+  }
+
+  /// Requests a non-destructive scoped AI refinement preview from
+  /// `POST /api/v1/ai/itineraries/refine` without mutating the active trip.
+  Future<({
+    bool ok,
+    String changeSummary,
+    ItineraryTrip? previewTrip,
+    double beforeCostPhp,
+    double afterCostPhp,
+    double costDeltaPhp,
+    List<String> preservedPinnedTitles,
+    String? error,
+  })> previewTripRefinement(
+    ItineraryTrip trip, {
+    required String scope,
+    required String instruction,
+    int? targetDayNumber,
+    int? targetActivityIndex,
+    String? pace,
+    double? totalBudgetPhp,
+  }) async {
+    final phpRate = _currencyRates['PHP'] ?? 57.0;
+    if (!isSignedIn || !apiCatalog.isConfigured) {
+      return (
+        ok: false,
+        changeSummary: '',
+        previewTrip: null,
+        beforeCostPhp: 0.0,
+        afterCostPhp: 0.0,
+        costDeltaPhp: 0.0,
+        preservedPinnedTitles: const <String>[],
+        error: 'Sign in to preview scoped AI itinerary refinements.',
+      );
+    }
+
+    final daysPayload = [
+      for (final d in trip.days)
+        {
+          'day': d.dayNumber,
+          'title': d.cityTitle,
+          'summary': d.summary.isNotEmpty ? d.summary : 'Day ${d.dayNumber}',
+          'activities': [
+            for (final s in d.stops)
+              {
+                'time': s.time,
+                'title': s.title,
+                'description':
+                    s.description.isNotEmpty ? s.description : s.title,
+                'destination_id': s.destinationId,
+                'estimated_cost': (s.costEstimateUsd * phpRate)
+                    .clamp(0.0, 9999999.0)
+                    .toStringAsFixed(2),
+                'notes': s.notes,
+                'duration_minutes': s.durationMinutes,
+                'category': const {
+                  'sightseeing',
+                  'food',
+                  'transit',
+                  'stay',
+                  'rest',
+                }.contains(s.category.toLowerCase())
+                    ? s.category.toLowerCase()
+                    : 'sightseeing',
+                'why_this_fits': s.whyThisFits,
+                'local_tip': s.localTip,
+                'is_pinned': s.isPinned,
+              },
+          ],
+        },
+    ];
+
+    final res = await apiCatalog.refineItineraryPreview(
+      _authSession!.accessToken,
+      scope: scope,
+      instruction: instruction,
+      days: daysPayload,
+      destinationIds: trip.effectiveBackendDestinationIds,
+      targetDayNumber: targetDayNumber,
+      targetActivityIndex: targetActivityIndex,
+      pace: pace,
+      totalBudgetPhp: totalBudgetPhp ?? trip.backendBudgetPhp,
+      travelerCount: trip.travelerCount ?? 1,
+    );
+
+    if (!res.ok || res.data == null) {
+      return (
+        ok: false,
+        changeSummary: '',
+        previewTrip: null,
+        beforeCostPhp: 0.0,
+        afterCostPhp: 0.0,
+        costDeltaPhp: 0.0,
+        preservedPinnedTitles: const <String>[],
+        error: res.error ?? 'Could not preview AI refinement right now.',
+      );
+    }
+
+    final data = res.data!;
+    final afterDaysRaw = data['after_days'] as List<dynamic>? ?? const [];
+    final parsedAfter = _parseBackendAiOption(
+      {
+        'option_number': 1,
+        'title': trip.title,
+        'summary': trip.overviewText,
+        'estimated_total_cost': data['after_total_cost']?.toString() ?? '0.00',
+        'is_over_budget': false,
+        'days': afterDaysRaw,
+      },
+      fallbackTrip: trip,
+      fallbackDestinationIds: trip.effectiveBackendDestinationIds,
+    );
+
+    final afterCostPhp =
+        double.tryParse((data['after_total_cost'] ?? '0').toString()) ?? 0.0;
+    final beforeCostPhp =
+        double.tryParse((data['before_total_cost'] ?? '0').toString()) ?? 0.0;
+    final costDeltaPhp =
+        double.tryParse((data['cost_delta'] ?? '0').toString()) ??
+            (afterCostPhp - beforeCostPhp);
+    final preservedPins = (data['preserved_pinned_titles'] as List<dynamic>? ??
+            const [])
+        .map((e) => e.toString())
+        .toList();
+
+    final previewTrip = trip.copyWith(
+      days: parsedAfter.trip.days.isNotEmpty ? parsedAfter.trip.days : trip.days,
+      daysCount: parsedAfter.trip.days.isNotEmpty
+          ? parsedAfter.trip.days.length
+          : trip.daysCount,
+      backendEstimatedCostPhp:
+          afterCostPhp > 0 ? afterCostPhp : trip.backendEstimatedCostPhp,
+      pace: pace ?? trip.pace,
+    );
+
+    return (
+      ok: true,
+      changeSummary:
+          (data['change_summary'] ?? 'Updated itinerary preview.').toString(),
+      previewTrip: previewTrip,
+      beforeCostPhp: beforeCostPhp,
+      afterCostPhp: afterCostPhp,
+      costDeltaPhp: costDeltaPhp,
+      preservedPinnedTitles: preservedPins,
+      error: null,
+    );
+  }
+
+  /// Applies a user-approved refinement preview and persists it to the server.
+  Future<({bool synced, String? error})> applyTripRefinement(
+    ItineraryTrip refinedTrip,
+  ) {
+    return persistTripItinerary(refinedTrip);
   }
 
   Future<ItineraryTrip?> refineTripWithAi(
@@ -4351,22 +4571,34 @@ class TravelRepository extends ChangeNotifier {
             }
           }
         }
-        dayLat ??= match?.lat;
-        dayLng ??= match?.lng;
+        final actLat = (act['lat'] as num?)?.toDouble();
+        final actLng = (act['lng'] as num?)?.toDouble();
+        final stopLat = actLat ?? match?.lat ?? MapboxService.davaoCenterLat;
+        final stopLng = actLng ?? match?.lng ?? MapboxService.davaoCenterLng;
+        dayLat ??= actLat ?? match?.lat;
+        dayLng ??= actLng ?? match?.lng;
         final costPhp =
             double.tryParse((act['estimated_cost'] ?? '0').toString()) ?? 0.0;
+        final actCategory = act['category']?.toString().trim();
         stops.add(
           ItineraryStop(
             time: (act['time'] ?? '09:00 AM').toString(),
             title: (act['title'] ?? 'Activity').toString(),
             description: (act['description'] ?? '').toString(),
-            category: match?.tag ?? 'Activity',
+            category: (actCategory != null && actCategory.isNotEmpty)
+                ? actCategory
+                : (match?.tag ?? 'sightseeing'),
             costEstimateUsd: costPhp / phpRate,
-            lat: match?.lat ?? MapboxService.davaoCenterLat,
-            lng: match?.lng ?? MapboxService.davaoCenterLng,
+            lat: stopLat,
+            lng: stopLng,
             destinationId: dId,
             islandGroup: match?.islandGroup,
             stayDurationType: match?.stayDurationType,
+            durationMinutes: (act['duration_minutes'] as num?)?.toInt(),
+            notes: act['notes']?.toString(),
+            whyThisFits: act['why_this_fits']?.toString(),
+            localTip: act['local_tip']?.toString(),
+            isPinned: act['is_pinned'] == true,
           ),
         );
       }
@@ -6030,19 +6262,29 @@ class TravelRepository extends ChangeNotifier {
 
         final actCostPhp =
             double.tryParse((aRaw['estimated_cost'] ?? '0').toString()) ?? 0.0;
+        final rawCat = aRaw['category']?.toString().trim();
+        final transitMin = (aRaw['transit_buffer_minutes'] as num?)?.toInt();
         stops.add(
           ItineraryStop(
             time: (aRaw['time'] ?? '09:00').toString(),
             title: (aRaw['title'] ?? 'Activity').toString(),
             description: (aRaw['description'] ?? '').toString(),
-            category: matchedCatalog?.tag ?? firstMatchedCatalog?.tag ?? 'Scenic',
+            category: (rawCat != null && rawCat.isNotEmpty)
+                ? rawCat
+                : (matchedCatalog?.tag ?? firstMatchedCatalog?.tag ?? 'sightseeing'),
             costEstimateUsd: actCostPhp / phpRate,
             lat: actLat,
             lng: actLng,
             destinationId: dId,
             islandGroup: actIslandGroup,
+            travelFromPrevMinutes: transitMin,
             travelFromPrevMode: crossedSea ? TransportMode.ferry : null,
             isSeaCrossingFromPrev: crossedSea,
+            durationMinutes: (aRaw['duration_minutes'] as num?)?.toInt(),
+            notes: aRaw['notes']?.toString(),
+            whyThisFits: aRaw['why_this_fits']?.toString(),
+            localTip: aRaw['local_tip']?.toString(),
+            isPinned: aRaw['is_pinned'] == true,
           ),
         );
       }
@@ -6062,7 +6304,7 @@ class TravelRepository extends ChangeNotifier {
           lat: dayLat,
           lng: dayLng,
           transportFromPrevious: dayNum > 1 ? TransportMode.car : null,
-          transportDuration: dayNum > 1 ? '45m - 1h 30m scenic route' : null,
+          transportDuration: dayNum > 1 ? 'Estimated transfer' : null,
           apiDestinationId: dayDestId,
           stops: stops,
         ),

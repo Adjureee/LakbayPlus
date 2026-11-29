@@ -883,6 +883,7 @@ class LakbayApiCatalogService {
     double? estimatedTotalCostPhp,
     String? status,
     String? notes,
+    List<Map<String, dynamic>>? checklist,
   }) async {
     lastTripErrorMessage = null;
     final base = _base;
@@ -897,6 +898,7 @@ class LakbayApiCatalogService {
         'estimated_total_cost': estimatedTotalCostPhp.toStringAsFixed(2),
       'status': ?status,
       'notes': ?notes,
+      'checklist': ?checklist,
     };
     if (payload.isEmpty) return true;
     try {
@@ -920,6 +922,49 @@ class LakbayApiCatalogService {
     } catch (_) {
       lastTripErrorMessage = 'Could not reach the server to update this trip.';
       return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> replaceTripItinerary(
+    String accessToken,
+    int tripId, {
+    required List<Map<String, dynamic>> itineraryDays,
+    List<int>? destinationIds,
+    double? estimatedTotalCostPhp,
+  }) async {
+    lastTripErrorMessage = null;
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) return null;
+    final payload = <String, dynamic>{
+      'itinerary_days': itineraryDays,
+      if (destinationIds != null && destinationIds.isNotEmpty)
+        'destination_ids': destinationIds,
+      if (estimatedTotalCostPhp != null)
+        'estimated_total_cost': estimatedTotalCostPhp.toStringAsFixed(2),
+    };
+    try {
+      final encodedPayload = jsonEncode(payload);
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .put(
+              Uri.parse('$base/trips/$tripId/itinerary'),
+              headers: _authHeaders(tok),
+              body: encodedPayload,
+            )
+            .timeout(const Duration(seconds: 12)),
+      );
+      final decoded = _tryDecodeJson(res.body);
+      if (res.statusCode >= 200 &&
+          res.statusCode < 300 &&
+          decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      lastTripErrorMessage = _extractErrorMessage(decoded, res.statusCode);
+      return null;
+    } catch (_) {
+      lastTripErrorMessage = 'Could not reach the server to save itinerary edits.';
+      return null;
     }
   }
 
@@ -1836,6 +1881,73 @@ class LakbayApiCatalogService {
       return const AiItineraryFailure(
         code: 'network_error',
         message: "Couldn't reach Lakbay AI. Check your connection and try again.",
+      );
+    }
+  }
+
+  Future<({bool ok, Map<String, dynamic>? data, String? error})>
+      refineItineraryPreview(
+    String accessToken, {
+    required String scope,
+    required String instruction,
+    required List<Map<String, dynamic>> days,
+    List<int> destinationIds = const [],
+    int? targetDayNumber,
+    int? targetActivityIndex,
+    String? pace,
+    double? totalBudgetPhp,
+    int travelerCount = 1,
+    String language = 'auto',
+  }) async {
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) {
+      return (
+        ok: false,
+        data: null,
+        error: 'Sign in to preview AI itinerary refinements.',
+      );
+    }
+    final payload = <String, dynamic>{
+      'scope': scope,
+      'instruction': instruction.trim(),
+      'days': days,
+      if (destinationIds.isNotEmpty) 'destination_ids': destinationIds,
+      'target_day_number': ?targetDayNumber,
+      'target_activity_index': ?targetActivityIndex,
+      'pace': ?pace,
+      if (totalBudgetPhp != null && totalBudgetPhp > 0)
+        'total_budget': totalBudgetPhp.toStringAsFixed(2),
+      'traveler_count': travelerCount.clamp(1, 100),
+      'language': language,
+    };
+    try {
+      final encoded = jsonEncode(payload);
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .post(
+              Uri.parse('$base/ai/itineraries/refine'),
+              headers: _authHeaders(tok),
+              body: encoded,
+            )
+            .timeout(const Duration(seconds: 40)),
+      );
+      final decoded = _tryDecodeJson(res.body);
+      if (res.statusCode >= 200 &&
+          res.statusCode < 300 &&
+          decoded is Map<String, dynamic>) {
+        return (ok: true, data: decoded, error: null);
+      }
+      return (
+        ok: false,
+        data: null,
+        error: _extractErrorMessage(decoded, res.statusCode),
+      );
+    } catch (_) {
+      return (
+        ok: false,
+        data: null,
+        error: 'Could not reach Lakbay AI for a refinement preview right now.',
       );
     }
   }
