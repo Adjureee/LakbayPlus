@@ -7,60 +7,140 @@ import '../../models/travel_models.dart';
 import '../../theme/lakbay_theme.dart';
 import '../lakbay_image.dart';
 
-/// Smooth, swipeable carousel of real Davao Region destinations sourced
-/// dynamically from the live Lakbay catalog.
+/// Editorial Davao Region photography carousel sourced dynamically from the live
+/// Lakbay catalog. Supports both compact card mode (`fullBleed: false`) and
+/// full-screen edge-to-edge background mode (`fullBleed: true`) with subtle
+/// Ken Burns drift and swipe/auto-advance.
 class DavaoHeroCarousel extends StatefulWidget {
   final List<ExploreTrip> places;
   final double height;
+  final bool fullBleed;
+  final String? fallbackAssetPath;
+  final ValueChanged<ExploreTrip>? onSlideChanged;
+  final PageController? controller;
 
   const DavaoHeroCarousel({
     super.key,
     required this.places,
     this.height = 230,
+    this.fullBleed = false,
+    this.fallbackAssetPath,
+    this.onSlideChanged,
+    this.controller,
   });
 
   @override
   State<DavaoHeroCarousel> createState() => _DavaoHeroCarouselState();
 }
 
-class _DavaoHeroCarouselState extends State<DavaoHeroCarousel> {
-  final PageController _pageController = PageController();
+class _DavaoHeroCarouselState extends State<DavaoHeroCarousel>
+    with SingleTickerProviderStateMixin {
+  late final PageController _pageController =
+      widget.controller ?? PageController();
+  late final bool _ownsController = widget.controller == null;
+  late final AnimationController _kenBurns;
   Timer? _autoAdvance;
   int _index = 0;
 
   List<ExploreTrip> get _slides {
-    final withRemote = widget.places.where((p) => p.hasRemoteThumbnail).take(6).toList();
+    final withRemote =
+        widget.places.where((p) => p.hasRemoteThumbnail).take(6).toList();
     if (withRemote.isNotEmpty) return withRemote;
     return widget.places.take(6).toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _kenBurns = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _autoAdvance?.cancel();
-    if (!LakbayMotion.reduced(context) && _slides.length > 1) {
-      _autoAdvance = Timer.periodic(const Duration(seconds: 4), (_) {
-        if (!mounted || !_pageController.hasClients) return;
-        final next = (_index + 1) % _slides.length;
-        _pageController.animateToPage(
-          next,
-          duration: LakbayMotion.page,
-          curve: LakbayMotion.enter,
-        );
-      });
+    final reduced = LakbayMotion.reduced(context);
+    if (!reduced) {
+      if (!_kenBurns.isAnimating) {
+        _kenBurns.repeat(reverse: true);
+      }
+      if (_slides.length > 1) {
+        _autoAdvance = Timer.periodic(const Duration(seconds: 5), (_) {
+          if (!mounted || !_pageController.hasClients) return;
+          final next = (_index + 1) % _slides.length;
+          _pageController.animateToPage(
+            next,
+            duration: const Duration(milliseconds: 650),
+            curve: LakbayMotion.enter,
+          );
+        });
+      }
+    } else {
+      _kenBurns.stop();
+      _kenBurns.value = 0.0;
     }
   }
 
   @override
   void dispose() {
     _autoAdvance?.cancel();
-    _pageController.dispose();
+    _kenBurns.dispose();
+    if (_ownsController) {
+      _pageController.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final slides = _slides;
+
+    if (widget.fullBleed) {
+      if (slides.isEmpty) {
+        if (widget.fallbackAssetPath != null &&
+            widget.fallbackAssetPath!.isNotEmpty) {
+          return Image.asset(
+            widget.fallbackAssetPath!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Container(
+              color: LakbayColors.tealDeep,
+            ),
+          );
+        }
+        return Container(color: LakbayColors.tealDeep);
+      }
+
+      return PageView.builder(
+        controller: _pageController,
+        itemCount: slides.length,
+        onPageChanged: (i) {
+          setState(() => _index = i);
+          widget.onSlideChanged?.call(slides[i]);
+        },
+        itemBuilder: (_, i) {
+          final place = slides[i];
+          return AnimatedBuilder(
+            animation: _kenBurns,
+            builder: (_, child) {
+              final scale = 1.0 + (_kenBurns.value * 0.06);
+              return Transform.scale(scale: scale, child: child);
+            },
+            child: LakbayNetworkOrAssetImage(
+              networkUrl: place.hasRemoteThumbnail ? place.thumbnailUrl : null,
+              assetPath: place.localAssetPath.isNotEmpty
+                  ? place.localAssetPath
+                  : (widget.fallbackAssetPath ?? ''),
+              category: place.tag,
+              fit: BoxFit.cover,
+            ),
+          );
+        },
+      );
+    }
+
     if (slides.isEmpty) {
       return Container(
         height: widget.height,
@@ -91,7 +171,10 @@ class _DavaoHeroCarouselState extends State<DavaoHeroCarousel> {
             PageView.builder(
               controller: _pageController,
               itemCount: slides.length,
-              onPageChanged: (i) => setState(() => _index = i),
+              onPageChanged: (i) {
+                setState(() => _index = i);
+                widget.onSlideChanged?.call(slides[i]);
+              },
               itemBuilder: (_, i) {
                 final place = slides[i];
                 return Stack(
@@ -158,18 +241,17 @@ class _DavaoHeroCarouselState extends State<DavaoHeroCarousel> {
                 left: 14,
                 bottom: 10,
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
                     for (var i = 0; i < slides.length; i++)
                       AnimatedContainer(
-                        duration: LakbayMotion.quick,
+                        duration: const Duration(milliseconds: 220),
                         margin: const EdgeInsets.only(right: 5),
+                        height: 4,
                         width: i == _index ? 18 : 6,
-                        height: 6,
                         decoration: BoxDecoration(
                           color: i == _index
                               ? LakbayColors.cocoaOrange
-                              : Colors.white.withValues(alpha: 0.45),
+                              : Colors.white.withValues(alpha: 0.48),
                           borderRadius: BorderRadius.circular(999),
                         ),
                       ),

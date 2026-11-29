@@ -127,9 +127,9 @@ void main() {
           ),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 280));
       expect(tester.takeException(), isNull);
-      expect(find.byIcon(Icons.directions_car_filled_rounded), findsOneWidget);
+      expect(find.byKey(const ValueKey('lakbay-launch-vehicle')), findsOneWidget);
       expect(splashDone, isTrue);
 
       // resetAccountData clears post-auth setup state so re-login prompts again
