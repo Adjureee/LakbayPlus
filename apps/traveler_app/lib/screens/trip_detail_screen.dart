@@ -19,6 +19,7 @@ import '../widgets/trip_management_sheets.dart';
 import 'trip_route_map_screen.dart';
 import '../services/access_notices.dart';
 import '../widgets/access_notice_card.dart';
+import '../widgets/destination_memories_gallery.dart';
 import 'memories_screen.dart';
 import 'commute_directions_screen.dart';
 
@@ -2089,6 +2090,22 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         ),
         const SizedBox(height: 18),
         _buildTripMemoriesSection(trip),
+        if (trip.effectiveBackendDestinationIds.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: LakbayColors.cardBorder),
+            ),
+            child: DestinationMemoriesGallery(
+              repo: widget.repo,
+              destinationId: trip.effectiveBackendDestinationIds.first,
+              destinationName: trip.destination,
+            ),
+          ),
+        ],
       ],
     );
   }

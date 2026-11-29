@@ -75,6 +75,28 @@ class MemoryRepository:
 
         return memory
 
+    async def list_public_destination_memories(
+        self,
+        *,
+        destination_id: int,
+        limit: int,
+        offset: int,
+    ) -> list[TripMemory]:
+        statement = (
+            select(TripMemory)
+            .where(
+                TripMemory.destination_id == destination_id,
+                TripMemory.is_public.is_(True),
+                TripMemory.status == "active",
+            )
+            .options(*_memory_options(), selectinload(TripMemory.uploaded_by_user))
+            .order_by(TripMemory.created_at.desc(), TripMemory.trip_memory_id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self.session.execute(statement)
+        return list(result.scalars().all())
+
 
 def _memory_options():
     return (

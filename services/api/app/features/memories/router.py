@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.dependencies import get_current_user
 from app.db.session import get_db_session
 from app.features.memories.schemas import (
+    PublicDestinationMemoryResponse,
     TripMemoryCreate,
     TripMemoryResponse,
     TripMemoryUpdate,
@@ -17,6 +18,32 @@ from app.integrations.storage.client import CloudinaryStorageClient, get_storage
 
 
 router = APIRouter(prefix="/trips/{trip_id}/memories", tags=["memories"])
+destination_memories_router = APIRouter(
+    prefix="/destinations/{destination_id}/memories",
+    tags=["memories"],
+)
+
+
+@destination_memories_router.get(
+    "",
+    response_model=list[PublicDestinationMemoryResponse],
+    summary="List public traveler memories for a destination",
+    description=(
+        "Public paginated endpoint returning traveler memories explicitly marked "
+        "is_public=true for a destination, with safe traveler attribution only."
+    ),
+)
+async def list_public_destination_memories(
+    destination_id: int,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> list[PublicDestinationMemoryResponse]:
+    return await MemoryService(session).list_public_destination_memories(
+        destination_id=destination_id,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(

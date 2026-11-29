@@ -71,6 +71,12 @@ class _AdminTrailEditorDialogState extends State<_AdminTrailEditorDialog> {
   final _mapController = MapController();
   AdminMapStyle _style = AdminMapStyle.streets;
 
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
   LatLng get _initialCenter {
     if (_points.isNotEmpty) return _points.first;
     if (widget.startPin != null && widget.endPin != null) {

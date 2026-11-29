@@ -15,7 +15,10 @@ from app.features.expenses.router import router as expenses_router
 from app.features.evaluation.router import router as evaluation_router
 from app.features.geo_analytics.router import router as geo_analytics_router
 from app.features.health.router import router as health_router
-from app.features.memories.router import router as memories_router
+from app.features.memories.router import (
+    destination_memories_router,
+    router as memories_router,
+)
 from app.features.notifications.router import router as notifications_router
 from app.features.planning.router import router as planning_router
 from app.features.recommendations.router import (
@@ -68,6 +71,7 @@ api_router.include_router(evaluation_router)
 api_router.include_router(app_assessments_router)
 api_router.include_router(app_assessments_admin_router)
 api_router.include_router(memories_router)
+api_router.include_router(destination_memories_router)
 api_router.include_router(reports_router)
 api_router.include_router(reviews_router)
 api_router.include_router(admin_reviews_router)

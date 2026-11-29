@@ -4,9 +4,21 @@ import 'package:flutter/foundation.dart';
 
 import 'push_notification_service.dart';
 
+/// Top-level background FCM handler required by `firebase_messaging`.
+@pragma('vm:entry-point')
+Future<void> lakbayFirebaseMessagingBackgroundHandler(
+  RemoteMessage message,
+) async {
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {}
+}
+
 /// Connects [PushNotificationService] to Firebase Cloud Messaging.
 ///
-/// Needs `google-services.json` in `android/app/` (from the Firebase console).
+/// Needs `google-services.json` in `android/app/` (from the Firebase console),
+/// and on the backend (`services/api` / Render) `FCM_SERVICE_ACCOUNT_JSON` +
+/// `FCM_PROJECT_ID` must be configured for server-side push dispatch.
 /// Without it, or on a platform Firebase is not set up for, [create] returns a
 /// plain service that does nothing: the app still checks for notifications
 /// every minute while it is open.
@@ -17,7 +29,15 @@ class FirebasePush {
     if (kIsWeb) return PushNotificationService();
     try {
       await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(
+        lakbayFirebaseMessagingBackgroundHandler,
+      );
       final messaging = FirebaseMessaging.instance;
+      await messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
       return PushNotificationService(
         tokenFetcher: () => _requestPermissionAndToken(messaging),
         tokenRefreshStream: messaging.onTokenRefresh,

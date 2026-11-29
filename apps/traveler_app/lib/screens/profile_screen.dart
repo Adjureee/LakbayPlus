@@ -438,9 +438,12 @@ class ProfileScreen extends StatelessWidget {
     final locationCtrl = TextEditingController(text: p.location);
     final emailCtrl = TextEditingController(text: p.email);
     final usernameCtrl = TextEditingController(text: p.username);
+    var controllersDisposed = false;
     // Make sure the field shows the server's current username.
     repo.refreshUsername().then((_) {
-      if (usernameCtrl.text.isEmpty && repo.profile.username.isNotEmpty) {
+      if (!controllersDisposed &&
+          usernameCtrl.text.isEmpty &&
+          repo.profile.username.isNotEmpty) {
         usernameCtrl.text = repo.profile.username;
       }
     });
@@ -723,7 +726,15 @@ class ProfileScreen extends StatelessWidget {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      controllersDisposed = true;
+      firstCtrl.dispose();
+      lastCtrl.dispose();
+      headlineCtrl.dispose();
+      locationCtrl.dispose();
+      emailCtrl.dispose();
+      usernameCtrl.dispose();
+    });
   }
 }
 

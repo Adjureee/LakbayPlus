@@ -263,13 +263,37 @@ def find_unsupported_claims(
             named = mentioned_place_ids(sentence, names)
             if len(named) == 1:
                 place_id: int | None = next(iter(named))
+                support = f"{support_by_place.get(place_id, '')} {extra_support}"
+                for rule, _ in _sentence_findings(sentence, support):
+                    findings.append(Finding(sentence, rule.category, rule.name, place_id))
             elif not named and len(focus) == 1:
                 place_id = next(iter(focus))
+                support = f"{support_by_place.get(place_id, '')} {extra_support}"
+                for rule, _ in _sentence_findings(sentence, support):
+                    findings.append(Finding(sentence, rule.category, rule.name, place_id))
+            elif len(named) > 1:
+                # Multi-place sentence: when separable into independent clauses that
+                # each name a single place (e.g. "Place A has X, and Place B has Y"),
+                # check each single-place clause against its own place's records.
+                clauses = [
+                    c.strip()
+                    for c in re.split(r";|\s+[—–-]\s+|,\s+(?:and|while|whereas|but)\s+", sentence)
+                    if c.strip()
+                ]
+                if len(clauses) > 1:
+                    seen_rules: set[str] = set()
+                    for clause in clauses:
+                        c_named = mentioned_place_ids(clause, names)
+                        if len(c_named) != 1:
+                            continue
+                        pid = next(iter(c_named))
+                        c_support = f"{support_by_place.get(pid, '')} {extra_support}"
+                        for rule, _ in _sentence_findings(clause, c_support):
+                            if rule.name not in seen_rules:
+                                seen_rules.add(rule.name)
+                                findings.append(Finding(sentence, rule.category, rule.name, pid))
             else:
                 continue
-            support = f"{support_by_place.get(place_id, '')} {extra_support}"
-            for rule, _ in _sentence_findings(sentence, support):
-                findings.append(Finding(sentence, rule.category, rule.name, place_id))
     return findings
 
 

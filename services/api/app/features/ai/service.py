@@ -17,13 +17,15 @@ from app.core.exceptions import LakbayAPIError
 from app.core.provider_usage import ProviderLimiter
 from app.features.accommodations.models import Accommodation
 from app.features.ai.models import AIGenerationRun
-from app.features.ai.claims import Finding, check_claims
+from app.features.ai.claims import CLAIM_NOTE, Finding, check_claims
 from app.features.ai.short_answers import (
     describe,
     interpret_short_answer,
     is_vague_date_answer,
 )
 from app.features.ai.grounding import (
+    FIGURE_NOTE,
+    NO_DATA_ANSWER,
     align_text_with_cards,
     card_figures,
     card_figures_text,
@@ -557,7 +559,39 @@ class AIItineraryService:
                         "I could not generate a helpful answer just now. "
                         "Please try asking in another way."
                     )
-                    chat_response, _ = ground_figures(chat_response, support_text)
+                    catalog = await self.ai.list_active_destination_names()
+                    by_place = facts_by_destination(retrieved_context)
+                    general_text = _general_text(data)
+                    chat_response, _ = ground_figures(
+                        chat_response,
+                        support_text,
+                        general_text=general_text,
+                        by_place=by_place,
+                        names=catalog,
+                    )
+                    chat_response, _ = check_claims(
+                        chat_response,
+                        mode=(
+                            settings.claims_check_mode
+                            if settings.claims_check_mode != "off"
+                            else "enforce"
+                        ),
+                        message=data.message,
+                        support_by_place=by_place,
+                        names=catalog,
+                        extra_support=general_text,
+                    )
+                    chat_response = align_text_with_cards(
+                        chat_response,
+                        cards=[],
+                        allowed_ids={
+                            match.source_id
+                            for match in rag_matches
+                            if match.source == "destination"
+                        },
+                        catalog=catalog,
+                        origin_label=getattr(data, "origin_label", None),
+                    )
                 else:
                     last_assistant = (
                         data.history[-1].content
@@ -789,8 +823,20 @@ class AIItineraryService:
             if len(active_destinations) >= 2
             else None
         )
+        catalog_facts = [
+            {
+                "name": dest.name,
+                "district": dest.district,
+                "category": dest.category,
+                **({"entrance_fee": dest.entrance_fee} if getattr(dest, "entrance_fee", None) else {}),
+                **({"operating_hours": dest.operating_hours} if getattr(dest, "operating_hours", None) else {}),
+            }
+            for dest in active_destinations[:TRIP_DRAFT_CATALOG_LIMIT]
+        ]
         messages = build_trip_draft_messages(
-            request=data, catalog_names=names[:TRIP_DRAFT_CATALOG_LIMIT],
+            request=data,
+            catalog_names=names[:TRIP_DRAFT_CATALOG_LIMIT],
+            catalog_facts=catalog_facts,
         )
         rate_limit_error: GroqRateLimitError | None = None
         for selection in selections:
@@ -982,6 +1028,11 @@ class AIItineraryService:
                 options = _hydrate_option_coordinates(
                     options=options,
                     destinations=destinations,
+                )
+                options = _scrub_itinerary_options(
+                    options=options,
+                    destinations=destinations,
+                    request_text=f"{getattr(data, 'title', None) or ''} {data.total_budget} {data.traveler_count}",
                 )
             options = [
                 option.model_copy(update={"quality_warnings": list(quality_warnings or [])})
@@ -2170,13 +2221,15 @@ def _ground_trip_draft(
                     day_dest_list.append(dest)
                 day_acts.append(act)
             else:
-                if act.get("lat") is None or act.get("lng") is None:
-                    act = {
-                        **act,
-                        "lat": float(cur_anchor.lat),
-                        "lng": float(cur_anchor.lng),
-                        "island_group": getattr(cur_anchor, "island_group", None),
-                    }
+                # Always anchor meal/transit stops to the nearest verified catalog stop
+                # instead of keeping potentially fabricated LLM coordinates.
+                act = {
+                    **act,
+                    "lat": float(cur_anchor.lat),
+                    "lng": float(cur_anchor.lng),
+                    "island_group": getattr(cur_anchor, "island_group", None),
+                    "district": getattr(cur_anchor, "district", None),
+                }
                 day_acts.append(act)
         cleaned_days.append({
             **day_meta,
@@ -2261,7 +2314,161 @@ def _ground_trip_draft(
         updated["center_lng"] = round(
             sum(lng for _, lng in grounded_coords) / len(grounded_coords), 5
         )
+
+    # Scrub unsupported figures and claims in draft reply and activity descriptions.
+    def _dest_support(d: Destination) -> str:
+        fee = getattr(d, "entrance_fee", None)
+        fee_text = f"₱{fee}" if isinstance(fee, (int, float, Decimal)) else fee
+        return " ".join(
+            str(v)
+            for v in (
+                d.name,
+                d.category,
+                d.location,
+                getattr(d, "district", None),
+                getattr(d, "operating_hours", None),
+                fee_text,
+                getattr(d, "description", None),
+            )
+            if v is not None
+        )
+
+    dest_support_by_place = {d.destination_id: _dest_support(d) for d in destinations}
+    name_by_id = {d.destination_id: d.name for d in destinations}
+    dest_support_text = " ".join(dest_support_by_place.values())
+    if isinstance(updated.get("reply"), str) and updated["reply"].strip():
+        scrubbed_reply, _ = ground_figures(
+            updated["reply"],
+            dest_support_text,
+            by_place=dest_support_by_place,
+            names=catalog_pairs,
+        )
+        scrubbed_reply, _ = check_claims(
+            scrubbed_reply,
+            mode="enforce",
+            message="",
+            support_by_place=dest_support_by_place,
+            names=catalog_pairs,
+        )
+        updated["reply"] = scrubbed_reply
+    for day in updated.get("days") or []:
+        for act in day.get("activities") or []:
+            desc = act.get("description")
+            if isinstance(desc, str) and desc.strip():
+                dest_id = act.get("destination_id")
+                scoped_support = (
+                    dest_support_by_place.get(dest_id, dest_support_text)
+                    if isinstance(dest_id, int)
+                    else dest_support_text
+                )
+                focus_msg = name_by_id.get(dest_id, "") if isinstance(dest_id, int) else ""
+                cleaned, _ = ground_figures(
+                    desc,
+                    scoped_support,
+                    by_place=dest_support_by_place,
+                    names=catalog_pairs,
+                )
+                cleaned, _ = check_claims(
+                    cleaned,
+                    mode="enforce",
+                    message=focus_msg,
+                    support_by_place=dest_support_by_place,
+                    names=catalog_pairs,
+                )
+                cleaned = (
+                    cleaned.replace(NO_DATA_ANSWER, "")
+                    .replace(FIGURE_NOTE, "")
+                    .replace(CLAIM_NOTE, "")
+                    .strip()
+                )
+                act["description"] = cleaned or str(act.get("title") or "")
     return updated
+
+
+def _scrub_itinerary_options(
+    *,
+    options: list[AIItineraryOption],
+    destinations: list[Destination],
+    request_text: str = "",
+) -> list[AIItineraryOption]:
+    """Scrub free-text itinerary fields against catalog facts so tips/notes cannot hallucinate."""
+    names = [(d.destination_id, d.name) for d in destinations]
+    name_by_id = {d.destination_id: d.name for d in destinations}
+    support_by_place = {
+        d.destination_id: " ".join(
+            str(v)
+            for v in (
+                d.name,
+                d.category,
+                d.location,
+                getattr(d, "district", None),
+                getattr(d, "operating_hours", None),
+                (
+                    f"₱{getattr(d, 'entrance_fee')}"
+                    if isinstance(getattr(d, "entrance_fee", None), (int, float, Decimal))
+                    else getattr(d, "entrance_fee", None)
+                ),
+                getattr(d, "description", None),
+            )
+            if v is not None
+        )
+        for d in destinations
+    }
+    support_text = " ".join([request_text, *support_by_place.values()])
+
+    def _clean(text: str | None, *, destination_id: int | None = None) -> str | None:
+        if not text or not text.strip():
+            return text
+        if destination_id is not None and destination_id in support_by_place:
+            scoped_support = f"{request_text} {support_by_place[destination_id]}"
+            focus_msg = name_by_id[destination_id]
+        else:
+            scoped_support = support_text
+            focus_msg = request_text
+        cleaned, _ = ground_figures(
+            text,
+            scoped_support,
+            general_text=request_text,
+            by_place=support_by_place,
+            names=names,
+        )
+        cleaned, _ = check_claims(
+            cleaned,
+            mode="enforce",
+            message=focus_msg,
+            support_by_place=support_by_place,
+            names=names,
+            extra_support=request_text,
+        )
+        cleaned = (
+            cleaned.replace(NO_DATA_ANSWER, "")
+            .replace(FIGURE_NOTE, "")
+            .replace(CLAIM_NOTE, "")
+            .strip()
+        )
+        return cleaned or None
+
+    cleaned_options: list[AIItineraryOption] = []
+    for opt in options:
+        new_days = []
+        for day in opt.days:
+            new_acts = [
+                act.model_copy(
+                    update={
+                        "description": _clean(act.description, destination_id=act.destination_id)
+                        or act.title,
+                        "why_this_fits": _clean(
+                            act.why_this_fits, destination_id=act.destination_id
+                        ),
+                        "local_tip": _clean(act.local_tip, destination_id=act.destination_id),
+                        "notes": _clean(act.notes, destination_id=act.destination_id),
+                    }
+                )
+                for act in day.activities
+            ]
+            new_days.append(day.model_copy(update={"activities": new_acts}))
+        cleaned_options.append(opt.model_copy(update={"days": new_days}))
+    return cleaned_options
 
 
 _QUESTION_START = re.compile(

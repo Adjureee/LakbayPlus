@@ -1340,6 +1340,21 @@ def _estimated_response(
     legs = _estimated_legs(travel_mode=travel_mode, stops=stops)
     total_distance = _distance_km(sum(leg.distance_km for leg in legs))
     total_duration = sum(leg.duration_minutes for leg in legs)
+    segments = [
+        RouteSegment(
+            order=index,
+            mode="unrouted",
+            from_name=start.name,
+            to_name=end.name,
+            polyline=encode_polyline5(
+                [(float(start.lat), float(start.lng)), (float(end.lat), float(end.lng))]
+            ),
+            is_estimated=True,
+            warning=warnings[0] if warnings else None,
+            reason="estimated_connector",
+        )
+        for index, (start, end) in enumerate(zip(stops, stops[1:]), start=1)
+    ]
 
     return RouteSummaryResponse(
         travel_mode=travel_mode,
@@ -1349,6 +1364,7 @@ def _estimated_response(
         total_duration_minutes=total_duration,
         stops=_response_stops(stops),
         legs=legs,
+        segments=segments,
         warnings=[*warnings, *_arrival_warnings(stops)],
         arrival_points_verified=_arrival_points_verified(stops),
     )

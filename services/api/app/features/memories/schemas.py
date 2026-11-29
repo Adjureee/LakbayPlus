@@ -26,6 +26,7 @@ class TripMemoryCreate(BaseModel):
     caption: str | None = Field(default=None, max_length=500)
     location_tag: str | None = Field(default=None, max_length=255)
     taken_at: datetime | None = None
+    is_public: bool = False
 
     @field_validator("image_url")
     @classmethod
@@ -41,6 +42,7 @@ class TripMemoryUpdate(BaseModel):
     caption: str | None = Field(default=None, max_length=500)
     location_tag: str | None = Field(default=None, max_length=255)
     taken_at: datetime | None = None
+    is_public: bool | None = None
 
 
 class TripMemoryResponse(BaseModel):
@@ -58,7 +60,27 @@ class TripMemoryResponse(BaseModel):
     location_tag: str | None
     taken_at: datetime | None
     status: TripMemoryStatus
+    is_public: bool = False
     like_count: int
     comment_count: int
     created_at: datetime
     updated_at: datetime
+
+
+class PublicDestinationMemoryResponse(BaseModel):
+    """Privacy-safe public traveler memory shown on destination detail screens.
+
+    Never exposes trip_id, user_id, or email.
+    """
+
+    trip_memory_id: int
+    destination_id: int
+    image_url: str
+    caption: str | None
+    location_tag: str | None
+    taken_at: datetime | None
+    created_at: datetime
+    like_count: int
+    traveler_display_name: str
+    traveler_username: str | None = None
+    traveler_avatar_url: str | None = None

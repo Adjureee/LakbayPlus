@@ -156,7 +156,6 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   late RouteTrail _trail;
   late RouteTrailController _trailController;
   bool _trailInitializedDeps = false;
-  bool _flyAlongTrail = false;
   Size? _lastViewportSize;
 
   RouteTrailController get trailController => _trailController;
@@ -200,23 +199,6 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
 
   void _onTrailTick() {
     if (!mounted) return;
-    if (_flyAlongTrail &&
-        !_trailController.isSettled &&
-        !_cameraAnimController.isAnimating) {
-      final pt = _trailController.currentPoint;
-      if (pt != null) {
-        final (nLat, nLng) = widget.clampToDavao
-            ? MapboxService.clampToDavaoRegion(pt.lat, pt.lng)
-            : (pt.lat.clamp(-84.0, 84.0), ((pt.lng + 180.0) % 360.0) - 180.0);
-        if ((nLat - _centerLat).abs() > 1e-4 ||
-            (nLng - _centerLng).abs() > 1e-4) {
-          setState(() {
-            _centerLat = nLat;
-            _centerLng = nLng;
-          });
-        }
-      }
-    }
   }
 
   void replayTrail() => _trailController.replay();
@@ -309,8 +291,19 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     final disableSystemAnim = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final disableAnim = disableSystemAnim || !widget.animateRoute;
     final nextTrail = _buildTrailFromWidget();
+    final segmentsChanged =
+        widget.routeSegments.length != oldWidget.routeSegments.length ||
+            !_sameRouteSegments(widget.routeSegments, oldWidget.routeSegments);
+    final geometryChanged =
+        widget.roadGeometry.length != oldWidget.roadGeometry.length ||
+            (widget.roadGeometry.isNotEmpty &&
+                oldWidget.roadGeometry.isNotEmpty &&
+                (widget.roadGeometry.first != oldWidget.roadGeometry.first ||
+                    widget.roadGeometry.last != oldWidget.roadGeometry.last));
     final changed =
-        (nextTrail.totalAnimatedMeters - _trail.totalAnimatedMeters).abs() > 1.0 ||
+        segmentsChanged ||
+            geometryChanged ||
+            (nextTrail.totalAnimatedMeters - _trail.totalAnimatedMeters).abs() > 1.0 ||
             nextTrail.animatedLegs.length != _trail.animatedLegs.length ||
             nextTrail.estimatedLegs.length != _trail.estimatedLegs.length ||
             widget.animateRoute != oldWidget.animateRoute ||
@@ -331,6 +324,24 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   bool get _hasRoutedGeometry => widget.routeSegments.isNotEmpty
       ? widget.routeSegments.every((segment) => !segment.isEstimated)
       : widget.roadGeometry.length >= 2;
+
+  bool _sameRouteSegments(
+    List<RouteSegmentGeometry> a,
+    List<RouteSegmentGeometry> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i].mode != b[i].mode ||
+          a[i].isEstimated != b[i].isEstimated ||
+          a[i].points.length != b[i].points.length ||
+          (a[i].points.isNotEmpty &&
+              (a[i].points.first != b[i].points.first ||
+                  a[i].points.last != b[i].points.last))) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   void flyTo(double lat, double lng, {double? zoom}) {
     _startLat = _centerLat;
@@ -430,9 +441,6 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   void _handleScaleStart(ScaleStartDetails details) {
     if (!widget.interactive) return;
     if (widget.followUser) widget.onFollowUserChanged?.call(false);
-    if (_flyAlongTrail) {
-      setState(() => _flyAlongTrail = false);
-    }
     _cameraAnimController.stop();
     _gestureStartZoom = _zoom;
     _prevFocalPoint = details.localFocalPoint;
@@ -689,10 +697,6 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                     .toList(),
               ),
           ];
-          final showTrailControls = widget.showControls &&
-              widget.animateRoute &&
-              _trail.hasAnimatedTrail &&
-              !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 
           return Listener(
             onPointerSignal: (event) {
@@ -1143,8 +1147,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                     left: 12,
                     right: widget.showControls ? 68 : 12,
                     bottom: widget.showControls
-                        ? widget.controlsBottomOffset +
-                            (showTrailControls ? 44 : 4)
+                        ? widget.controlsBottomOffset + 4
                         : 32,
                     child: IgnorePointer(
                       child: Column(
@@ -1198,61 +1201,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                     ),
                   ),
 
-                // 6c. Bottom-Left Replay & Fly-Along Controls for Active Route Trail
-                if (showTrailControls)
-                  Positioned(
-                    left: 12,
-                    bottom: widget.controlsBottomOffset,
-                    child: AnimatedBuilder(
-                      animation: _trailController,
-                      builder: (context, _) {
-                        final settled = _trailController.isSettled;
-                        final playing = _trailController.isPlaying;
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildTrailPillButton(
-                              key: const ValueKey('trail_replay_button'),
-                              icon: settled
-                                  ? Icons.replay_rounded
-                                  : (playing
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded),
-                              label: settled
-                                  ? 'Replay'
-                                  : (playing ? 'Pause' : 'Play'),
-                              active: playing && !settled,
-                              onTap: () {
-                                if (settled) {
-                                  _trailController.replay();
-                                } else if (playing) {
-                                  _trailController.pause();
-                                } else {
-                                  _trailController.play();
-                                }
-                              },
-                            ),
-                            const SizedBox(width: 6),
-                            _buildTrailPillButton(
-                              key: const ValueKey('trail_fly_along_button'),
-                              icon: Icons.flight_takeoff_rounded,
-                              label: 'Fly along',
-                              active: _flyAlongTrail,
-                              onTap: () {
-                                setState(() {
-                                  _flyAlongTrail = !_flyAlongTrail;
-                                });
-                                if (_flyAlongTrail &&
-                                    _trailController.isSettled) {
-                                  _trailController.replay();
-                                }
-                              },
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
+                // 6c. Standalone Play/Fly-Along overlay removed per UX declutter spec.
 
                 // 7. Compact Mapbox / OSM Attribution (moves to top beside Layer pill if bottom carousel occupies >80px)
                 Positioned(
@@ -1508,46 +1457,6 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                 ],
               ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildTrailPillButton({
-    Key? key,
-    required IconData icon,
-    required String label,
-    required bool active,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      key: key,
-      color: active
-          ? LakbayColors.primary
-          : Colors.black.withValues(alpha: 0.72),
-      borderRadius: BorderRadius.circular(18),
-      elevation: 4,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: Colors.white),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'FigGrotesk',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 11.5,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -2328,13 +2237,20 @@ class _UnroutedConnectorPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = (isDark ? Colors.white : const Color(0xFF5B6770))
-          .withValues(alpha: 0.75)
+    final casingPaint = Paint()
+      ..color = (isDark ? const Color(0xFF0B1F23) : Colors.white)
+          .withValues(alpha: 0.92)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
+      ..strokeWidth = 5.6
       ..strokeCap = StrokeCap.round;
-    const dash = 8.0;
+    final paint = Paint()
+      ..color = isDark
+          ? const Color(0xFFE2E8F0)
+          : LakbayColors.tealDeep.withValues(alpha: 0.88)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
+    const dash = 9.0;
     const gap = 7.0;
     for (int i = 1; i < points.length; i++) {
       final a = points[i - 1];
@@ -2344,12 +2260,13 @@ class _UnroutedConnectorPainter extends CustomPainter {
       final dir = (b - a) / length;
       for (double d = 0; d < length; d += dash + gap) {
         final end = math.min(d + dash, length);
+        canvas.drawLine(a + dir * d, a + dir * end, casingPaint);
         canvas.drawLine(a + dir * d, a + dir * end, paint);
       }
     }
     for (final pt in points) {
-      canvas.drawCircle(pt, 4.5, Paint()..color = Colors.white);
-      canvas.drawCircle(pt, 2.8, Paint()..color = LakbayColors.tealDeep);
+      canvas.drawCircle(pt, 5.2, Paint()..color = Colors.white);
+      canvas.drawCircle(pt, 3.2, Paint()..color = LakbayColors.tealDeep);
     }
   }
 

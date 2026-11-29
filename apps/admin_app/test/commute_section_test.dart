@@ -174,4 +174,60 @@ void main() {
     // The dialog closed: the save worked.
     expect(find.text('Save route'), findsNothing);
   });
+
+  testWidgets('removing a focused step does not dispose its controller while still mounted', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final api = ApiService(
+      tokenProvider: () async => 't',
+      apiBaseUrl: 'http://lakbay.test/api/v1',
+      client: MockClient((request) async {
+        if (request.url.path == '/api/v1/admin/destinations/3/commute' &&
+            request.method == 'GET') {
+          return http.Response(
+            jsonEncode({'destination_id': 3, 'routes': [_route()]}),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+    addTearDown(api.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CommuteSection(api: api, destinationId: '3'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pump();
+    await tester.pump();
+
+    // Focus a TextField inside Step 1, then remove Step 1.
+    final firstFrom = find.widgetWithText(TextField, 'From').first;
+    await tester.tap(firstFrom);
+    await tester.pump();
+    await tester.enterText(firstFrom, 'Ecoland');
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Remove step').first);
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Step 1'), findsOneWidget);
+    expect(find.text('Step 2'), findsNothing);
+  });
 }

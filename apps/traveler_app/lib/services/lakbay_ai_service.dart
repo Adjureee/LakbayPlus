@@ -8,7 +8,7 @@ class AiGeneratedActivity {
   final String description;
   final double? lat;
   final double? lng;
-  final double estimatedCostPhp;
+  final double? estimatedCostPhp;
   final String category;
   final int? destinationId;
   final String? islandGroup;
@@ -19,7 +19,7 @@ class AiGeneratedActivity {
     required this.description,
     this.lat,
     this.lng,
-    this.estimatedCostPhp = 0,
+    this.estimatedCostPhp,
     this.category = 'activity',
     this.destinationId,
     this.islandGroup,
@@ -173,7 +173,7 @@ class LakbayAiService {
                   lat: (a['lat'] as num?)?.toDouble(),
                   lng: (a['lng'] as num?)?.toDouble(),
                   estimatedCostPhp:
-                      (a['estimated_cost_php'] as num?)?.toDouble() ?? 0,
+                      (a['estimated_cost_php'] as num?)?.toDouble(),
                   category: (a['category'] ?? 'activity').toString(),
                   destinationId: (a['destination_id'] as num?)?.toInt(),
                   islandGroup: a['island_group']?.toString(),

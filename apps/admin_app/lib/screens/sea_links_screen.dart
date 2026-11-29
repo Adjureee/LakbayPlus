@@ -47,6 +47,7 @@ class _SeaLinksScreenState extends State<SeaLinksScreen>
   @override
   void dispose() {
     _tabs.dispose();
+    _map.dispose();
     _api.close();
     if (_saving) adminIsSaving.value = false;
     super.dispose();

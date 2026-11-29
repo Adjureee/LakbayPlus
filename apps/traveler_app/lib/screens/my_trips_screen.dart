@@ -150,7 +150,13 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
         return !t.isCompleted && !t.isArchived;
       }
       if (_selectedFilter == 'Planning') {
-        return t.id.startsWith('ai_trip_') && !t.isCompleted && !t.isArchived;
+        return (t.id.startsWith('ai_trip_') ||
+                t.id.startsWith('ai_opt_') ||
+                t.id.startsWith('multi_') ||
+                t.backendStatus == 'planning' ||
+                t.backendStatus == 'draft') &&
+            !t.isCompleted &&
+            !t.isArchived;
       }
       return true;
     }).toList();
@@ -320,25 +326,74 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                       Positioned(
                         top: 14,
                         left: 14,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: LakbayColors.primaryLight,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            heroTrip.isCompleted
-                                ? 'Completed'
-                                : DayLabels.startsLabel(heroTrip.startDate),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: LakbayColors.primaryDark,
+                        right: 14,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: heroTrip.isCompleted
+                                    ? LakbayColors.successGreen
+                                    : heroTrip.backendStatus == 'ongoing'
+                                        ? LakbayColors.cocoaOrange
+                                        : LakbayColors.primaryLight,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                heroTrip.isCompleted
+                                    ? 'Completed'
+                                    : heroTrip.backendStatus == 'ongoing'
+                                        ? 'Ongoing'
+                                        : DayLabels.startsLabel(heroTrip.startDate),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: (heroTrip.isCompleted ||
+                                          heroTrip.backendStatus == 'ongoing')
+                                      ? Colors.white
+                                      : LakbayColors.primaryDark,
+                                ),
+                              ),
                             ),
-                          ),
+                            Material(
+                              color: Colors.black.withValues(alpha: 0.42),
+                              shape: const CircleBorder(),
+                              child: PopupMenuButton<String>(
+                                key: const ValueKey('hero-trip-menu'),
+                                tooltip: 'Trip options',
+                                icon: const Icon(
+                                  Icons.more_horiz_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                                onSelected: (value) {
+                                  if (value == 'delete') {
+                                    _confirmAndDeleteTrip(heroTrip);
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: Colors.redAccent,
+                                        ),
+                                        SizedBox(width: 8),
+                                        Text('Remove trip'),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       Positioned(
@@ -476,50 +531,132 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
               )
             else
               for (final trip in listTrips)
-                _TripListTile(
-                  trip: trip,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          TripDetailScreen(repo: widget.repo, trip: trip),
+                Dismissible(
+                  key: ValueKey('trip-dismiss-${trip.id}'),
+                  direction: DismissDirection.endToStart,
+                  background: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    alignment: Alignment.centerRight,
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade600,
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                  ),
-                  onDelete: () {
-                    widget.repo.removeSavedTripWithUndo(trip.id);
-                    setState(() {});
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        SnackBar(
-                          content: Text('Removed "${trip.title}"'),
-                          backgroundColor: LakbayColors.tealDeep,
-                          duration: TravelRepository.undoWindow,
-                          action: SnackBarAction(
-                            label: 'Undo',
-                            textColor: Colors.white,
-                            onPressed: () {
-                              widget.repo.undoRemoveSavedTrip(trip.id);
-                              setState(() {});
-                            },
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.delete_outline_rounded, color: Colors.white),
+                        SizedBox(width: 6),
+                        Text(
+                          'Remove',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      );
-                  },
+                      ],
+                    ),
+                  ),
+                  confirmDismiss: (_) => _confirmAndDeleteTrip(trip),
+                  child: _TripListTile(
+                    trip: trip,
+                    repo: widget.repo,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            TripDetailScreen(repo: widget.repo, trip: trip),
+                      ),
+                    ),
+                    onDelete: () => _stageTripRemovalWithUndo(trip),
+                  ),
                 ),
           ],
         ),
       ),
     );
   }
+
+  void _stageTripRemovalWithUndo(ItineraryTrip trip) {
+    widget.repo.removeSavedTripWithUndo(trip.id);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Removed "${trip.title}"'),
+          backgroundColor: LakbayColors.tealDeep,
+          duration: TravelRepository.undoWindow,
+          action: SnackBarAction(
+            label: 'Undo',
+            textColor: LakbayColors.primaryLight,
+            onPressed: () {
+              widget.repo.undoRemoveSavedTrip(trip.id);
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<bool> _confirmAndDeleteTrip(ItineraryTrip trip) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Remove trip?',
+          style: TextStyle(
+            fontFamily: 'FigGrotesk',
+            fontWeight: FontWeight.w800,
+            color: LakbayColors.tealDeep,
+          ),
+        ),
+        content: Text(
+          'Remove "${trip.title}" from your saved trips? This cannot be undone once synced.',
+          style: const TextStyle(fontSize: 14, color: LakbayColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+    final ok = await widget.repo.deleteSavedTrip(trip.id);
+    if (!mounted) return false;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Removed "${trip.title}"'
+                : 'Could not remove "${trip.title}". Please try again.',
+          ),
+          backgroundColor: ok ? LakbayColors.tealDeep : Colors.red.shade700,
+        ),
+      );
+    return ok;
+  }
 }
 
 class _TripListTile extends StatelessWidget {
   final ItineraryTrip trip;
+  final TravelRepository repo;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
 
   const _TripListTile({
     required this.trip,
+    required this.repo,
     required this.onTap,
     this.onDelete,
   });
@@ -528,17 +665,43 @@ class _TripListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isPlanning = trip.id.startsWith('ai_trip_') ||
         trip.id.startsWith('ai_opt_') ||
-        trip.id.startsWith('multi_');
+        trip.id.startsWith('multi_') ||
+        trip.backendStatus == 'planning' ||
+        trip.backendStatus == 'draft';
+    final statusLabel = trip.isCompleted
+        ? 'Completed'
+        : trip.isArchived
+            ? 'Archived'
+            : trip.backendStatus == 'ongoing'
+                ? 'Ongoing'
+                : (isPlanning ? 'Planned' : 'Upcoming');
+    final statusColor = trip.isCompleted
+        ? LakbayColors.successGreen
+        : trip.backendStatus == 'ongoing'
+            ? LakbayColors.cocoaOrange
+            : LakbayColors.primary;
+    final stopCount = trip.days.fold<int>(
+      0,
+      (sum, d) => sum + (d.stops.isNotEmpty ? d.stops.length : 1),
+    );
+    final budgetPhp = trip.backendEstimatedCostPhp;
 
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: LakbayColors.cardBorder),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Row(
           children: [
@@ -547,9 +710,9 @@ class _TripListTile extends StatelessWidget {
               child: LakbayNetworkOrAssetImage(
                 networkUrl: trip.remoteImageUrl,
                 assetPath: trip.heroAsset,
- category: trip.vibeTag,
-                width: 58,
-                height: 58,
+                category: trip.vibeTag,
+                width: 68,
+                height: 68,
               ),
             ),
             const SizedBox(width: 14),
@@ -557,6 +720,40 @@ class _TripListTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          statusLabel,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: statusColor,
+                          ),
+                        ),
+                      ),
+                      if (budgetPhp != null && budgetPhp > 0) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '₱${budgetPhp.round()}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 5),
                   Text(
                     trip.title,
                     maxLines: 2,
@@ -566,25 +763,21 @@ class _TripListTile extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       fontSize: 15.5,
                       color: LakbayColors.tealDeep,
+                      height: 1.2,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     DayLabels.joinDistinct([
-                      trip.isCompleted
-                          ? 'Completed'
-                          : trip.isArchived
-                              ? 'Archived'
-                              : trip.backendStatus == 'ongoing'
-                                  ? 'Ongoing'
-                                  : (isPlanning ? 'Planning' : 'Upcoming'),
                       DayLabels.countTitle(trip.daysCount),
+                      if (stopCount > 0)
+                        '$stopCount ${stopCount == 1 ? 'stop' : 'stops'}',
                       trip.destination,
                     ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       color: LakbayColors.textSecondary,
                     ),
                   ),
@@ -597,14 +790,10 @@ class _TripListTile extends StatelessWidget {
                 onPressed: onDelete,
                 icon: const Icon(
                   Icons.delete_outline_rounded,
-                  color: LakbayColors.textMuted,
+                  color: LakbayColors.textSecondary,
                   size: 20,
                 ),
               ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: LakbayColors.textSecondary,
-            ),
           ],
         ),
       ),

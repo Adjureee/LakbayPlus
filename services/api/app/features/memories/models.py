@@ -1,10 +1,12 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
@@ -34,6 +36,14 @@ class TripMemory(Base):
             name="fk_trip_memories_uploader_same_trip",
             ondelete="RESTRICT",
         ),
+        Index(
+            "ix_trip_memories_public_destination",
+            "destination_id",
+            "created_at",
+            postgresql_where=text(
+                "is_public = true AND status = 'active' AND destination_id IS NOT NULL"
+            ),
+        ),
     )
 
     trip_memory_id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -60,6 +70,12 @@ class TripMemory(Base):
         default="active",
         server_default=text("'active'"),
         index=True,
+    )
+    is_public: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False,
     )
     like_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     comment_count: Mapped[int] = mapped_column(

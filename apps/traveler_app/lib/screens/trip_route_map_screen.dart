@@ -279,18 +279,21 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     await _loadRoadRoute(optimize: false);
   }
 
+  int _routeRequestSeq = 0;
+
   Future<void> _loadRoadRoute({
     required bool optimize,
     List<int>? destinationIds,
     bool forceRefreshIds = false,
     bool dayOnlyFallback = false,
   }) async {
-    if (_loadingRoadRoute) return;
     if (_activeTrip.days.isEmpty &&
         _activeTrip.backendDestinationIds.isEmpty &&
         (destinationIds == null || destinationIds.isEmpty)) {
       return;
     }
+    final requestSeq = ++_routeRequestSeq;
+    final requestedMode = _travelMode;
     setState(() {
       _loadingRoadRoute = true;
       _routeError = null;
@@ -299,17 +302,17 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       final result = await widget.repo.fetchRoadRouteForTrip(
         _activeTrip,
         optimize: optimize,
-        travelMode: _travelMode,
+        travelMode: requestedMode,
         destinationIds: destinationIds,
         useLiveTraffic:
-            _travelMode == 'driving' &&
+            requestedMode == 'driving' &&
             widget.repo.showLiveTraffic &&
             widget.repo.canToggleLiveTraffic,
         forceRefreshIds: forceRefreshIds,
         dayOnlyFallback: dayOnlyFallback,
         selectedDayNumber: _filteredDayNumber,
       );
-      if (!mounted) return;
+      if (!mounted || requestSeq != _routeRequestSeq) return;
       final hadSegments = _backendRoute?.segments.isNotEmpty ?? false;
       setState(() {
         if (result != null) {
@@ -333,7 +336,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && requestSeq == _routeRequestSeq) {
         setState(() {
           _loadingRoadRoute = false;
           _routeError =
@@ -390,14 +393,10 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     }
   }
 
-  bool _isTourPlaying = false;
-  Timer? _tourTimer;
-
   @override
   void dispose() {
     widget.repo.removeListener(_onRepoChanged);
     if (_liveTracking) widget.repo.stopLiveTracking();
-    _tourTimer?.cancel();
     _sheetController.dispose();
     super.dispose();
   }
@@ -721,35 +720,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       }
     }
     return markers;
-  }
-
-  void _toggleRouteTour() {
-    if (_isTourPlaying) {
-      _tourTimer?.cancel();
-      setState(() => _isTourPlaying = false);
-      return;
-    }
-
-    setState(() => _isTourPlaying = true);
-    _advanceTourStep();
-    _tourTimer = Timer.periodic(const Duration(milliseconds: 2400), (_) {
-      if (!mounted) return;
-      _advanceTourStep();
-    });
-  }
-
-  void _advanceTourStep() {
-    final days = _activeTrip.days;
-    if (days.isEmpty) return;
-    final nextIdx = (_selectedDayIndex + 1) % days.length;
-    final nextDayNum = _markerDayNumberForIndex(nextIdx);
-    setState(() {
-      _selectedDayIndex = nextIdx;
-      _selectedMarkerId = _markerIdForDay(nextDayNum);
-    });
-    final day = days[nextIdx];
-    _mapKey.currentState?.seekTrailToDay(nextDayNum);
-    _mapKey.currentState?.flyTo(day.lat, day.lng, zoom: 10.2);
   }
 
   List<LakbayMapMarker> _buildMarkers() {
@@ -1264,6 +1234,41 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              if (trip.hotels.isNotEmpty) ...[
+                StatefulBuilder(
+                  builder: (ctx, setSheetState) => SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(
+                      Icons.hotel_outlined,
+                      color: LakbayColors.tealDeep,
+                    ),
+                    title: const Text(
+                      'Show stays',
+                      style: TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${trip.hotels.length} ${trip.hotels.length == 1 ? 'stay' : 'stays'} in this trip',
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontSize: 12,
+                        color: LakbayColors.textSecondary,
+                      ),
+                    ),
+                    value: _showHotelsOnMap,
+                    activeTrackColor: LakbayColors.primary,
+                    onChanged: (val) {
+                      setState(() => _showHotelsOnMap = val);
+                      setSheetState(() {});
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               _buildQuickActionStrip(trip, nearby),
             ],
           ),
@@ -2325,25 +2330,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             tooltip: 'Map layers & tools',
             onPressed: () => _showMapToolsSheet(trip, nearby),
             icon: const Icon(Icons.tune_rounded, color: Colors.white),
-          ),
-          IconButton(
-            tooltip: _isTourPlaying ? 'Pause Route Tour' : 'Play Route Tour',
-            onPressed: _toggleRouteTour,
-            icon: Icon(
-              _isTourPlaying
-                  ? Icons.pause_circle_filled_rounded
-                  : Icons.play_circle_fill_rounded,
-              color: _isTourPlaying ? LakbayColors.cocoaOrange : Colors.white,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Toggle Hotel Pins',
-            onPressed: () =>
-                setState(() => _showHotelsOnMap = !_showHotelsOnMap),
-            icon: Icon(
-              _showHotelsOnMap ? Icons.hotel_rounded : Icons.hotel_outlined,
-              color: _showHotelsOnMap ? LakbayColors.primary : Colors.white70,
-            ),
           ),
           IconButton(
             tooltip: 'Static Route Card & PDF Map',

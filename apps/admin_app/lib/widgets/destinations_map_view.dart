@@ -89,6 +89,12 @@ class _DestinationsMapViewState extends State<DestinationsMapView> {
   /// Farther than this, a route endpoint probably belongs to an old pin.
   static const _endpointWarnMeters = 2000.0;
 
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
   Map<String, dynamic>? get _selected {
     for (final record in widget.records) {
       if (_id(record) == _selectedId) return record;

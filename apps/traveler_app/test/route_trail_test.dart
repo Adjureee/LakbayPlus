@@ -223,10 +223,10 @@ void main() {
         expect(controller.progress, 0.0);
         expect(controller.activeDayNumber, 1);
 
-        // ~35 km total => ~4200 ms travel + 300 ms day pause (~4500 ms).
-        // Day 1 (~20/35 of travel) finishes around ~2400 ms, then plateaus for 300 ms.
+        // ~35 km total => ~11200 ms travel + 450 ms day pause (~11650 ms).
+        // Day 1 (~20/35 of travel) finishes around ~6400 ms, then plateaus for 450 ms.
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 2450));
+        await tester.pump(const Duration(milliseconds: 6500));
         final plateauStart = controller.progress;
         await tester.pump(const Duration(milliseconds: 120));
         final plateauMid = controller.progress;
@@ -235,7 +235,7 @@ void main() {
         expect(plateauStart, lessThan(0.70));
 
         // After plateau, moves into Day 2 sea leg.
-        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(const Duration(milliseconds: 1200));
         expect(controller.activeDayNumber, 2);
         expect(controller.currentLeg?.mode, RouteTrailMode.sea);
 
@@ -249,7 +249,7 @@ void main() {
         controller.play();
         expect(controller.isPlaying, isTrue);
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 3000));
+        await tester.pump(const Duration(milliseconds: 6000));
         expect(controller.isSettled, isTrue);
         expect(controller.isPlaying, isFalse);
         expect(controller.progress, closeTo(1.0, 1e-4));
@@ -266,15 +266,15 @@ void main() {
         expect(controller.isPlaying, isTrue);
         expect(controller.progress, closeTo(0.0, 1e-4));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 5000));
+        await tester.pump(const Duration(milliseconds: 12500));
         expect(controller.isSettled, isTrue);
       },
     );
 
     testWidgets(
-      'clamps short and very long durations to 2..12s (+ pauses) and respects disableAnimations',
+      'clamps short and very long durations to 6..22s (+ pauses) and respects disableAnimations',
       (tester) async {
-        // Very short trail (< 1 km) must still clamp to at least 2000 ms.
+        // Very short trail (< 1 km) must still clamp to at least 6000 ms.
         final shortTrail = RouteTrail.fromRoute(
           segments: [
             _seg(
@@ -293,12 +293,12 @@ void main() {
         addTearDown(shortCtrl.dispose);
 
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 1200));
+        await tester.pump(const Duration(milliseconds: 3000));
         expect(shortCtrl.isSettled, isFalse);
-        await tester.pump(const Duration(milliseconds: 900));
+        await tester.pump(const Duration(milliseconds: 3500));
         expect(shortCtrl.isSettled, isTrue);
 
-        // Very long trail (~220 km single day) must clamp <= 12000 ms.
+        // Very long trail (~220 km single day) must clamp <= 22000 ms.
         final longTrail = RouteTrail.fromRoute(
           segments: [
             _seg(
@@ -317,9 +317,9 @@ void main() {
         addTearDown(longCtrl.dispose);
 
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 10000));
+        await tester.pump(const Duration(milliseconds: 18000));
         expect(longCtrl.isSettled, isFalse);
-        await tester.pump(const Duration(milliseconds: 2100));
+        await tester.pump(const Duration(milliseconds: 4500));
         expect(longCtrl.isSettled, isTrue);
 
         // disableAnimations settles immediately.
@@ -380,19 +380,19 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
-        expect(find.byKey(const ValueKey('trail_replay_button')), findsOneWidget);
+        // Standalone Play/Fly-Along overlay removed per declutter spec.
+        expect(find.byKey(const ValueKey('trail_replay_button')), findsNothing);
         expect(
           find.byKey(const ValueKey('trail_fly_along_button')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey('trail_vehicle_sprite')),
           findsOneWidget,
         );
 
-        // Wait past full trail duration (clamped ~2s + 300ms pause).
-        await tester.pump(const Duration(milliseconds: 2600));
-        expect(find.text('Replay'), findsOneWidget);
+        // Wait past full trail duration (clamped ~6s + 450ms pause).
+        await tester.pump(const Duration(milliseconds: 7000));
         expect(find.byKey(const ValueKey('trail_vehicle_sprite')), findsNothing);
       },
     );
@@ -540,7 +540,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
 
         expect(find.byKey(const ValueKey('trail_vehicle_sprite')), findsOneWidget);
-        expect(find.byKey(const ValueKey('trail_replay_button')), findsOneWidget);
+        expect(find.byKey(const ValueKey('trail_replay_button')), findsNothing);
         expect(
           find.text(repo.mapbox.tileAttribution(repo.activeMapStyle)),
           findsOneWidget,

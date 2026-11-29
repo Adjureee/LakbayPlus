@@ -18,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import LakbayAPIError
+from app.features.ai.claims import CLAIM_NOTE, check_claims
+from app.features.ai.grounding import FIGURE_NOTE, NO_DATA_ANSWER, ground_figures
 from app.features.ai.repository import AIItineraryRepository
 from app.features.ai.schemas import (
     AIItineraryActivity,
@@ -144,6 +146,121 @@ def _enforce_scope_and_pins(
     return final_days, preserved_pins
 
 
+def _scrub_optional_text(
+    text: str | None,
+    *,
+    support_text: str,
+    support_by_place: dict[int, str],
+    names: list[tuple[int, str]],
+    general_text: str,
+    destination_id: int | None = None,
+    name_by_id: dict[int, str] | None = None,
+) -> str | None:
+    if not text or not text.strip():
+        return text
+    if destination_id is not None and destination_id in support_by_place:
+        scoped_support = f"{general_text} {support_by_place[destination_id]}"
+        focus_msg = (name_by_id or {}).get(destination_id, general_text)
+    else:
+        scoped_support = support_text
+        focus_msg = general_text
+    cleaned, _ = ground_figures(
+        text,
+        scoped_support,
+        general_text=general_text,
+        by_place=support_by_place,
+        names=names,
+    )
+    cleaned, _ = check_claims(
+        cleaned,
+        mode="enforce",
+        message=focus_msg,
+        support_by_place=support_by_place,
+        names=names,
+        extra_support=general_text,
+    )
+    # Strip boilerplate disclaimer tails inside compact activity fields
+    cleaned = (
+        cleaned.replace(NO_DATA_ANSWER, "")
+        .replace(FIGURE_NOTE, "")
+        .replace(CLAIM_NOTE, "")
+        .strip()
+    )
+    return cleaned or None
+
+
+def _ground_refined_days(
+    days: list[AIItineraryDay],
+    *,
+    valid_dest_ids: set[int],
+    support_text: str,
+    support_by_place: dict[int, str],
+    names: list[tuple[int, str]],
+    general_text: str,
+) -> list[AIItineraryDay]:
+    """Enforce catalog-ID validity, non-negative costs, and claim/figure grounding."""
+    name_by_id = dict(names)
+    grounded_days: list[AIItineraryDay] = []
+    for day in days:
+        clean_acts: list[AIItineraryActivity] = []
+        for act in day.activities:
+            dest_id = act.destination_id
+            if dest_id is not None and dest_id not in valid_dest_ids:
+                if act.category in ("food", "transit", "stay", "rest"):
+                    dest_id = None
+                else:
+                    # Drop fabricated sightseeing stop with unknown catalog destination_id
+                    continue
+            cost = act.estimated_cost if act.estimated_cost >= Decimal("0.00") else Decimal("0.00")
+            clean_acts.append(
+                act.model_copy(
+                    update={
+                        "destination_id": dest_id,
+                        "estimated_cost": cost,
+                        "description": _scrub_optional_text(
+                            act.description,
+                            support_text=support_text,
+                            support_by_place=support_by_place,
+                            names=names,
+                            general_text=general_text,
+                            destination_id=dest_id,
+                            name_by_id=name_by_id,
+                        )
+                        or act.title,
+                        "why_this_fits": _scrub_optional_text(
+                            act.why_this_fits,
+                            support_text=support_text,
+                            support_by_place=support_by_place,
+                            names=names,
+                            general_text=general_text,
+                            destination_id=dest_id,
+                            name_by_id=name_by_id,
+                        ),
+                        "local_tip": _scrub_optional_text(
+                            act.local_tip,
+                            support_text=support_text,
+                            support_by_place=support_by_place,
+                            names=names,
+                            general_text=general_text,
+                            destination_id=dest_id,
+                            name_by_id=name_by_id,
+                        ),
+                        "notes": _scrub_optional_text(
+                            act.notes,
+                            support_text=support_text,
+                            support_by_place=support_by_place,
+                            names=names,
+                            general_text=general_text,
+                            destination_id=dest_id,
+                            name_by_id=name_by_id,
+                        ),
+                    }
+                )
+            )
+        grounded_days.append(day.model_copy(update={"activities": clean_acts}))
+    return grounded_days
+
+
 async def refine_itinerary_preview(
     *,
     session: AsyncSession,
@@ -188,10 +305,11 @@ async def refine_itinerary_preview(
     messages = _build_refine_messages(data, catalog_places)
 
     try:
-        response = await groq_client.chat_completion(
+        response = await groq_client.create_chat_completion(
             model=selection.model_id,
             messages=messages,
             response_format=ITINERARY_REFINE_RESPONSE_FORMAT,
+            provider=selection.provider,
         )
     except GroqRateLimitError as exc:
         raise LakbayAPIError(
@@ -210,15 +328,20 @@ async def refine_itinerary_preview(
     try:
         parsed = json.loads(raw_text)
     except json.JSONDecodeError:
-        repaired = _repair_truncated_json(raw_text)
-        try:
-            parsed = json.loads(repaired)
-        except json.JSONDecodeError as exc:
+        parsed = _repair_truncated_json(raw_text)
+        if not isinstance(parsed, dict):
             raise LakbayAPIError(
                 "AI returned an unreadable refinement draft. Please try again.",
                 code="ai_invalid_refine_output",
                 status_code=status.HTTP_502_BAD_GATEWAY,
-            ) from exc
+            )
+
+    if not isinstance(parsed, dict):
+        raise LakbayAPIError(
+            "AI returned an unreadable refinement draft. Please try again.",
+            code="ai_invalid_refine_output",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+        )
 
     try:
         raw_days = parsed.get("days") or []
@@ -230,6 +353,56 @@ async def refine_itinerary_preview(
             code="ai_invalid_refine_output",
             status_code=status.HTTP_502_BAD_GATEWAY,
         ) from exc
+
+    valid_dest_ids = {d.destination_id for d in destinations}
+    names = [(d.destination_id, d.name) for d in destinations]
+    support_by_place = {
+        d.destination_id: " ".join(
+            str(v)
+            for v in (
+                d.name,
+                d.category,
+                d.location,
+                getattr(d, "district", None),
+                getattr(d, "operating_hours", None),
+                getattr(d, "entrance_fee", None),
+                getattr(d, "description", None),
+            )
+            if v is not None
+        )
+        for d in destinations
+    }
+    general_text = " ".join(
+        str(v)
+        for v in (
+            data.instruction,
+            data.total_budget,
+            data.traveler_count,
+            *(act.title for day in data.days for act in day.activities),
+            *(act.estimated_cost for day in data.days for act in day.activities),
+        )
+        if v is not None
+    )
+    support_text = " ".join([general_text, *support_by_place.values()])
+
+    candidate_days = _ground_refined_days(
+        candidate_days,
+        valid_dest_ids=valid_dest_ids,
+        support_text=support_text,
+        support_by_place=support_by_place,
+        names=names,
+        general_text=general_text,
+    )
+    change_summary = (
+        _scrub_optional_text(
+            change_summary,
+            support_text=support_text,
+            support_by_place=support_by_place,
+            names=names,
+            general_text=general_text,
+        )
+        or "Updated itinerary preview."
+    )
 
     after_days, preserved_pins = _enforce_scope_and_pins(
         before_days=data.days,

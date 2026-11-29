@@ -1,3 +1,15 @@
+class AiStarterBrief {
+  final String title;
+  final String subtitle;
+  final String prompt;
+
+  const AiStarterBrief({
+    required this.title,
+    required this.subtitle,
+    required this.prompt,
+  });
+}
+
 class AiChatStructuredChip {
   final String label;
   final String field;
@@ -40,6 +52,43 @@ class AiChatChipHelper {
   static String formatReadableDate(DateTime date) {
     final month = _shortMonths[date.month - 1];
     return '$month ${date.day}, ${date.year}';
+  }
+
+  /// Generates 3 calm, context-aware starter briefs grounded in live catalog cities & user vibes.
+  static List<AiStarterBrief> buildStarterBriefs({
+    required List<String> catalogCities,
+    required List<String> preferredVibes,
+    bool strictBudget = false,
+  }) {
+    final lowerCities = catalogCities.map((c) => c.toLowerCase()).toList();
+    final hasSamal = lowerCities.any((c) => c.contains('samal'));
+    final hasMati = lowerCities.any((c) => c.contains('mati'));
+    final budgetSuffix = strictBudget ? ' under ₱2,500' : '';
+    final vibeLead =
+        preferredVibes.isNotEmpty ? preferredVibes.first.toLowerCase() : 'nature';
+
+    return [
+      AiStarterBrief(
+        title: hasSamal ? 'Samal Island Escape' : 'Davao Coastal Day',
+        subtitle: '2 days · Beaches & ferries',
+        prompt: hasSamal
+            ? 'Plan a 2-day Samal Island beach trip for 2 travelers$budgetSuffix'
+            : 'Plan a 2-day coastal trip in Davao Region for 2 travelers$budgetSuffix',
+      ),
+      AiStarterBrief(
+        title: 'Highlands & $vibeLead',
+        subtitle: 'Day trip · Cool mountain air',
+        prompt:
+            'Plan a relaxed 1-day $vibeLead trip near Davao City$budgetSuffix',
+      ),
+      AiStarterBrief(
+        title: hasMati ? 'Mati Surf & Coast' : 'Davao City Highlights',
+        subtitle: hasMati ? 'Weekend · Beaches & viewpoints' : '2 days · Food & culture',
+        prompt: hasMati
+            ? 'Plan a weekend Mati trip with beaches and viewpoints$budgetSuffix'
+            : 'Plan a 2-day Davao City food and culture itinerary$budgetSuffix',
+      ),
+    ];
   }
 
   /// Resolves the Saturday of the current week (or [today] if already Sat/Sun),

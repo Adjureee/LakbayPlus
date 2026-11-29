@@ -1,0 +1,305 @@
+"""Regression tests proving P0 AI hallucination vectors are blocked."""
+
+import json
+from types import SimpleNamespace
+
+from app.features.ai.claims import check_claims, find_unsupported_claims
+from app.features.ai.grounding import ground_figures
+from app.features.ai.service import _ground_trip_draft
+from app.integrations.groq.client import get_groq_client
+from tests.test_phase7_trips import (
+    DESTINATION_A,
+    DESTINATION_B,
+    admin_headers,
+    create_destination,
+    user_headers,
+)
+
+
+class _StubCreateChatClient:
+    def __init__(self, raw_content: str) -> None:
+        self.raw_content = raw_content
+        self.calls: list[dict] = []
+
+    async def create_chat_completion(self, *, model, messages, response_format=None, **kwargs):
+        self.calls.append({"model": model, "messages": messages, "response_format": response_format})
+        return SimpleNamespace(
+            content=self.raw_content,
+            prompt_tokens=100,
+            completion_tokens=150,
+            total_tokens=250,
+        )
+
+
+def test_ground_figures_blocks_cross_unit_bleed() -> None:
+    """150m or 45 km in support text must not authorize ₱150 or ₱45."""
+    support = "Eden Nature Park is 150m from the main road and 45 km from downtown."
+    reply = (
+        "Eden Nature Park entrance is ₱150. The shuttle costs ₱45. "
+        "Eden Nature Park is 45 km from downtown."
+    )
+    cleaned, removed = ground_figures(reply, support)
+    assert removed >= 2
+    assert "₱150" not in cleaned
+    assert "₱45" not in cleaned
+    assert "45 km" in cleaned
+
+
+def test_ground_figures_allows_matching_unit_and_bare_catalog_numbers() -> None:
+    support = "Eden Nature Park entrance fee 350 and distance 25 km."
+    reply = "Eden Nature Park entrance is ₱350 and it is 25 km away."
+    cleaned, removed = ground_figures(reply, support)
+    assert removed == 0
+    assert "₱350" in cleaned
+    assert "25 km" in cleaned
+
+
+def test_claims_check_catches_multi_place_sentence_hallucinations() -> None:
+    names = [(1, "Eden Nature Park"), (2, "Malagos Garden Resort")]
+    support = {
+        1: "Eden Nature Park mountain resort in Toril.",
+        2: "Malagos Garden Resort garden resort in Baguio District.",
+    }
+    reply = (
+        "Eden Nature Park has wheelchair ramps, and Malagos Garden Resort has free Wi-Fi."
+    )
+    findings = find_unsupported_claims(
+        reply,
+        message="Tell me about Eden and Malagos",
+        support_by_place=support,
+        names=names,
+    )
+    assert findings, "Multi-place sentence with unsupported claims must not bypass claims.py"
+    cleaned, changed = check_claims(
+        reply,
+        mode="enforce",
+        message="Tell me about Eden and Malagos",
+        support_by_place=support,
+        names=names,
+    )
+    assert changed >= 1
+    assert "wheelchair ramps" not in cleaned.lower()
+
+
+def test_ground_trip_draft_overwrites_invented_coords_and_scrubs_fake_prices() -> None:
+    dest_a = SimpleNamespace(
+        destination_id=1,
+        name="Eden Nature Park",
+        category="nature",
+        location="Toril, Davao City",
+        district="Toril",
+        lat=7.0321,
+        lng=125.4391,
+        island_group="mainland",
+        stay_duration_type="half_day",
+        operating_hours="8:00 AM - 5:00 PM",
+        entrance_fee="₱350",
+        description="Mountain resort.",
+    )
+    draft = {
+        "reply": "Visit Eden Nature Park for ₱9,999 per person. It is in Toril.",
+        "should_create_itinerary": True,
+        "days": [
+            {
+                "day": 1,
+                "title": "Day 1",
+                "summary": "Toril",
+                "activities": [
+                    {
+                        "time": "09:00 AM",
+                        "title": "Eden Nature Park",
+                        "description": "Entrance is ₱9,999. Enjoy the mountain views.",
+                        "destination_id": 1,
+                        "category": "sightseeing",
+                        "lat": 14.5995,
+                        "lng": 120.9842,
+                    },
+                    {
+                        "time": "12:00 PM",
+                        "title": "Lunch Break",
+                        "description": "Local lunch nearby.",
+                        "destination_id": None,
+                        "category": "food",
+                        "lat": 14.5995,  # Invented Manila coords
+                        "lng": 120.9842,
+                    },
+                ],
+            }
+        ],
+    }
+    grounded = _ground_trip_draft(draft, [dest_a])
+    assert "₱9,999" not in grounded["reply"]
+    acts = grounded["days"][0]["activities"]
+    assert acts[0]["lat"] == 7.0321
+    assert "₱9,999" not in acts[0]["description"]
+    # Meal stop must be anchored to Eden, not invented Manila coordinates
+    assert acts[1]["lat"] == 7.0321
+    assert acts[1]["lng"] == 125.4391
+
+
+def test_refine_drops_fabricated_destination_id_and_scrubs_invented_prices(client) -> None:
+    admin = admin_headers(client)
+    a = create_destination(client, admin, DESTINATION_A)["destination_id"]
+    user = user_headers(client, email="ai-refine-grounding@example.com")
+
+    payload = {
+        "change_summary": "Updated Day 1 with ₱8,888 VIP pass.",
+        "days": [
+            {
+                "day": 1,
+                "title": "Day 1",
+                "summary": "Grounded day",
+                "activities": [
+                    {
+                        "time": "09:00",
+                        "duration_minutes": 90,
+                        "category": "sightseeing",
+                        "transit_buffer_minutes": 15,
+                        "title": "Invented Secret Resort",
+                        "description": "Unverified spot.",
+                        "destination_id": 999999,
+                        "accommodation_id": None,
+                        "transportation_id": None,
+                        "estimated_cost": "500.00",
+                        "notes": None,
+                        "why_this_fits": None,
+                        "local_tip": "VIP fee is ₱8,888.",
+                    },
+                    {
+                        "time": "12:00",
+                        "duration_minutes": 60,
+                        "category": "food",
+                        "transit_buffer_minutes": 15,
+                        "title": "Local Lunch",
+                        "description": "Quick lunch stop. Tickets are ₱7,777.",
+                        "destination_id": None,
+                        "accommodation_id": None,
+                        "transportation_id": None,
+                        "estimated_cost": "250.00",
+                        "notes": None,
+                        "why_this_fits": "Good break",
+                        "local_tip": "Ask staff for today's menu.",
+                    },
+                ],
+            }
+        ],
+    }
+    stub = _StubCreateChatClient(json.dumps(payload))
+    client.app.dependency_overrides[get_groq_client] = lambda: stub
+    try:
+        res = client.post(
+            "/api/v1/ai/itineraries/refine",
+            headers=user,
+            json={
+                "scope": "day",
+                "target_day_number": 1,
+                "instruction": "Keep it relaxed",
+                "destination_ids": [a],
+                "traveler_count": 2,
+                "days": [
+                    {
+                        "day": 1,
+                        "title": "Day 1",
+                        "summary": "Original",
+                        "activities": [
+                            {
+                                "time": "09:00",
+                                "duration_minutes": 90,
+                                "category": "sightseeing",
+                                "transit_buffer_minutes": 15,
+                                "title": DESTINATION_A["name"],
+                                "description": "Original stop",
+                                "destination_id": a,
+                                "estimated_cost": "100.00",
+                                "is_pinned": True,
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert "₱8,888" not in body["change_summary"]
+        day1_acts = body["after_days"][0]["activities"]
+        assert all(act["destination_id"] != 999999 for act in day1_acts)
+        assert any(act["title"] == DESTINATION_A["name"] for act in day1_acts)
+        lunch = next(act for act in day1_acts if act["title"] == "Local Lunch")
+        assert "₱7,777" not in lunch["description"]
+    finally:
+        client.app.dependency_overrides.pop(get_groq_client, None)
+
+
+def test_scrub_itinerary_options_scopes_claims_and_fees_per_activity_destination() -> None:
+    """Activity tips that do not repeat the place name must still be checked
+    against that activity's destination_id (no cross-place fee leakage or
+    bypassed amenity claims)."""
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from app.features.ai.schemas import (
+        AIItineraryActivity,
+        AIItineraryDay,
+        AIItineraryOption,
+    )
+    from app.features.ai.service import _scrub_itinerary_options
+
+    dest_a = SimpleNamespace(
+        destination_id=10,
+        name="People's Park",
+        category="park",
+        location="Davao City",
+        district="Poblacion",
+        operating_hours="06:00-21:00",
+        entrance_fee=Decimal("0.00"),
+        description="Public urban park with sculptures.",
+    )
+    dest_b = SimpleNamespace(
+        destination_id=20,
+        name="Samal Beach Club",
+        category="beach",
+        location="Samal Island",
+        district="Babak",
+        operating_hours="08:00-18:00",
+        entrance_fee=Decimal("800.00"),
+        description="Beachfront resort with free Wi-Fi and swimming pool.",
+    )
+    opt = AIItineraryOption(
+        option_number=1,
+        title="Davao Day",
+        summary="City stroll",
+        estimated_total_cost=Decimal("0.00"),
+        is_over_budget=False,
+        days=[
+            AIItineraryDay(
+                day=1,
+                title="Day 1",
+                summary="Morning park",
+                activities=[
+                    AIItineraryActivity(
+                        time="09:00",
+                        duration_minutes=60,
+                        category="sightseeing",
+                        transit_buffer_minutes=15,
+                        title="People's Park",
+                        description="Relax in the park.",
+                        destination_id=10,
+                        estimated_cost=Decimal("0.00"),
+                        local_tip="Enjoy free Wi-Fi by the fountain. Bring ₱800 for entry.",
+                        notes="Open early.",
+                    )
+                ],
+            )
+        ],
+    )
+    scrubbed = _scrub_itinerary_options(
+        options=[opt],
+        destinations=[dest_a, dest_b],
+        request_text="5000.00 2",
+    )
+    act = scrubbed[0].days[0].activities[0]
+    tip = act.local_tip or ""
+    assert "wi-fi" not in tip.lower()
+    assert "800" not in tip
+    assert "could not be verified" not in tip.lower()
+

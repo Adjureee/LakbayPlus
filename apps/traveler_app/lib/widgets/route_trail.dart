@@ -648,7 +648,7 @@ class RouteTrailController extends ChangeNotifier {
     if (!_trail.hasAnimatedTrail) {
       _timeline = null;
       _dayTargets = const [];
-      _animController.duration = const Duration(milliseconds: 2000);
+      _animController.duration = const Duration(milliseconds: 6000);
       return;
     }
 
@@ -672,8 +672,8 @@ class RouteTrailController extends ChangeNotifier {
     }
 
     final travelMs =
-        (_trail.totalAnimatedKm / 10.0 * 1200.0).round().clamp(2000, 12000);
-    const pauseMs = 300;
+        (_trail.totalAnimatedKm / 10.0 * 3200.0).round().clamp(6000, 22000);
+    const pauseMs = 450;
     final totalPauses = math.max(0, dayGroups.length - 1);
     final totalMs = travelMs + totalPauses * pauseMs;
     _animController.duration = Duration(milliseconds: totalMs);
@@ -693,7 +693,7 @@ class RouteTrailController extends ChangeNotifier {
       seqItems.add(
         TweenSequenceItem<double>(
           tween: Tween<double>(begin: f0, end: f1)
-              .chain(CurveTween(curve: Curves.easeInOut)),
+              .chain(CurveTween(curve: Curves.easeInOutSine)),
           weight: segWeight,
         ),
       );
@@ -842,23 +842,28 @@ class RouteTrailPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Estimated (unrouted) legs are ALWAYS drawn statically dashed grey.
-    final baseEstColor = RouteTrail.colorForDay(
-      1,
-      RouteTrailMode.estimated,
-      isDark: isDark,
-    );
+    // 1. Estimated (unrouted) legs are ALWAYS drawn statically dashed with high-contrast casing.
+    final baseEstColor = isDark
+        ? const Color(0xFFE2E8F0)
+        : const Color(0xFF0D2E32).withValues(alpha: 0.88);
     for (final (leg, pts) in estimatedProjectedLegs) {
       final safePts = _sanitizeScreenPoints(pts);
       if (safePts.length < 2) continue;
       final dimmed = highlightedDayNumber != null &&
           leg.dayNumber != highlightedDayNumber;
-      final estPaint = Paint()
-        ..color = dimmed ? baseEstColor.withValues(alpha: 0.24) : baseEstColor
+      final casingPaint = Paint()
+        ..color = (isDark ? const Color(0xFF0B1F23) : Colors.white)
+            .withValues(alpha: dimmed ? 0.30 : 0.92)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = dimmed ? 1.8 : 2.4
+        ..strokeWidth = dimmed ? 3.8 : 5.8
         ..strokeCap = StrokeCap.round;
-      _drawDashedScreenPolyline(canvas, safePts, estPaint, dash: 8.0, gap: 7.0);
+      final estPaint = Paint()
+        ..color = dimmed ? baseEstColor.withValues(alpha: 0.28) : baseEstColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = dimmed ? 2.2 : 3.4
+        ..strokeCap = StrokeCap.round;
+      _drawDashedScreenPolyline(canvas, safePts, casingPaint, dash: 9.0, gap: 7.0);
+      _drawDashedScreenPolyline(canvas, safePts, estPaint, dash: 9.0, gap: 7.0);
     }
 
     if (animatedProjectedLegs.isEmpty) return;

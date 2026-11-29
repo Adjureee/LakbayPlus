@@ -8,6 +8,7 @@ from app.core.exceptions import LakbayAPIError
 from app.features.memories.models import TripMemory
 from app.features.memories.repository import MemoryRepository
 from app.features.memories.schemas import (
+    PublicDestinationMemoryResponse,
     TripMemoryCreate,
     TripMemoryResponse,
     TripMemoryUpdate,
@@ -80,6 +81,7 @@ class MemoryService:
             caption=data.caption,
             location_tag=data.location_tag,
             taken_at=data.taken_at,
+            is_public=data.is_public,
             status="active",
         )
 
@@ -208,6 +210,20 @@ class MemoryService:
         )
 
         return _memory_response(deleted_memory)
+
+    async def list_public_destination_memories(
+        self,
+        *,
+        destination_id: int,
+        limit: int,
+        offset: int,
+    ) -> list[PublicDestinationMemoryResponse]:
+        memories = await self.memories.list_public_destination_memories(
+            destination_id=destination_id,
+            limit=limit,
+            offset=offset,
+        )
+        return [_public_destination_memory_response(memory) for memory in memories]
 
     async def _require_active_member(
         self,
@@ -342,10 +358,33 @@ def _memory_response(memory: TripMemory) -> TripMemoryResponse:
         location_tag=memory.location_tag,
         taken_at=memory.taken_at,
         status=memory.status,
+        is_public=bool(memory.is_public),
         like_count=memory.like_count,
         comment_count=memory.comment_count,
         created_at=memory.created_at,
         updated_at=memory.updated_at,
+    )
+
+
+def _public_destination_memory_response(
+    memory: TripMemory,
+) -> PublicDestinationMemoryResponse:
+    user = memory.uploaded_by_user or memory.uploaded_by_member.user
+    display_name = (user.full_name or "").strip() or (
+        f"@{user.username}" if user.username else "Lakbay Traveler"
+    )
+    return PublicDestinationMemoryResponse(
+        trip_memory_id=memory.trip_memory_id,
+        destination_id=int(memory.destination_id),
+        image_url=memory.image_url,
+        caption=memory.caption,
+        location_tag=memory.location_tag,
+        taken_at=memory.taken_at,
+        created_at=memory.created_at,
+        like_count=memory.like_count,
+        traveler_display_name=display_name,
+        traveler_username=user.username,
+        traveler_avatar_url=user.avatar_url,
     )
 
 

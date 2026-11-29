@@ -95,10 +95,12 @@ Future<void> showAddTripMemorySheet(
   XFile? pickedFile;
   Uint8List? pickedBytes = testImageBytes;
   String? pickedName = testImageName;
+  bool isPublic = false;
   bool saving = false;
   String? uploadStatus;
   String? errorMessage;
 
+  try {
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -368,6 +370,7 @@ Future<void> showAddTripMemorySheet(
                                     fileName: pickedName,
                                     caption: captionCtrl.text.trim(),
                                     locationTag: locationCtrl.text.trim(),
+                                    isPublic: isPublic,
                                     onProgress: (status) {
                                       if (!sheetContext.mounted) return;
                                       setSheetState(
@@ -413,6 +416,30 @@ Future<void> showAddTripMemorySheet(
                         ),
                       ),
                     ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Share publicly on place page',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: LakbayColors.tealDeep,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Private by default. Public photos show your display name only.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: LakbayColors.textSecondary,
+                        ),
+                      ),
+                      value: isPublic,
+                      activeTrackColor: LakbayColors.primary,
+                      onChanged: saving
+                          ? null
+                          : (val) => setSheetState(() => isPublic = val),
+                    ),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
@@ -422,6 +449,10 @@ Future<void> showAddTripMemorySheet(
       );
     },
   );
+  } finally {
+    captionCtrl.dispose();
+    locationCtrl.dispose();
+  }
 }
 
 class MemoriesScreen extends StatefulWidget {
@@ -753,6 +784,29 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                                 ? () => _retryOutboxItem(memory)
                                 : null,
                             onLike: () => _handleLike(memory),
+                            onTogglePublic: memory.isOutbox
+                                ? null
+                                : () async {
+                                    final messenger =
+                                        ScaffoldMessenger.of(context);
+                                    final ok = await widget.repo
+                                        .toggleMemoryVisibility(memory);
+                                    if (!mounted) return;
+                                    messenger
+                                      ..hideCurrentSnackBar()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ok
+                                                ? (!memory.isPublic
+                                                    ? 'Shared publicly on destination page.'
+                                                    : 'Memory set to Private.')
+                                                : 'Could not update visibility.',
+                                          ),
+                                          backgroundColor: LakbayColors.tealDeep,
+                                        ),
+                                      );
+                                  },
                             onDelete: () => widget.repo.deleteMemory(memory),
                           );
                         },
@@ -772,6 +826,7 @@ class _MemoryCard extends StatelessWidget {
   final TripMemoryItem memory;
   final bool retrying;
   final VoidCallback? onRetry;
+  final VoidCallback? onTogglePublic;
   final VoidCallback onLike;
   final VoidCallback onDelete;
 
@@ -779,6 +834,7 @@ class _MemoryCard extends StatelessWidget {
     required this.memory,
     this.retrying = false,
     this.onRetry,
+    this.onTogglePublic,
     required this.onLike,
     required this.onDelete,
   });
@@ -800,6 +856,30 @@ class _MemoryCard extends StatelessWidget {
         ? memory.localFilePath!
         : '';
 
+    final imageWidget = decodedBytes != null
+        ? Image.memory(
+            decodedBytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _fallbackTile(),
+          )
+        : (hasLocalFile
+            ? Image.file(
+                File(memory.localFilePath!),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => _fallbackTile(),
+              )
+            : ((memory.imageUrl.isNotEmpty || webBlobUrl.isNotEmpty)
+                ? Image.network(
+                    memory.imageUrl.isNotEmpty
+                        ? LakbayImageSizing.sized(memory.imageUrl, 720)
+                        : webBlobUrl,
+                    fit: BoxFit.cover,
+                    cacheWidth: 720,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => _fallbackTile(),
+                  )
+                : _fallbackTile()));
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -819,32 +899,19 @@ class _MemoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: 210,
-            width: double.infinity,
-            child: decodedBytes != null
-                ? Image.memory(
-                    decodedBytes,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _fallbackTile(),
-                  )
-                : (hasLocalFile
-                    ? Image.file(
-                        File(memory.localFilePath!),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => _fallbackTile(),
-                      )
-                    : ((memory.imageUrl.isNotEmpty || webBlobUrl.isNotEmpty)
-                        ? Image.network(
-                            memory.imageUrl.isNotEmpty
-                                ? LakbayImageSizing.sized(memory.imageUrl, 720)
-                                : webBlobUrl,
-                            fit: BoxFit.cover,
-                            cacheWidth: 720,
-                            gaplessPlayback: true,
-                            errorBuilder: (_, _, _) => _fallbackTile(),
-                          )
-                        : _fallbackTile())),
+          GestureDetector(
+            onTap: () => _openMemoryLightbox(
+              context,
+              memory: memory,
+              decodedBytes: decodedBytes,
+              hasLocalFile: hasLocalFile,
+              webBlobUrl: webBlobUrl,
+            ),
+            child: SizedBox(
+              height: 210,
+              width: double.infinity,
+              child: imageWidget,
+            ),
           ),
           if (memory.isOutbox)
             Container(
@@ -931,6 +998,54 @@ class _MemoryCard extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
+                    if (onTogglePublic != null)
+                      InkWell(
+                        onTap: onTogglePublic,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: memory.isPublic
+                                ? LakbayColors.successGreen.withValues(alpha: 0.12)
+                                : LakbayColors.canvasBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: memory.isPublic
+                                  ? LakbayColors.successGreen.withValues(alpha: 0.35)
+                                  : LakbayColors.cardBorder,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                memory.isPublic
+                                    ? Icons.public_rounded
+                                    : Icons.lock_outline_rounded,
+                                size: 13,
+                                color: memory.isPublic
+                                    ? LakbayColors.successGreen
+                                    : LakbayColors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                memory.isPublic ? 'Public' : 'Private',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: memory.isPublic
+                                      ? LakbayColors.successGreen
+                                      : LakbayColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 4),
                     InkWell(
                       onTap: onLike,
                       borderRadius: BorderRadius.circular(12),
@@ -968,6 +1083,96 @@ class _MemoryCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openMemoryLightbox(
+    BuildContext context, {
+    required TripMemoryItem memory,
+    required Uint8List? decodedBytes,
+    required bool hasLocalFile,
+    required String webBlobUrl,
+  }) {
+    final fullImage = decodedBytes != null
+        ? Image.memory(
+            decodedBytes,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => _fallbackTile(),
+          )
+        : (hasLocalFile
+            ? Image.file(
+                File(memory.localFilePath!),
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => _fallbackTile(),
+              )
+            : ((memory.imageUrl.isNotEmpty || webBlobUrl.isNotEmpty)
+                ? Image.network(
+                    memory.imageUrl.isNotEmpty ? memory.imageUrl : webBlobUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => _fallbackTile(),
+                  )
+                : _fallbackTile()));
+
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.92),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      (memory.locationTag ?? '').trim().isNotEmpty
+                          ? memory.locationTag!.trim()
+                          : ((memory.destinationName ?? '').trim().isNotEmpty
+                              ? memory.destinationName!.trim()
+                              : memory.uploadedByFullName),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: InteractiveViewer(child: fullImage),
+                ),
+              ),
+              if ((memory.caption ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  memory.caption!.trim(),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: Colors.white,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

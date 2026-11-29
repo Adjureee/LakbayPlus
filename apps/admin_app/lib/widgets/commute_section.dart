@@ -300,6 +300,7 @@ class _CommuteRouteDialogState extends State<_CommuteRouteDialog> {
   late final TextEditingController _startArea;
   late final TextEditingController _sourceUrl;
   late final List<_StepDraft> _steps;
+  final List<_StepDraft> _pendingDispose = [];
   late bool _verified;
   bool _saving = false;
   String? _error;
@@ -324,7 +325,22 @@ class _CommuteRouteDialogState extends State<_CommuteRouteDialog> {
     for (final step in _steps) {
       step.dispose();
     }
+    for (final step in _pendingDispose) {
+      step.dispose();
+    }
+    _pendingDispose.clear();
     super.dispose();
+  }
+
+  void _removeStep(int index) {
+    final removed = _steps.removeAt(index);
+    _pendingDispose.add(removed);
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pendingDispose.remove(removed)) {
+        removed.dispose();
+      }
+    });
   }
 
   Future<void> _save() async {
@@ -439,6 +455,7 @@ class _CommuteRouteDialogState extends State<_CommuteRouteDialog> {
   Widget _stepCard(int index) {
     final step = _steps[index];
     return Card(
+      key: ObjectKey(step),
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -467,7 +484,7 @@ class _CommuteRouteDialogState extends State<_CommuteRouteDialog> {
                   icon: const Icon(Icons.delete_outline),
                   onPressed: _steps.length <= 1
                       ? null
-                      : () => setState(() => _steps.removeAt(index).dispose()),
+                      : () => _removeStep(index),
                 ),
               ],
             ),

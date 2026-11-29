@@ -1,4 +1,4 @@
-# Handoff: remaining work on Lakbay+ (state on 2026-11-27)
+# Handoff: remaining work on Lakbay+ (state on 2026-11-29)
 
 For an agent or person continuing the work. **Every statement below is either (a) tied to a command or file you can re-run, or (b) marked UNVERIFIED.** Nothing here is a guess presented as fact.
 
@@ -58,7 +58,12 @@ For an agent or person continuing the work. **Every statement below is either (a
     - Backend: `is_featured` + `featured_rank` on `Destination` + additive Alembic migration `2026_11_29_1600_destination_featured_picks.py` (`alembic upgrade 2026_11_29_1400:2026_11_29_1600 --sql` verified), `GET /api/v1/destinations/featured` (public, ordered by `featured_rank ASC NULLS LAST` with deterministic active fallback), admin-only `include_inactive=true` on `GET /api/v1/destinations`, and canonical Lakbay Teal/Cocoa Orange/White editorial styling in `services/api/app/features/reports/pdf.py`.
     - Traveler App: Branded Android Deep Teal (`#0D2E32`) launch splash + `LakbayLaunchSplash` vehicle-on-route animation, `DavaoHeroCarousel`, `KineticHeadline`, `AnimatedAiChatShowcase`, removal of legacy/non-Davao assets & fake stats (`1M+`, `50k+`, `Carla`, `Aleks`), canonical Teal `AuthScreen` + `PostAuthSetupScreen` for new Google accounts, scrollable Settings Preferences modal, live `WeatherForecastCard` with `°C`/`°F` unit support, dynamic Top Davao Picks on `refreshFromApi()`, and decluttered `TripRouteMapScreen` (`_showNearby = false`, consolidated Tools sheet).
     - Admin App: Removed dead `glass_card.dart` and 5 stub screens, rebuilt `DashboardScreen` with live KPIs & removed stale `accessPending: true`, added "Feature as Top Pick" toggle + inactive destination visibility in `DestinationsScreen`.
-  - **Pending Owner Action on Backend Deploy:** Migrations `2026_11_27_0415`, `2026_11_27_0430`, `2026_11_29_1400`, and `2026_11_29_1600` are verified offline via `alembic upgrade --sql` only; do **not** run against live Postgres (`UNVERIFIED` live DDL) until reviewed/approved for deploy.
+  - **Flagship Polish, QA Hardening & Live Catalog Enrichment (2026-11-29, Phases A–E):**
+    - **Traveler App**: Verified `flutter analyze --no-pub` (`0` issues) and `flutter test --no-pub -j 2` (`497/497` passed).
+    - **Admin App**: Closed all remaining controller leaks across `apps/admin_app/lib` — added `MapController.dispose()` in `sea_links_screen.dart`, `admin_map_pin_picker.dart`, `admin_trail_editor_dialog.dart`, and `destinations_map_view.dart`, and hardened `commute_section.dart` step removal with `ObjectKey(step)` + post-frame `TextEditingController` disposal (plus regression test in `commute_section_test.dart`); verified `flutter analyze --no-pub --no-fatal-infos` (`0` errors/warnings) and `flutter test --no-pub -j 2` (`115/115` passed).
+    - **Backend**: Additive Alembic migration `2026_11_29_1900_trip_memories_is_public.py` verified offline via `alembic upgrade 2026_11_29_1600:head --sql`; mocked AI/route/memories/notifications pytest passing.
+    - **Live Dev Admin Catalog Enrichment (`https://lakbay-api-rioi.onrender.com/api/v1`)**: Applied verified `PATCH /destinations/{id}` updates across 14 active Davao Region destinations (`IDs 2, 3, 6, 14, 15, 18, 34, 37, 51, 52, 54, 60, 62, 63`), 3 structured `PUT /destinations/{id}/prices` (`IDs 15, 62, 63` -> `data_quality=supported`), and 4 structured `PUT /destinations/{id}/hours` (`IDs 2, 14, 15, 63` -> `data_quality=supported`, with `operating_hours` text synced on `IDs 2, 14, 15`) strictly from public operator/LGU/Wikimedia sources; unverified fees, hours, and `typical_visit_min_minutes` intentionally left `null`. Mainland destinations keep `island_group=NULL` per canonical schema (`normalize_island_group(None) -> "mainland"`).
+  - **Pending Owner Action on Backend Deploy:** Migrations `2026_11_27_0415`, `2026_11_27_0430`, `2026_11_29_1400`, `2026_11_29_1600`, and `2026_11_29_1900_trip_memories_is_public.py` are verified offline via `alembic upgrade --sql` only; do **not** run against live Postgres (`UNVERIFIED` live DDL) until reviewed/approved for deploy.
 - **Project skills** under `.claude/skills/` (Claude Code format; their command lists are still a valid reference): `lakbay-verify`, `lakbay-ai-accuracy`, `lakbay-routing-geo`.
 
 ## 3. Tasks only the owner or a device can do (do not simulate)
@@ -69,7 +74,7 @@ For an agent or person continuing the work. **Every statement below is either (a
 | H2 | Confirm analytics events arrive: build a **release or profile** build and watch Firebase DebugView | debug builds send nothing by design (`!kDebugMode`) | no event has been observed |
 | H3 | Firebase console: enable Analytics and Crashlytics; update the Play **Data Safety** form | console access | not done |
 | H4 | User test round 1 (5 to 8 travelers), fresh screenshots, taps and seconds to first result | people and a phone | `docs/FLAGSHIP_UX_BASELINE.md` section 4 lists these as "Still to measure" |
-| H5 | Enter the missing data in the admin app: **22 places without a photo, 27 without a known cost** | admin access and real photos/prices | lists are in `docs/FLAGSHIP_UX_BASELINE.md` section 1 (from the 2026-11-20 snapshot; refetch before using) |
+| H5 | Enter the remaining unverified catalog data in the admin app: **17 places without a photo, 22 without `estimated_cost` (`6` without `entrance_fee`), `3` without `operating_hours`** (live 2026-11-29 counts; down from the 2026-11-20 snapshot of 22/27) | admin access and real photos/prices | live `GET /api/v1/destinations?skip=0&limit=100` on 2026-11-29 (62 active destinations) |
 
 ## 4. Tasks an agent can do without a decision
 

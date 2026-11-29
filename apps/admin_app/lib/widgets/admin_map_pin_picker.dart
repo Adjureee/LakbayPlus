@@ -46,6 +46,12 @@ class _AdminMapPinPickerDialogState extends State<_AdminMapPinPickerDialog> {
   AdminMapStyle _style = AdminMapStyle.streets;
 
   @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final polygons = <Polygon>[

@@ -183,6 +183,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
 
   @override
   void dispose() {
+    _undoTimer?.cancel();
     _scrollController.removeListener(_onChatScroll);
     widget.repo.chatNavHidden.value = false;
     _inputController.dispose();
@@ -656,6 +657,85 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                 ),
               ),
             ],
+          ),
+          // Smart, context-aware starter trip briefs (horizontal scrollable strip)
+          const SizedBox(height: 14),
+          Builder(
+            builder: (_) {
+              final starterBriefs = AiChatChipHelper.buildStarterBriefs(
+                catalogCities: widget.repo.allTrips
+                    .map((e) => e.municipalityLabel)
+                    .toSet()
+                    .toList(),
+                preferredVibes: widget.repo.selectedVibes.toList(),
+                strictBudget: widget.repo.strictBudgetFilter,
+              );
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (int idx = 0; idx < starterBriefs.length; idx++) ...[
+                      if (idx > 0) const SizedBox(width: 10),
+                      Builder(
+                        builder: (_) {
+                          final brief = starterBriefs[idx];
+                          return InkWell(
+                            onTap: widget.repo.isAiTyping
+                                ? null
+                                : () => _handleSend(brief.prompt),
+                            borderRadius: BorderRadius.circular(18),
+                            child: Container(
+                              width: 210,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    LakbayColors.tealDeep.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.24),
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    brief.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'FigGrotesk',
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    brief.subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.82),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
           if (widget.repo.categoryFacets.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -1463,63 +1543,75 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               !widget.repo.isAiTyping &&
               msg.askNext == null) ...[
             const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(left: 30),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: msg.suggestedReplies
-                    .map(
-                      (reply) => ActionChip(
-                        onPressed: () => _handleSuggestedReplyTap(reply),
-                        backgroundColor: Colors.black.withValues(alpha: 0.45),
-                        side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.3)),
-                        label: Text(
-                          reply,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(left: 30, right: 12),
+              child: Row(
+                children: [
+                  for (int idx = 0;
+                      idx < msg.suggestedReplies.take(4).length;
+                      idx++) ...[
+                    if (idx > 0) const SizedBox(width: 8),
+                    ActionChip(
+                      onPressed: () =>
+                          _handleSuggestedReplyTap(msg.suggestedReplies[idx]),
+                      backgroundColor:
+                          LakbayColors.tealDeep.withValues(alpha: 0.72),
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.34),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      label: Text(
+                        msg.suggestedReplies[idx],
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ],
+                ],
               ),
             ),
           ] else if (freeQuickChips.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(left: 30),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: freeQuickChips
-                    .map(
-                      (chip) => ActionChip(
-                        onPressed: () {
-                          if (widget.repo.isAiTyping) return;
-                          widget.repo.answerChatDetail(
-                            chip.field,
-                            chip.value,
-                            chip.messageLabel,
-                          );
-                        },
-                        backgroundColor:
-                            LakbayColors.primary.withValues(alpha: 0.9),
-                        side: BorderSide.none,
-                        label: Text(
-                          chip.label,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(left: 30, right: 12),
+              child: Row(
+                children: [
+                  for (int idx = 0; idx < freeQuickChips.length; idx++) ...[
+                    if (idx > 0) const SizedBox(width: 8),
+                    ActionChip(
+                      onPressed: () {
+                        if (widget.repo.isAiTyping) return;
+                        final chip = freeQuickChips[idx];
+                        widget.repo.answerChatDetail(
+                          chip.field,
+                          chip.value,
+                          chip.messageLabel,
+                        );
+                      },
+                      backgroundColor:
+                          LakbayColors.primary.withValues(alpha: 0.92),
+                      side: BorderSide.none,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      label: Text(
+                        freeQuickChips[idx].label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],

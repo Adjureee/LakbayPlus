@@ -45,6 +45,11 @@ _CLOCK_RANGE = re.compile(
 _CLOCK = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b", re.IGNORECASE)
 _CLOCK24 = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s?(?i:am|pm))")
 _ANY_NUMBER = re.compile(NUM)
+_OTHER_UNIT = re.compile(
+    r"(" + NUM + r")(?:\s?" + DASH + r"\s?(" + NUM + r"))?\s?"
+    r"(?:m|meters?|metres?|ft|feet|masl|sqm|sq\.?\s?m|ha|hectares?|%|°c|°f|pax|guests?|people|rooms?|stalls?|steps?)\b",
+    re.IGNORECASE,
+)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 # "from Davao City", and also "from nearby Davao City" or "from the center of Davao City".
 _FROM_DAVAO = re.compile(
@@ -117,7 +122,26 @@ def _fact_values(facts: dict[str, Any]) -> str:
             # more: ramps and paths need their own record.
             parts.append(key.replace("_", " "))
             continue
-        parts.append(str(value))
+        if value is None or isinstance(value, bool):
+            continue
+        text = str(value).strip()
+        if not text:
+            continue
+        key_l = key.lower()
+        if isinstance(value, (int, float)) or re.fullmatch(NUM, text):
+            if any(w in key_l for w in ("fee", "price", "cost", "rate", "budget", "php")):
+                parts.append(f"₱{text}")
+                continue
+            if "km" in key_l or "distance" in key_l:
+                parts.append(f"{text} km")
+                continue
+            if "minute" in key_l or "duration" in key_l:
+                parts.append(f"{text} minutes")
+                continue
+            if "hour" in key_l and "operating" not in key_l:
+                parts.append(f"{text} hours")
+                continue
+        parts.append(text)
     return " ".join(parts)
 
 
@@ -146,11 +170,20 @@ def facts_by_destination(records: list[dict[str, Any]] | None) -> dict[int, str]
 def card_figures(card: Any) -> str:
     """Numbers shown on one recommendation card: travel time, distance and cost."""
     data = card.model_dump(mode="json") if hasattr(card, "model_dump") else dict(card)
-    parts = [
-        str(value) for key, value in data.items()
-        if value is not None and not isinstance(value, (dict, list, bool))
-        and any(word in key for word in ("minutes", "distance", "km", "cost", "price", "fee"))
-    ]
+    parts: list[str] = []
+    for key, value in data.items():
+        if value is None or isinstance(value, (dict, list, bool)):
+            continue
+        key_l = key.lower()
+        text = str(value).strip()
+        if not text:
+            continue
+        if any(w in key_l for w in ("cost", "price", "fee")):
+            parts.append(f"₱{text}" if re.fullmatch(NUM, text) else text)
+        elif any(w in key_l for w in ("distance", "km")):
+            parts.append(f"{text} km" if re.fullmatch(NUM, text) else text)
+        elif "minutes" in key_l:
+            parts.append(f"{text} minutes" if re.fullmatch(NUM, text) else text)
     return " ".join(parts)
 
 
@@ -203,24 +236,78 @@ def _normalise(sentence: str) -> str:
     return _HYPHEN_UNIT.sub(r"\1 \2", text)
 
 
-def _unsupported(sentence: str, numbers: set[float], times: set[str]) -> bool:
+def _extract_typed_numbers(text: str) -> tuple[set[float], set[float], set[float], set[float]]:
+    """Split numbers in `text` by unit so e.g. '150m' or '45 km' never supports '₱150'/'₱45'.
+
+    Returns (money_nums, distance_nums, duration_nums, bare_nums).
+    """
+    norm = _normalise(text or "")
+    money_nums: set[float] = set()
+    distance_nums: set[float] = set()
+    duration_nums: set[float] = set()
+    tagged_spans: list[tuple[int, int]] = []
+
+    for match in _MONEY.finditer(norm):
+        tagged_spans.append(match.span())
+        for group in (match.group(1), match.group(2), match.group(3), match.group(4)):
+            if group:
+                money_nums.add(_num(group))
+
+    for match in _DISTANCE.finditer(norm):
+        tagged_spans.append(match.span())
+        for group in match.groups():
+            if group:
+                distance_nums.add(_num(group))
+
+    for match in _DURATION.finditer(norm):
+        tagged_spans.append(match.span())
+        unit = match.group(3).lower()
+        for group in (match.group(1), match.group(2)):
+            if group:
+                val = _num(group)
+                duration_nums.add(val)
+                duration_nums.add(val * 60 if unit.startswith("h") else val / 60)
+
+    for pattern in (_OTHER_UNIT, _CLOCK_RANGE, _CLOCK, _CLOCK24):
+        for match in pattern.finditer(norm):
+            tagged_spans.append(match.span())
+
+    bare_nums: set[float] = set()
+    for match in _ANY_NUMBER.finditer(norm):
+        s, e = match.span()
+        if any(ts <= s and e <= te for ts, te in tagged_spans):
+            continue
+        bare_nums.add(_num(match.group(0)))
+
+    return money_nums, distance_nums, duration_nums, bare_nums
+
+
+def _unsupported(
+    sentence: str,
+    typed_numbers: tuple[set[float], set[float], set[float], set[float]],
+    times: set[str],
+) -> bool:
+    money_nums, distance_nums, duration_nums, bare_nums = typed_numbers
     sentence = _normalise(sentence)
     for match in _MONEY.finditer(sentence):
+        allowed = money_nums | bare_nums
         for group in (match.group(1), match.group(2), match.group(3), match.group(4)):
-            if group and _num(group) not in numbers:
+            if group and _num(group) not in allowed:
                 return True
     for match in _DISTANCE.finditer(sentence):
+        allowed = distance_nums | bare_nums
         for group in match.groups():
-            if group and _num(group) not in numbers:
+            if group and _num(group) not in allowed:
                 return True
     for match in _DURATION.finditer(sentence):
+        allowed = duration_nums | bare_nums
         unit = match.group(3).lower()
         for group in (match.group(1), match.group(2)):
             if not group:
                 continue
             value = _num(group)
             other = value * 60 if unit.startswith("h") else value / 60
-            if value not in numbers and other not in numbers:
+            if value not in allowed and other not in allowed:
                 return True
     sentence_times = clock_times(sentence)
     return bool(sentence_times) and not sentence_times <= times
@@ -269,15 +356,17 @@ def ground_figures(
     names no place may use all of `support_text`. Returns the new reply and how
     many sentences were removed.
     """
-    all_numbers = {_num(n) for n in _ANY_NUMBER.findall(support_text or "")}
+    all_numbers = _extract_typed_numbers(support_text or "")
     all_times = clock_times(support_text or "")
 
-    def support_for(sentence: str) -> tuple[set[float], set[str]]:
+    def support_for(
+        sentence: str,
+    ) -> tuple[tuple[set[float], set[float], set[float], set[float]], set[str]]:
         if by_place is not None and names:
             ids = mentioned_place_ids(sentence, names)
             if ids:
                 text = " ".join([general_text, *(by_place.get(i, "") for i in ids)])
-                return {_num(n) for n in _ANY_NUMBER.findall(text)}, clock_times(text)
+                return _extract_typed_numbers(text), clock_times(text)
         return all_numbers, all_times
 
     def drop(sentence: str) -> bool:

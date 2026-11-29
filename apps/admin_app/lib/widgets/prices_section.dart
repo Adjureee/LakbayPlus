@@ -66,8 +66,8 @@ class PriceRow {
       'audience': audience,
       'amount': amount.text.trim().replaceAll(',', ''),
       'unit': unit,
-      if (min != null) 'age_min': min,
-      if (max != null) 'age_max': max,
+      'age_min': ?min,
+      'age_max': ?max,
       if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
     };
   }

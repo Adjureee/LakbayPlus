@@ -2462,6 +2462,7 @@ class TripMemoryItem {
   final String uploadStatus; // synced | pending | failed
   final String? uploadError;
   final String? localBytesBase64;
+  final bool isPublic;
 
   bool get isOutbox => uploadStatus != 'synced';
 
@@ -2481,6 +2482,7 @@ class TripMemoryItem {
     this.uploadStatus = 'synced',
     this.uploadError,
     this.localBytesBase64,
+    this.isPublic = false,
   });
 
   TripMemoryItem copyWith({
@@ -2492,6 +2494,7 @@ class TripMemoryItem {
     String? uploadStatus,
     String? uploadError,
     String? localBytesBase64,
+    bool? isPublic,
   }) =>
       TripMemoryItem(
         tripMemoryId: tripMemoryId ?? this.tripMemoryId,
@@ -2509,6 +2512,7 @@ class TripMemoryItem {
         uploadStatus: uploadStatus ?? this.uploadStatus,
         uploadError: uploadError ?? this.uploadError,
         localBytesBase64: localBytesBase64 ?? this.localBytesBase64,
+        isPublic: isPublic ?? this.isPublic,
       );
 
   Map<String, dynamic> toJson() => {
@@ -2527,6 +2531,7 @@ class TripMemoryItem {
         if (uploadStatus != 'synced') 'upload_status': uploadStatus,
         if (uploadError != null) 'upload_error': uploadError,
         if (localBytesBase64 != null) 'local_bytes_base64': localBytesBase64,
+        'is_public': isPublic,
       };
 
   factory TripMemoryItem.fromJson(Map<String, dynamic> json) => TripMemoryItem(
@@ -2547,6 +2552,52 @@ class TripMemoryItem {
         uploadStatus: (json['upload_status'] ?? 'synced').toString(),
         uploadError: json['upload_error']?.toString(),
         localBytesBase64: json['local_bytes_base64']?.toString(),
+        isPublic: json['is_public'] == true,
+      );
+}
+
+class PublicDestinationMemory {
+  final int tripMemoryId;
+  final int destinationId;
+  final String imageUrl;
+  final String? caption;
+  final String? locationTag;
+  final DateTime? takenAt;
+  final DateTime createdAt;
+  final int likeCount;
+  final String travelerDisplayName;
+  final String? travelerUsername;
+  final String? travelerAvatarUrl;
+
+  const PublicDestinationMemory({
+    required this.tripMemoryId,
+    required this.destinationId,
+    required this.imageUrl,
+    this.caption,
+    this.locationTag,
+    this.takenAt,
+    required this.createdAt,
+    this.likeCount = 0,
+    required this.travelerDisplayName,
+    this.travelerUsername,
+    this.travelerAvatarUrl,
+  });
+
+  factory PublicDestinationMemory.fromJson(Map<String, dynamic> json) =>
+      PublicDestinationMemory(
+        tripMemoryId: (json['trip_memory_id'] as num?)?.toInt() ?? 0,
+        destinationId: (json['destination_id'] as num?)?.toInt() ?? 0,
+        imageUrl: (json['image_url'] ?? '').toString(),
+        caption: json['caption']?.toString(),
+        locationTag: json['location_tag']?.toString(),
+        takenAt: DateTime.tryParse(json['taken_at']?.toString() ?? ''),
+        createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+            DateTime.now(),
+        likeCount: (json['like_count'] as num?)?.toInt() ?? 0,
+        travelerDisplayName:
+            (json['traveler_display_name'] ?? 'Lakbay Traveler').toString(),
+        travelerUsername: json['traveler_username']?.toString(),
+        travelerAvatarUrl: json['traveler_avatar_url']?.toString(),
       );
 }
 

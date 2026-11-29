@@ -1488,83 +1488,168 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _buildCityGuidesSliver({int? limit}) {
-    final list = limit != null
-        ? widget.repo.cityDescriptions.take(limit).toList()
-        : widget.repo.cityDescriptions;
+    // Dynamically group live catalog destinations by Davao Region city/municipality.
+    final grouped = <String, List<ExploreTrip>>{};
+    for (final place in widget.repo.allTrips) {
+      final raw = place.municipalityLabel.trim();
+      if (raw.isEmpty) continue;
+      grouped.putIfAbsent(raw, () => []).add(place);
+    }
+    final descByCity = <String, CityDescription>{
+      for (final c in widget.repo.cityDescriptions) c.city.toLowerCase(): c,
+    };
+    final sortedCities = grouped.entries.toList()
+      ..sort((a, b) => b.value.length.compareTo(a.value.length));
+    final visibleEntries =
+        limit != null ? sortedCities.take(limit).toList() : sortedCities;
+
+    if (visibleEntries.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
 
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       sliver: SliverList.separated(
-        itemCount: list.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemCount: visibleEntries.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
-          final cityObj = list[index];
-          final inBucket = widget.repo.isCityInBucketList(cityObj.city);
+          final entry = visibleEntries[index];
+          final cityName = entry.key;
+          final cityPlaces = entry.value;
+          final lead = cityPlaces.first;
+          final cityObj = descByCity[cityName.toLowerCase()];
+          final inBucket = widget.repo.isCityInBucketList(cityName);
+          final knownFees = cityPlaces
+              .map((p) => p.estimatedCostPhp)
+              .whereType<double>()
+              .where((v) => v > 0)
+              .toList()
+            ..sort();
+          final feeSnapshot = knownFees.isEmpty
+              ? null
+              : knownFees.length == 1
+                  ? 'Typical entry ~₱${knownFees.first.round()}'
+                  : 'Entry ₱${knownFees.first.round()}–₱${knownFees.last.round()}';
+          final highlights = cityPlaces.take(3).map((p) => p.title).join(' · ');
+
           return InkWell(
-            onTap: () => _openCityEncyclopediaSheet(cityObj),
-            borderRadius: BorderRadius.circular(18),
+            onTap: () {
+              if (cityObj != null) {
+                _openCityEncyclopediaSheet(cityObj);
+              } else {
+                _openCityPlanSheet(cityName);
+              }
+            },
+            borderRadius: BorderRadius.circular(20),
             child: Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: LakbayColors.cardBorder),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: LakbayColors.primaryLight,
-                          borderRadius: BorderRadius.circular(10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: LakbayNetworkOrAssetImage(
+                          networkUrl: lead.hasRemoteThumbnail
+                              ? lead.thumbnailUrl
+                              : null,
+                          assetPath: lead.localAssetPath,
+                          category: lead.tag,
+                          width: 66,
+                          height: 66,
                         ),
-                        child: const Icon(Icons.place_rounded,
-                            color: LakbayColors.primary, size: 18),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    cityName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'FigGrotesk',
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16.5,
+                                      color: LakbayColors.tealDeep,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: LakbayColors.primarySoft,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '${cityPlaces.length} ${cityPlaces.length == 1 ? 'place' : 'places'}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: LakbayColors.primaryDark,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
                             Text(
-                              cityObj.city,
+                              highlights,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontFamily: 'FigGrotesk',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 16.5,
+                                fontSize: 12.5,
+                                height: 1.35,
+                                color: LakbayColors.textSecondary,
                               ),
                             ),
-                            Text(
-                              cityObj.country,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: LakbayColors.tealAccent,
-                                fontWeight: FontWeight.w600,
+                            if (feeSnapshot != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                feeSnapshot,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: LakbayColors.tealAccent,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
-                      if (cityObj.wmoWeatherCode != null)
-                        Image.asset(
-                          'assets/png/weather/${cityObj.wmoWeatherCode}.png',
-                          width: 24,
-                          height: 24,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
                       IconButton(
                         tooltip: 'Save to Bucket List',
+                        visualDensity: VisualDensity.compact,
                         onPressed: () {
-                          widget.repo.toggleBucketListCity(cityObj.city);
+                          widget.repo.toggleBucketListCity(cityName);
                           setState(() {});
                         },
                         icon: Icon(
                           inBucket
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
+                          size: 20,
                           color: inBucket
                               ? LakbayColors.primary
                               : LakbayColors.textMuted,
@@ -1572,37 +1657,55 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    cityObj.description,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.45,
-                      color: LakbayColors.textSecondary,
+                  if (cityObj != null && cityObj.description.trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      cityObj.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: LakbayColors.textSecondary,
+                      ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Tap for full Davao guide',
+                          cityObj != null
+                              ? 'Davao Region · Tap for guide'
+                              : 'Davao Region · Live catalog',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 11.5,
                             color: LakbayColors.textMuted,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      TextButton.icon(
-                        onPressed: () => _openCityPlanSheet(cityObj.city),
-                        icon: const Icon(Icons.route_rounded, size: 16),
-                        label: const Text('Plan Trip'),
+                      FilledButton.tonalIcon(
+                        onPressed: () => _openCityPlanSheet(cityName),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: LakbayColors.primarySoft,
+                          foregroundColor: LakbayColors.tealDeep,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.route_rounded, size: 15),
+                        label: const Text(
+                          'Start a trip here',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ],
                   ),

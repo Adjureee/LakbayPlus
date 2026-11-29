@@ -22,7 +22,7 @@ class _StubGroqClient:
         self.payload = payload
         self.calls: list[dict] = []
 
-    async def chat_completion(self, *, model, messages, response_format=None, **kwargs):
+    async def create_chat_completion(self, *, model, messages, response_format=None, **kwargs):
         self.calls.append(
             {
                 "model": model,

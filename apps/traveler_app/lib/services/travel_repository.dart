@@ -2794,6 +2794,7 @@ class TravelRepository extends ChangeNotifier {
     String? fileName,
     String? caption,
     String? locationTag,
+    bool isPublic = false,
     void Function(String status)? onProgress,
     Duration? uploadTimeoutOverride,
   }) async {
@@ -2876,6 +2877,7 @@ class TravelRepository extends ChangeNotifier {
         destinationId: safeDestId,
         caption: cleanCaption,
         locationTag: cleanTag,
+        isPublic: isPublic,
       );
       if (created == null) {
         throw const LakbayApiException(
@@ -2920,6 +2922,38 @@ class TravelRepository extends ChangeNotifier {
         errorMessage: 'Network error while uploading: $e',
       );
     }
+  }
+
+  Future<bool> toggleMemoryVisibility(TripMemoryItem memory) async {
+    if (!isSignedIn || memory.isOutbox) return false;
+    final nextPublic = !memory.isPublic;
+    final idx = _memories.indexWhere(
+      (m) => m.tripMemoryId == memory.tripMemoryId && m.tripId == memory.tripId,
+    );
+    if (idx < 0) return false;
+    _memories[idx] = _memories[idx].copyWith(isPublic: nextPublic);
+    notifyListeners();
+    final updated = await apiCatalog.updateTripMemoryVisibility(
+      _authSession!.accessToken,
+      memory.tripId,
+      memory.tripMemoryId,
+      isPublic: nextPublic,
+    );
+    final currentIdx = _memories.indexWhere(
+      (m) => m.tripMemoryId == memory.tripMemoryId && m.tripId == memory.tripId,
+    );
+    if (currentIdx < 0) return updated != null;
+    if (updated == null) {
+      _memories[currentIdx] = _memories[currentIdx].copyWith(
+        isPublic: memory.isPublic,
+      );
+      notifyListeners();
+      return false;
+    }
+    _memories[currentIdx] = updated;
+    _scheduleSaveState();
+    notifyListeners();
+    return true;
   }
 
   TripMemoryItem _queueMemoryOutbox({
@@ -3702,25 +3736,46 @@ class TravelRepository extends ChangeNotifier {
     return true;
   }
 
-  void _finishRemoval(String tripId) {
+  Future<void> _finishRemoval(String tripId) async {
     final pending = _pendingRemovals.remove(tripId);
     if (pending == null) return;
     pending.timer.cancel();
     final cloudId = pending.trip.backendTripId;
     if (isSignedIn && cloudId != null) {
-      apiCatalog.deleteTrip(_authSession!.accessToken, cloudId);
+      final ok = await apiCatalog.deleteTrip(_authSession!.accessToken, cloudId);
+      if (!ok) {
+        final insertAt = pending.index.clamp(0, _savedTrips.length);
+        _savedTrips.insert(insertAt, pending.trip);
+        _scheduleSaveState();
+        notifyListeners();
+      }
     }
   }
 
-  void removeSavedTrip(String tripId) {
+  /// Removes a saved trip and syncs deletion to the backend when signed in.
+  /// Restores the trip locally if the backend delete call fails.
+  Future<bool> deleteSavedTrip(String tripId) async {
     final idx = _savedTrips.indexWhere((t) => t.id == tripId);
-    final cloudId = idx >= 0 ? _savedTrips[idx].backendTripId : null;
-    _savedTrips.removeWhere((t) => t.id == tripId);
+    if (idx < 0) return true;
+    final removed = _savedTrips.removeAt(idx);
+    final cloudId = removed.backendTripId;
     _scheduleSaveState();
     notifyListeners();
     if (isSignedIn && cloudId != null) {
-      apiCatalog.deleteTrip(_authSession!.accessToken, cloudId);
+      final ok = await apiCatalog.deleteTrip(_authSession!.accessToken, cloudId);
+      if (!ok) {
+        final insertAt = idx.clamp(0, _savedTrips.length);
+        _savedTrips.insert(insertAt, removed);
+        _scheduleSaveState();
+        notifyListeners();
+        return false;
+      }
     }
+    return true;
+  }
+
+  void removeSavedTrip(String tripId) {
+    unawaited(deleteSavedTrip(tripId));
   }
 
   Future<ItineraryTrip> optimizeStopsForTrip(
@@ -6067,24 +6122,9 @@ class TravelRepository extends ChangeNotifier {
           }
         }
       } else if (wantsItinerary && !isSignedIn && !isOnboarding) {
-        // Signed-out quick free-text prompt without full picks/inputs uses trip-draft.
-        try {
-          final draft = await aiService.chatOrPlan(
-            userPrompt: trimmed,
-            history: history,
-            currentLocation: resolvedOriginLabel,
-            userLat: originLat,
-            userLng: originLng,
-            preferredVibes: selectedVibes,
-            strictBudget: strictBudgetFilter,
-            language: _aiLanguage,
-          );
-          if (draft.hasStructuredItinerary) {
-            attachedTrip = _buildItineraryFromAi(draft);
-          }
-        } catch (_) {
-          // The AI's reply still shows; there is just no draft attached.
-        }
+        // Avoid firing a second redundant LLM call (aiChat already replied above);
+        // signed-out travelers receive the grounded aiChat response and can pick stops
+        // or sign in to generate a full backend-validated itinerary.
       }
 
       final effectiveText = aiOptions.isNotEmpty &&
@@ -6599,7 +6639,9 @@ class TravelRepository extends ChangeNotifier {
           title: a.title,
           description: a.description,
           category: a.category,
-          costEstimateUsd: a.estimatedCostPhp / usdRate,
+          costEstimateUsd: a.estimatedCostPhp != null
+              ? a.estimatedCostPhp! / usdRate
+              : 0.0,
           lat: pos.$1,
           lng: pos.$2,
           destinationId: resolvedDestId,

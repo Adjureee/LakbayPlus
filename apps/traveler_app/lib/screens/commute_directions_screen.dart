@@ -36,7 +36,8 @@ class CommuteDirectionsScreen extends StatefulWidget {
 }
 
 class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
-  late CommuteStopRef _stop = widget.stops.first;
+  late CommuteStopRef? _stop =
+      widget.stops.isNotEmpty ? widget.stops.first : null;
   bool _loading = true;
   bool _failed = false;
   List<CommuteRoute> _routes = const [];
@@ -50,10 +51,16 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (_stop != null) {
+      _load();
+    } else {
+      _loading = false;
+    }
   }
 
   Future<void> _load() async {
+    final stop = _stop;
+    if (stop == null) return;
     setState(() {
       _loading = true;
       _failed = false;
@@ -63,7 +70,6 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
       _started = false;
       _done.clear();
     });
-    final stop = _stop;
     final routes = await widget.repo.apiCatalog.fetchCommuteRoutes(
       stop.destinationId,
     );
@@ -93,8 +99,20 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activeStop = _stop;
+    if (activeStop == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Commute directions')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: _note('Add at least one stop to view commute directions.'),
+          ),
+        ),
+      );
+    }
     return Scaffold(
-      appBar: AppBar(title: Text('Getting to ${_stop.name}')),
+      appBar: AppBar(title: Text('Getting to ${activeStop.name}')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -230,7 +248,7 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
               key: const ValueKey('commute-copy'),
               onPressed: () async {
                 await Clipboard.setData(
-                  ClipboardData(text: route.toPlainText(_stop.name)),
+                  ClipboardData(text: route.toPlainText(_stop?.name ?? '')),
                 );
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(

@@ -387,13 +387,13 @@ void main() {
       scrollable: verticalScroll,
     );
     await tester.scrollUntilVisible(
-      find.text('Plan Trip').first,
+      find.text('Start a trip here').first,
       250,
       scrollable: verticalScroll,
     );
-    await tester.ensureVisible(find.text('Plan Trip').first);
+    await tester.ensureVisible(find.text('Start a trip here').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Plan Trip').first);
+    await tester.tap(find.text('Start a trip here').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Plan Your Route'), findsOneWidget);

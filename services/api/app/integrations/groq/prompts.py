@@ -131,7 +131,7 @@ def build_itinerary_messages(
                                     "estimated_cost": "100.00",
                                     "notes": "Optional short note",
                                     "why_this_fits": "Matches your coastal nature preference",
-                                    "local_tip": "Arrive before 09:00 for cooler shade; bring rain poncho in afternoon",
+                                    "local_tip": "Verify current operating hours and fees with the venue before departure",
                                 }
                             ],
                         }
@@ -669,6 +669,7 @@ def build_trip_draft_messages(
     *,
     request: Any,
     catalog_names: list[str],
+    catalog_facts: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
     """Messages for a quick structured trip draft (onboarding / prompt-to-trip).
 
@@ -726,6 +727,8 @@ def build_trip_draft_messages(
         "strict_budget": request.strict_budget,
         "known_lakbay_destinations": catalog_names,
     }
+    if catalog_facts:
+        payload["catalog_facts"] = catalog_facts
     if request.user_lat is not None and request.user_lng is not None:
         payload["user_coordinates"] = {"lat": request.user_lat, "lng": request.user_lng}
     messages.append({

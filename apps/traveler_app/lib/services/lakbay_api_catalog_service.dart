@@ -3443,6 +3443,7 @@ class LakbayApiCatalogService {
     int? destinationId,
     String? caption,
     String? locationTag,
+    bool isPublic = false,
   }) async {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return null;
@@ -3458,6 +3459,7 @@ class LakbayApiCatalogService {
               'caption': caption.trim(),
             if (locationTag != null && locationTag.trim().isNotEmpty)
               'location_tag': locationTag.trim(),
+            'is_public': isPublic,
           }),
         )
         .timeout(const Duration(seconds: 20));
@@ -3528,6 +3530,64 @@ class LakbayApiCatalogService {
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<TripMemoryItem?> updateTripMemoryVisibility(
+    String accessToken,
+    int tripId,
+    int memoryId, {
+    required bool isPublic,
+  }) async {
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) return null;
+    try {
+      final res = await _client
+          .patch(
+            Uri.parse('$base/trips/$tripId/memories/$memoryId'),
+            headers: _authHeaders(accessToken),
+            body: jsonEncode({'is_public': isPublic}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = _tryDecodeJson(res.body);
+        if (decoded is Map<String, dynamic>) {
+          return TripMemoryItem.fromJson(decoded);
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<PublicDestinationMemory>> fetchPublicDestinationMemories(
+    int destinationId, {
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final base = _base;
+    if (base.isEmpty) return const [];
+    try {
+      final res = await _client
+          .get(
+            Uri.parse(
+              '$base/destinations/$destinationId/memories?limit=$limit&offset=$offset',
+            ),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = _tryDecodeJson(res.body);
+        if (decoded is List) {
+          return decoded
+              .whereType<Map<String, dynamic>>()
+              .map(PublicDestinationMemory.fromJson)
+              .toList();
+        }
+      }
+      return const [];
+    } catch (_) {
+      return const [];
     }
   }
 

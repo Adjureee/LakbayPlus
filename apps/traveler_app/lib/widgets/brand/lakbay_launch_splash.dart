@@ -30,7 +30,7 @@ class _LakbayLaunchSplashState extends State<LakbayLaunchSplash>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1700),
+      duration: const Duration(milliseconds: 1150),
     );
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
@@ -44,7 +44,7 @@ class _LakbayLaunchSplashState extends State<LakbayLaunchSplash>
     _notified = true;
     final cb = widget.onFinished;
     if (cb == null) return;
-    Future<void>.delayed(const Duration(milliseconds: 220), () {
+    Future<void>.delayed(const Duration(milliseconds: 120), () {
       if (mounted) cb();
     });
   }
@@ -75,25 +75,29 @@ class _LakbayLaunchSplashState extends State<LakbayLaunchSplash>
         builder: (context, _) {
           final v = _controller.value;
           final contourOpacity = Curves.easeOut.transform(
-            (v / 0.25).clamp(0.0, 1.0),
+            (v / 0.22).clamp(0.0, 1.0),
           );
-          final journeyT = Curves.easeInOutCubic.transform(
-            ((v - 0.08) / 0.74).clamp(0.0, 1.0),
+          final journeyT = LakbayMotion.enter.transform(
+            ((v - 0.05) / 0.72).clamp(0.0, 1.0),
           );
           final arrivalT = Curves.easeOutCubic.transform(
-            ((v - 0.74) / 0.22).clamp(0.0, 1.0),
+            ((v - 0.72) / 0.24).clamp(0.0, 1.0),
           );
-          final wordmarkT = Curves.easeOutCubic.transform(
-            ((v - 0.56) / 0.30).clamp(0.0, 1.0),
+          final wordmarkT = LakbayMotion.enter.transform(
+            ((v - 0.50) / 0.36).clamp(0.0, 1.0),
           );
+          final parallaxX = (journeyT - 0.5) * -18.0;
 
           return Stack(
             fit: StackFit.expand,
             children: [
-              // Subtle architectural Davao topographic contour rings
+              // Subtle architectural Davao topographic contour rings with parallax depth
               IgnorePointer(
                 child: CustomPaint(
-                  painter: _TopoContourPainter(opacity: contourOpacity),
+                  painter: _TopoContourPainter(
+                    opacity: contourOpacity,
+                    parallaxX: parallaxX,
+                  ),
                 ),
               ),
               SafeArea(
@@ -118,13 +122,16 @@ class _LakbayLaunchSplashState extends State<LakbayLaunchSplash>
                         Opacity(
                           opacity: wordmarkT,
                           child: Transform.translate(
-                            offset: Offset(0, 10 * (1 - wordmarkT)),
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: LakbayBrandWordmark(
-                                fontSize: 32,
-                                lightText: true,
-                                showTagline: true,
+                            offset: Offset(0, 12 * (1 - wordmarkT)),
+                            child: Transform.scale(
+                              scale: 0.94 + 0.06 * wordmarkT,
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: LakbayBrandWordmark(
+                                  fontSize: 32,
+                                  lightText: true,
+                                  showTagline: true,
+                                ),
                               ),
                             ),
                           ),
@@ -144,8 +151,9 @@ class _LakbayLaunchSplashState extends State<LakbayLaunchSplash>
 
 class _TopoContourPainter extends CustomPainter {
   final double opacity;
+  final double parallaxX;
 
-  const _TopoContourPainter({required this.opacity});
+  const _TopoContourPainter({required this.opacity, this.parallaxX = 0.0});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -155,7 +163,7 @@ class _TopoContourPainter extends CustomPainter {
       ..strokeWidth = 1.0
       ..color = Colors.white.withValues(alpha: 0.065 * opacity);
 
-    final center = Offset(size.width * 0.52, size.height * 0.44);
+    final center = Offset(size.width * 0.52 + parallaxX, size.height * 0.44);
     for (var i = 1; i <= 5; i++) {
       final rx = size.width * (0.20 + i * 0.13);
       final ry = size.height * (0.10 + i * 0.085);
@@ -179,7 +187,7 @@ class _TopoContourPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TopoContourPainter oldDelegate) =>
-      oldDelegate.opacity != opacity;
+      oldDelegate.opacity != opacity || oldDelegate.parallaxX != parallaxX;
 }
 
 class _RouteJourneyPainter extends CustomPainter {

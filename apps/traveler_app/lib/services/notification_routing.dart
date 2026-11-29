@@ -65,6 +65,8 @@ String? targetManagementSheetForNotification(String eventType) {
     'expense_created' ||
     'expense_updated' ||
     'expense_voided' ||
+    'budget_warning' ||
+    'budget_exceeded' ||
     'trip_updated' =>
       'budget',
     _ => null,

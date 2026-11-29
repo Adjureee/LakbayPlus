@@ -67,7 +67,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       }
       if (_budgetFilter != 'All') {
         final cost = p.estimatedCostPhp ?? _extractFee(p.entranceFee);
-        if (_budgetFilter == 'Free' && (cost ?? 0) > 0) return false;
+        if (_budgetFilter == 'Free' && (cost == null || cost > 0)) return false;
         if (_budgetFilter == 'Under ₱500' && (cost == null || cost > 500)) {
           return false;
         }
@@ -233,29 +233,99 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final places = _filteredPlaces;
-    final activePlace =
-        places.where((p) => p.id == widget.selectedPlace?.id).firstOrNull ??
-            (places.isNotEmpty ? places.first : null);
-
-    final markers = [
-      ...places.map(
-        (t) => LakbayMapMarker(
-          id: t.id,
-          lat: t.lat,
-          lng: t.lng,
-          badgeText: t.stayDurationLabel ?? t.tag ?? 'Place',
-          title: t.title,
-          subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
-          imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
-          imageAsset: t.localAssetPath,
-          isPrimary: activePlace?.id == t.id,
-          isCompact: activePlace?.id != t.id,
-        ),
-      ),
-      if (widget.repo.originLat != null && widget.repo.originLng != null)
+  /// Declutters overlapping pins at region-wide view into clean cluster badges
+  /// while keeping the active selected pin expanded.
+  List<LakbayMapMarker> _buildDeclutteredMarkers(
+    List<ExploreTrip> places,
+    ExploreTrip? activePlace,
+  ) {
+    final result = <LakbayMapMarker>[];
+    final shouldCluster = _districtFilter == 'All' && places.length > 14;
+    if (!shouldCluster) {
+      for (final t in places) {
+        result.add(
+          LakbayMapMarker(
+            id: t.id,
+            lat: t.lat,
+            lng: t.lng,
+            badgeText: t.stayDurationLabel ?? t.tag ?? 'Place',
+            title: t.title,
+            subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
+            imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
+            imageAsset: t.localAssetPath,
+            isPrimary: activePlace?.id == t.id,
+            isCompact: activePlace?.id != t.id,
+          ),
+        );
+      }
+    } else {
+      const cellDeg = 0.08;
+      final buckets = <String, List<ExploreTrip>>{};
+      for (final t in places) {
+        if (activePlace?.id == t.id) {
+          result.add(
+            LakbayMapMarker(
+              id: t.id,
+              lat: t.lat,
+              lng: t.lng,
+              badgeText: t.stayDurationLabel ?? t.tag ?? 'Place',
+              title: t.title,
+              subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
+              imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
+              imageAsset: t.localAssetPath,
+              isPrimary: true,
+              isCompact: false,
+            ),
+          );
+          continue;
+        }
+        final gx = (t.lat / cellDeg).floor();
+        final gy = (t.lng / cellDeg).floor();
+        buckets.putIfAbsent('$gx:$gy', () => []).add(t);
+      }
+      for (final entry in buckets.entries) {
+        final group = entry.value;
+        if (group.length == 1) {
+          final t = group.first;
+          result.add(
+            LakbayMapMarker(
+              id: t.id,
+              lat: t.lat,
+              lng: t.lng,
+              badgeText: t.tag ?? 'Place',
+              title: t.title,
+              subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
+              imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
+              imageAsset: t.localAssetPath,
+              isPrimary: false,
+              isCompact: true,
+            ),
+          );
+        } else {
+          final avgLat =
+              group.fold<double>(0, (s, p) => s + p.lat) / group.length;
+          final avgLng =
+              group.fold<double>(0, (s, p) => s + p.lng) / group.length;
+          final lead = group.first;
+          result.add(
+            LakbayMapMarker(
+              id: 'cluster:${lead.id}',
+              lat: avgLat,
+              lng: avgLng,
+              badgeText: '${group.length}',
+              title: '${lead.municipalityLabel} (${group.length} places)',
+              subtitle: group.take(3).map((e) => e.title).join(', '),
+              imageUrl: lead.hasRemoteThumbnail ? lead.thumbnailUrl : null,
+              imageAsset: lead.localAssetPath,
+              isPrimary: false,
+              isCompact: true,
+            ),
+          );
+        }
+      }
+    }
+    if (widget.repo.originLat != null && widget.repo.originLng != null) {
+      result.add(
         LakbayMapMarker(
           id: 'user_gps',
           lat: widget.repo.originLat!,
@@ -266,7 +336,19 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               : 'Current GPS location',
           isUserLocation: true,
         ),
-    ];
+      );
+    }
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final places = _filteredPlaces;
+    final activePlace =
+        places.where((p) => p.id == widget.selectedPlace?.id).firstOrNull ??
+            (places.isNotEmpty ? places.first : null);
+
+    final markers = _buildDeclutteredMarkers(places, activePlace);
 
     final startLat = widget.selectedPlace?.lat ??
         widget.repo.originLat ??
@@ -288,7 +370,10 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       controlsBottomOffset: 168,
       animateRoute: false,
       onMarkerTap: (m) {
-        final idx = places.indexWhere((t) => t.id == m.id);
+        final targetId = m.id.startsWith('cluster:')
+            ? m.id.substring('cluster:'.length)
+            : m.id;
+        final idx = places.indexWhere((t) => t.id == targetId);
         if (idx >= 0) {
           _selectAndFly(places[idx], carouselIndex: idx);
         }
