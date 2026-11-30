@@ -9,35 +9,58 @@ class Sidebar extends StatelessWidget {
 
   const Sidebar({super.key, required this.isCollapsed, this.onToggleCollapse});
 
-  static const _items = [
+  static const _groups = [
     (
-      label: 'Overview',
-      route: '/dashboard',
-      icon: Icons.space_dashboard_outlined,
+      heading: 'CATALOG',
+      items: [
+        (
+          label: 'Overview',
+          route: '/dashboard',
+          icon: Icons.space_dashboard_outlined,
+        ),
+        (
+          label: 'Destinations',
+          route: '/destinations',
+          icon: Icons.place_outlined,
+        ),
+        (
+          label: 'Place review',
+          route: '/destination-candidates',
+          icon: Icons.fact_check_outlined,
+        ),
+      ],
     ),
-    (label: 'Destinations', route: '/destinations', icon: Icons.place_outlined),
     (
-      label: 'Place review',
-      route: '/destination-candidates',
-      icon: Icons.fact_check_outlined,
+      heading: 'TRANSIT & RATES',
+      items: [
+        (
+          label: 'Sea Ports & Trails',
+          route: '/sea-links',
+          icon: Icons.directions_boat_outlined,
+        ),
+        (
+          label: 'Market Rates',
+          route: '/market-rates',
+          icon: Icons.payments_outlined,
+        ),
+      ],
     ),
     (
-      label: 'Sea Ports & Trails',
-      route: '/sea-links',
-      icon: Icons.directions_boat_outlined,
+      heading: 'TRAVELERS',
+      items: [
+        (label: 'User Accounts', route: '/users', icon: Icons.people_outline),
+        (
+          label: 'Trip Information',
+          route: '/trips',
+          icon: Icons.route_outlined,
+        ),
+        (
+          label: 'Reviews & Feedback',
+          route: '/reviews',
+          icon: Icons.rate_review_outlined,
+        ),
+      ],
     ),
-    (
-      label: 'Market Rates',
-      route: '/market-rates',
-      icon: Icons.payments_outlined,
-    ),
-    (label: 'User Accounts', route: '/users', icon: Icons.people_outline),
-    (
-      label: 'Reviews & Feedback',
-      route: '/reviews',
-      icon: Icons.rate_review_outlined,
-    ),
-    (label: 'Trip Information', route: '/trips', icon: Icons.route_outlined),
   ];
 
   Future<void> _navigate(BuildContext context, String route) async {
@@ -151,32 +174,42 @@ class Sidebar extends StatelessWidget {
                 ],
               ),
             ),
-            if (!isCollapsed)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'WORKSPACE',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ),
-              ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
-                  for (final item in _items)
-                    _NavigationItem(
-                      label: item.label,
-                      icon: item.icon,
-                      isCollapsed: isCollapsed,
-                      isSelected: currentRoute == item.route,
-                      onTap: () => _navigate(context, item.route),
-                    ),
+                  for (var g = 0; g < _groups.length; g++) ...[
+                    if (!isCollapsed)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          g == 0 ? 0 : 14,
+                          12,
+                          8,
+                        ),
+                        child: Text(
+                          _groups[g].heading,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 11,
+                            letterSpacing: 1.1,
+                          ),
+                        ),
+                      )
+                    else if (g > 0)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Divider(height: 1),
+                      ),
+                    for (final item in _groups[g].items)
+                      _NavigationItem(
+                        label: item.label,
+                        icon: item.icon,
+                        isCollapsed: isCollapsed,
+                        isSelected: currentRoute == item.route,
+                        onTap: () => _navigate(context, item.route),
+                      ),
+                  ],
                 ],
               ),
             ),

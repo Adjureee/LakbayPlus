@@ -11,6 +11,7 @@ class _DashboardSnapshot {
   final int? totalTrips;
   final int? totalReviews;
   final int? stagedCandidates;
+  final List<dynamic>? transitTerminals;
 
   const _DashboardSnapshot({
     required this.destinations,
@@ -20,6 +21,7 @@ class _DashboardSnapshot {
     this.totalTrips,
     this.totalReviews,
     this.stagedCandidates,
+    this.transitTerminals,
   });
 }
 
@@ -58,6 +60,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       optional(() => _api.getAdminTrips(limit: 1)),
       optional(() => _api.getAdminReviews(limit: 1)),
       optional(() => _api.getDestinationCandidates(reviewStatus: 'staged', limit: 50)),
+      optional(() => _api.getTransitTerminals()),
     ]);
 
     final eval = results[0] as Map<String, dynamic>?;
@@ -65,6 +68,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final trips = results[2] as Map<String, dynamic>?;
     final reviews = results[3] as Map<String, dynamic>?;
     final candidates = results[4] as List<dynamic>?;
+    final terminals = results[5] as List<dynamic>?;
 
     return _DashboardSnapshot(
       destinations: destinations,
@@ -74,6 +78,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       totalTrips: (trips?['total_trips'] as num?)?.toInt(),
       totalReviews: (reviews?['total_reviews'] as num?)?.toInt(),
       stagedCandidates: candidates?.length,
+      transitTerminals: terminals,
     );
   }
 
@@ -148,15 +153,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               final data = snapshot.data!;
               final destinations = data.destinations;
-              final activeCount = destinations
-                  .where((item) => item is Map && item['is_active'] != false)
+              final activeList = destinations
+                  .whereType<Map>()
+                  .where((item) => item['is_active'] != false)
+                  .toList();
+              final activeCount = activeList.length;
+              final featuredCount = activeList
+                  .where((item) => item['is_featured'] == true)
                   .length;
-              final featuredCount = destinations
-                  .where((item) => item is Map && item['is_featured'] == true)
+              final routeReadyCount = activeList
+                  .where((item) => item['route_ready'] == true)
                   .length;
-              final routeReadyCount = destinations
-                  .where((item) => item is Map && item['route_ready'] == true)
-                  .length;
+              final withPhotoCount = activeList.where((item) {
+                final m = (item['media_url'] ?? item['image_url'] ?? '')
+                    .toString()
+                    .trim();
+                return m.isNotEmpty;
+              }).length;
+              final withHoursCount = activeList.where((item) {
+                final h = (item['operating_hours'] ?? '').toString().trim();
+                return item['open_24_hours'] == true || h.isNotEmpty;
+              }).length;
+              final terminalCount = data.transitTerminals?.length;
 
               final metrics = <_KpiItem>[
                 _KpiItem(
@@ -215,59 +233,82 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           : 1;
                   final cardW =
                       (constraints.maxWidth - (cols - 1) * 14) / cols;
-                  return Wrap(
-                    spacing: 14,
-                    runSpacing: 14,
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final m in metrics)
-                        SizedBox(
-                          width: cardW,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => _open(m.route),
-                            child: AdminPanel(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    width: 42,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: m.accent.withValues(alpha: 0.10),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Icon(m.icon, color: m.accent, size: 22),
+                      Wrap(
+                        spacing: 14,
+                        runSpacing: 14,
+                        children: [
+                          for (final m in metrics)
+                            SizedBox(
+                              width: cardW,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => _open(m.route),
+                                child: AdminPanel(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: BoxDecoration(
+                                          color:
+                                              m.accent.withValues(alpha: 0.10),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Icon(
+                                          m.icon,
+                                          color: m.accent,
+                                          size: 22,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              m.label,
+                                              style: theme.textTheme.titleSmall,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              m.value,
+                                              style: theme
+                                                  .textTheme.headlineMedium,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              m.caption,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          m.label,
-                                          style: theme.textTheme.titleSmall,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          m.value,
-                                          style: theme.textTheme.headlineMedium,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          m.caption,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.bodySmall,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _TravelerSyncHealthPanel(
+                        activeCount: activeCount,
+                        withPhotoCount: withPhotoCount,
+                        routeReadyCount: routeReadyCount,
+                        withHoursCount: withHoursCount,
+                        terminalCount: terminalCount,
+                        onOpenDestinations: () => _open('/destinations'),
+                        onOpenTransit: () => _open('/sea-links'),
+                      ),
                     ],
                   );
                 },
@@ -435,6 +476,165 @@ class _WorkspaceCard extends StatelessWidget {
             onPressed: onOpen,
             icon: const Icon(Icons.arrow_forward, size: 16),
             label: const Text('Open workspace'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TravelerSyncHealthPanel extends StatelessWidget {
+  final int activeCount;
+  final int withPhotoCount;
+  final int routeReadyCount;
+  final int withHoursCount;
+  final int? terminalCount;
+  final VoidCallback onOpenDestinations;
+  final VoidCallback onOpenTransit;
+
+  const _TravelerSyncHealthPanel({
+    required this.activeCount,
+    required this.withPhotoCount,
+    required this.routeReadyCount,
+    required this.withHoursCount,
+    required this.terminalCount,
+    required this.onOpenDestinations,
+    required this.onOpenTransit,
+  });
+
+  double _ratio(int part) => activeCount > 0 ? (part / activeCount).clamp(0.0, 1.0) : 0.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final items = [
+      (
+        label: 'Verified Photos',
+        value: '$withPhotoCount / $activeCount',
+        ratio: _ratio(withPhotoCount),
+        color: AppTheme.primaryColor,
+      ),
+      (
+        label: 'Route-Ready Pins',
+        value: '$routeReadyCount / $activeCount',
+        ratio: _ratio(routeReadyCount),
+        color: AppTheme.success,
+      ),
+      (
+        label: 'Hours / 24h Listed',
+        value: '$withHoursCount / $activeCount',
+        ratio: _ratio(withHoursCount),
+        color: AppTheme.secondaryColor,
+      ),
+    ];
+
+    return AdminPanel(
+      key: const ValueKey('traveler-sync-health-panel'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.sync_rounded,
+                      size: 18,
+                      color: AppTheme.primaryColor,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Traveler App Sync & Data Health',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      Text(
+                        terminalCount != null
+                            ? '$terminalCount verified Davao Region transit hubs synced to Traveler routes'
+                            : 'Live catalog quality feeding Traveler Discover, AI Chat & Maps',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: onOpenDestinations,
+                    icon: const Icon(Icons.edit_location_alt_outlined, size: 16),
+                    label: const Text('Audit places'),
+                  ),
+                  TextButton.icon(
+                    onPressed: onOpenTransit,
+                    icon: const Icon(Icons.directions_boat_outlined, size: 16),
+                    label: const Text('Ports & hubs'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 720 ? 3 : 1;
+              final itemW = (constraints.maxWidth - (cols - 1) * 16) / cols;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 12,
+                children: [
+                  for (final item in items)
+                    SizedBox(
+                      width: itemW,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(item.label, style: theme.textTheme.labelMedium),
+                              Text(
+                                '${(item.ratio * 100).round()}% (${item.value})',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: item.color,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: item.ratio,
+                              minHeight: 7,
+                              backgroundColor: theme.dividerColor.withValues(alpha: 0.45),
+                              valueColor: AlwaysStoppedAnimation<Color>(item.color),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),

@@ -737,6 +737,14 @@ class ApiService {
         ),
       );
 
+  Future<List<dynamic>> getTransitTerminals() async {
+    final res = await _request('GET', '/routes/terminals', authenticated: false);
+    if (res is Map && res['terminals'] is List) {
+      return List<dynamic>.from(res['terminals'] as List);
+    }
+    return _list(res);
+  }
+
   void close() => _client.close();
 }
 

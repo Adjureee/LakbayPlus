@@ -111,23 +111,56 @@ class _TripsScreenState extends State<TripsScreen> {
                         ),
                       ),
                     ),
-                    DropdownButton<String>(
-                      value: _status,
-                      items: const [
-                        DropdownMenuItem(value: 'all', child: Text('All statuses')),
-                        DropdownMenuItem(value: 'planned', child: Text('Planned')),
-                        DropdownMenuItem(value: 'ongoing', child: Text('Ongoing')),
-                        DropdownMenuItem(value: 'completed', child: Text('Completed')),
-                        DropdownMenuItem(value: 'archived', child: Text('Archived')),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: theme.scaffoldBackgroundColor,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: theme.dividerColor),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: _status,
+                          items: const [
+                            DropdownMenuItem(value: 'all', child: Text('All statuses')),
+                            DropdownMenuItem(value: 'planned', child: Text('Planned')),
+                            DropdownMenuItem(value: 'ongoing', child: Text('Ongoing')),
+                            DropdownMenuItem(value: 'completed', child: Text('Completed')),
+                            DropdownMenuItem(value: 'archived', child: Text('Archived')),
+                          ],
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() {
+                              _status = value;
+                              _offset = 0;
+                              _future = _load();
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final entry in const [
+                          ('planned', 'Planned'),
+                          ('ongoing', 'Ongoing'),
+                          ('completed', 'Completed'),
+                          ('archived', 'Archived'),
+                        ])
+                          ChoiceChip(
+                            label: Text(entry.$2),
+                            selected: _status == entry.$1,
+                            onSelected: (selected) {
+                              setState(() {
+                                _status = selected ? entry.$1 : 'all';
+                                _offset = 0;
+                                _future = _load();
+                              });
+                            },
+                          ),
                       ],
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _status = value;
-                          _offset = 0;
-                          _future = _load();
-                        });
-                      },
                     ),
                   ],
                 ),
