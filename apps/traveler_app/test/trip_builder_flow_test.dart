@@ -421,7 +421,7 @@ void main() {
     expect(find.textContaining('Route'), findsWidgets);
 
     // Switch to Day-by-Day tab.
-    await tester.tap(find.text('Day-by-Day'));
+    await tester.tap(find.text('Day by day'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -436,7 +436,7 @@ void main() {
     // Re-plan creates Day 2; verify via updated repository trip and scroll into view.
     expect(repo.savedTrips.last.days.length, 2);
     await tester.scrollUntilVisible(
-      find.text('DAY 2'),
+      find.textContaining('DAY 2'),
       250,
       scrollable: find
           .descendant(
@@ -445,6 +445,6 @@ void main() {
           )
           .first,
     );
-    expect(find.text('DAY 2'), findsOneWidget);
+    expect(find.textContaining('DAY 2'), findsOneWidget);
   });
 }

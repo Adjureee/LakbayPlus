@@ -1,5 +1,4 @@
 import 'dart:async';
-import '../core/day_labels.dart';
 import '../core/lakbay_motion.dart';
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +9,8 @@ import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import '../widgets/chat/lakbay_generating_card.dart';
+import '../widgets/chat/trip_context_bar.dart';
+import '../widgets/chat/trip_summary_card.dart';
 import '../widgets/lakbay_image.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/origin_picker_sheet.dart';
@@ -17,6 +18,7 @@ import '../widgets/planner/ai_option_comparison_sheet.dart';
 import '../widgets/timeline_widgets.dart';
 import '../widgets/user_avatar.dart';
 import 'trip_detail_screen.dart';
+import 'trip_route_map_screen.dart';
 
 class HomeChatScreen extends StatefulWidget {
   final TravelRepository repo;
@@ -30,6 +32,8 @@ class HomeChatScreen extends StatefulWidget {
 class _HomeChatScreenState extends State<HomeChatScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _inputController = TextEditingController();
+  final FocusNode _inputFocus = FocusNode();
+  String? _dismissedContextTripId;
   final TextEditingController _drawerSearchController = TextEditingController();
   final VoiceInputService _voiceInput = const VoiceInputService();
   bool _isListeningVoice = false;
@@ -188,6 +192,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     _scrollController.removeListener(_onChatScroll);
     widget.repo.chatNavHidden.value = false;
     _inputController.dispose();
+    _inputFocus.dispose();
     _drawerSearchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -825,6 +830,18 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         ),
         if (widget.repo.chatPickCount > 0 && !widget.repo.isAiTyping)
           _buildPlanWithPicksBar(context),
+        if (_contextTrip() case final contextTrip?)
+          TripContextBar(
+            trip: contextTrip,
+            compact: MediaQuery.viewInsetsOf(context).bottom > 0,
+            onDismiss: () =>
+                setState(() => _dismissedContextTripId = contextTrip.id),
+            onAddStops: () =>
+                _prefillComposer('Add stops to my ${contextTrip.title}: '),
+            onAdjustBudget: () => _prefillComposer(
+                'Adjust the budget of my ${contextTrip.title} to ₱'),
+            onViewMap: () => _openTripMap(context, contextTrip),
+          ),
         // Bottom Chat Input Bar (above floating nav bar). It drops down to
         // take the bar's place while the bar is hidden.
         ValueListenableBuilder<bool>(
@@ -913,6 +930,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _inputController,
+                  focusNode: _inputFocus,
                   onSubmitted:
                       widget.repo.isAiTyping ? null : (_) => _handleSend(),
                   decoration: const InputDecoration(
@@ -1418,6 +1436,10 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                         ),
                       ],
                       if (msg.timeline != null) ...[
+                        if (msg.attachedTrip != null) ...[
+                          const SizedBox(height: 12),
+                          _buildAttachedTripCard(context, msg.attachedTrip!),
+                        ],
                         const SizedBox(height: 12),
                         TimelineCard(
                           timeline: msg.timeline!,
@@ -2469,163 +2491,78 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     );
   }
 
+  /// The plan in the chat: the summary card, plus what only some plans have
+  /// (the catalog note and "Improve with AI") and a save button.
   Widget _buildAttachedTripCard(BuildContext context, ItineraryTrip trip) {
-    return InkWell(
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => TripDetailScreen(trip: trip, repo: widget.repo),
+    return TripSummaryCard(
+      trip: trip,
+      estimateLabel:
+          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatPrice(trip.totalEstimatedCostUsd)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Daily Route',
+      note: trip.isCatalogFallback ? "Built from Lakbay's catalog, without AI" : null,
+      onOpen: () => _openTrip(context, trip),
+      onViewMap: () => _openTripMap(context, trip),
+      extraActions: [
+        if (trip.isCatalogFallback)
+          OutlinedButton.icon(
+            onPressed: () => widget.repo.improveCatalogTripWithAi(trip),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            ),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+            label: const Text('Improve with AI', style: TextStyle(fontSize: 12)),
           ),
-        );
-      },
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: LakbayColors.canvasBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: LakbayColors.cardBorder),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 135,
-              width: double.infinity,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  LakbayNetworkOrAssetImage(
-                    networkUrl: trip.remoteImageUrl,
-                    assetPath: trip.heroAsset,
- category: trip.vibeTag,
-                  ),
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    right: 10,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: LakbayColors.primary,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          DayLabels.badge(trip.daysCount, trip.vibeTag),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+        IconButton.filledTonal(
+          tooltip: 'Save to My Trips',
+          onPressed: () {
+            widget.repo.saveTripToMyTrips(trip);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Saved "${trip.title}" to My Trips!'),
+                backgroundColor: LakbayColors.tealDeep,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    trip.title,
-                    style: const TextStyle(
-                      fontFamily: 'FigGrotesk',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                      color: LakbayColors.textPrimary,
-                    ),
-                  ),
-                  if (trip.isCatalogFallback) ...[
-                    const SizedBox(height: 4),
-                    const Text(
-                      "Built from Lakbay's catalog, without AI",
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: LakbayColors.tealDeep,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 4),
-                  Text(
-                    '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatPrice(trip.totalEstimatedCostUsd)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Daily Route',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: LakbayColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => TripDetailScreen(
-                                    trip: trip, repo: widget.repo),
-                              ),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                          ),
-                          icon: const Icon(Icons.map_rounded, size: 16),
-                          label: const Text('Inspect Itinerary',
-                              style: TextStyle(fontSize: 13)),
-                        ),
-                      ),
-                      if (trip.isCatalogFallback) ...[
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: () =>
-                              widget.repo.improveCatalogTripWithAi(trip),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 10,
-                            ),
-                          ),
-                          icon: const Icon(Icons.auto_awesome_rounded, size: 15),
-                          label: const Text(
-                            'Improve with AI',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        tooltip: 'Save to My Trips',
-                        onPressed: () {
-                          widget.repo.saveTripToMyTrips(trip);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content:
-                                  Text('Saved "${trip.title}" to My Trips!'),
-                              backgroundColor: LakbayColors.tealDeep,
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.bookmark_add_rounded,
-                            color: LakbayColors.tealDeep),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+            );
+          },
+          icon: const Icon(Icons.bookmark_add_rounded, color: LakbayColors.tealDeep),
         ),
+      ],
+    );
+  }
+
+  void _openTrip(BuildContext context, ItineraryTrip trip) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TripDetailScreen(trip: trip, repo: widget.repo),
       ),
     );
+  }
+
+  void _openTripMap(BuildContext context, ItineraryTrip trip) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TripRouteMapScreen(trip: trip, repo: widget.repo),
+      ),
+    );
+  }
+
+  /// The newest plan in this conversation, unless the traveler closed its bar.
+  ItineraryTrip? _contextTrip() {
+    for (final m in widget.repo.chatMessages.reversed) {
+      final trip = m.attachedTrip;
+      if (trip != null) {
+        return trip.id == _dismissedContextTripId ? null : trip;
+      }
+    }
+    return null;
+  }
+
+  /// Starts a sentence in the composer and puts the cursor at its end. Nothing is
+  /// sent until the traveler finishes it and taps send.
+  void _prefillComposer(String text) {
+    _inputController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _inputFocus.requestFocus();
   }
 }
 

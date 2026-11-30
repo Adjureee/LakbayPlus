@@ -1,5 +1,7 @@
 import '../core/day_labels.dart';
+import '../core/trip_share_text.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/travel_models.dart';
 import '../models/weather_models.dart';
 import '../services/mapbox_service.dart';
@@ -17,6 +19,9 @@ import '../widgets/planner/trip_timeline_drawer.dart';
 import '../widgets/weather_forecast_card.dart';
 import '../widgets/route_trail.dart';
 import '../widgets/trip/commuter_route_guide_card.dart';
+import '../widgets/lakbay_image.dart';
+import '../widgets/trip/trip_hero_actions.dart';
+import '../widgets/trip/trip_kpi_strip.dart';
 import '../widgets/trip_management_sheets.dart';
 import 'trip_route_map_screen.dart';
 import '../services/access_notices.dart';
@@ -44,6 +49,7 @@ class TripDetailScreen extends StatefulWidget {
 class _TripDetailScreenState extends State<TripDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final Set<int> _collapsedDays = <int>{};
   ItineraryTrip? _liveTrip;
   bool _loadingLive = false;
   bool _loadingWeather = false;
@@ -383,7 +389,9 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    // Opens on Overview, where the trip's dates, status and refine choices live;
+    // Day by day is one tap to the left.
+    _tabController = TabController(length: 3, vsync: this, initialIndex: 1);
     _loadLiveDetails();
     _loadRoute();
     _loadDetailedWeather();
@@ -482,6 +490,11 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         return 'assets/map_sprites/means-car.png';
     }
   }
+
+  void _openTripPhotos() => showTripPhotos(
+        context,
+        TripPhoto.collect(_activeTrip, widget.repo.catalogPlaceForStop),
+      );
 
   void _openFullRouteMap({int? dayIndex, String? stopId}) {
     Navigator.of(context).push(
@@ -748,8 +761,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             });
             if (tappedDay != null) {
               _desktopMapKey.currentState?.seekTrailToDay(tappedDay);
-              if (_tabController.index != 1) {
-                _tabController.animateTo(1);
+              if (_tabController.index != 0) {
+                _tabController.animateTo(0);
               }
             }
           },
@@ -965,6 +978,16 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             foregroundColor: Colors.white,
             actions: [
               IconButton(
+                tooltip: 'Share trip',
+                onPressed: () => SharePlus.instance.share(
+                  ShareParams(
+                    text: tripShareText(trip),
+                    subject: trip.title,
+                  ),
+                ),
+                icon: const Icon(Icons.ios_share_rounded, color: Colors.white),
+              ),
+              IconButton(
                 tooltip: 'Play route animation',
                 onPressed: _openFullRouteMap,
                 icon: const Icon(Icons.map_rounded, color: Colors.white),
@@ -1019,9 +1042,17 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                     ),
                   ),
                   Positioned(
+                    right: 16,
+                    top: MediaQuery.paddingOf(context).top + kToolbarHeight + 6,
+                    child: TripHeroModePill(
+                      onPhotos: _openTripPhotos,
+                      onFullScreen: _openFullRouteMap,
+                    ),
+                  ),
+                  Positioned(
                     left: 20,
                     right: 20,
-                    bottom: 58,
+                    bottom: 16,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1084,31 +1115,21 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 ],
               ),
             ),
-            bottom: TabBar(
+          ),
+          SliverToBoxAdapter(child: _buildKpiStrip(_activeTrip)),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: TripTabsHeader(
               controller: _tabController,
-              indicatorColor: LakbayColors.primary,
-              indicatorWeight: 3,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white70,
-              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-              labelStyle: const TextStyle(
-                fontFamily: 'FigGrotesk',
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-              tabs: const [
-                Tab(text: 'Overview'),
-                Tab(text: 'Day-by-Day'),
-                Tab(text: 'Stays & Transit'),
-              ],
+              labels: const ['Day by day', 'Overview', 'Stays & Transit'],
             ),
           ),
         ],
             body: TabBarView(
               controller: _tabController,
               children: [
-                _buildOverviewTab(_activeTrip, hideEmbeddedMap: isDesktop),
                 _buildDayByDayTab(_activeTrip),
+                _buildOverviewTab(_activeTrip, hideEmbeddedMap: isDesktop),
                 _buildStaysAndFlightsTab(_activeTrip),
               ],
             ),
@@ -1310,6 +1331,147 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
         );
     }
+  }
+
+
+  static const _refinePrompts = <(IconData, String, String)>[
+    (Icons.savings_outlined, 'More budget-friendly', 'Optimize for a tighter budget'),
+    (Icons.spa_outlined, 'Lighter pace', 'Make pace more relaxed with breathing room'),
+    (Icons.restaurant_outlined, 'More local food', 'Add authentic Davao local dining spots'),
+    (Icons.umbrella_outlined, 'Indoor backup', 'Include rainy-day indoor backup stops'),
+  ];
+
+  /// The refine-with-AI choices. [onPicked] runs first, so the bottom sheet that
+  /// shows them can close before the preview opens.
+  Widget _buildRefineChipWrap({VoidCallback? onPicked}) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (icon, label, prompt) in _refinePrompts)
+          ActionChip(
+            avatar: Icon(icon, size: 16),
+            label: Text(label),
+            onPressed: _isRefining
+                ? null
+                : () {
+                    onPicked?.call();
+                    _handleAiRefine(prompt);
+                  },
+          ),
+        ActionChip(
+          avatar: const Icon(
+            Icons.edit_note_rounded,
+            size: 16,
+            color: LakbayColors.primary,
+          ),
+          label: const Text('Custom instruction'),
+          onPressed: _isRefining
+              ? null
+              : () async {
+                  onPicked?.call();
+                  final ctrl = TextEditingController();
+                  final prompt = await showDialog<String>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Refine with Lakbay+ AI'),
+                      content: TextField(
+                        controller: ctrl,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'e.g. Swap Day 2 afternoon for a coffee spot',
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+                          child: const Text('Preview changes'),
+                        ),
+                      ],
+                    ),
+                  );
+                  ctrl.dispose();
+                  if (prompt != null && prompt.isNotEmpty) {
+                    await _handleAiRefine(prompt);
+                  }
+                },
+        ),
+      ],
+    );
+  }
+
+  void _openRefineSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Refine with Lakbay+ AI',
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Preview before & after changes — your pinned stops stay untouched.',
+                style: TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
+              ),
+              const SizedBox(height: 14),
+              _buildRefineChipWrap(onPicked: () => Navigator.of(ctx).pop()),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Days, stops, travelers, the estimated total and the budget bar. Every number
+  /// comes from the trip; an unknown total or budget is said, not drawn.
+  Widget _buildKpiStrip(ItineraryTrip trip) {
+    final repo = widget.repo;
+    final stops = trip.days.fold<int>(0, (n, d) => n + d.stops.length);
+    final backendPhp = trip.backendEstimatedCostPhp ?? 0;
+    final estimatedPhp = trip.hasCostEstimate
+        ? trip.totalEstimatedCostUsd * repo.phpPerUsd
+        : (backendPhp > 0 ? backendPhp : null);
+    final budgetPhp = trip.backendBudgetPhp;
+    final use = TripBudgetUse.of(estimatedPhp, budgetPhp);
+    String? budgetLabel;
+    if (use != null) {
+      final difference = repo.formatPrice(use.differencePhp / repo.phpPerUsd);
+      final budget = repo.formatPrice(budgetPhp! / repo.phpPerUsd);
+      budgetLabel = use.over
+          ? '$difference over your $budget budget'
+          : '$difference left of your $budget budget';
+    }
+    return TripKpiStrip(
+      days: trip.daysCount,
+      stops: stops,
+      travelers: trip.travelerCount,
+      estimateLabel: estimatedPhp == null
+          ? 'Cost not listed'
+          : 'Est. ${repo.formatPrice(estimatedPhp / repo.phpPerUsd)}',
+      budget: use,
+      budgetLabel: budgetLabel,
+      onAskAi: _openRefineSheet,
+    );
   }
 
   Widget _buildLifecycleSection(ItineraryTrip trip) {
@@ -1947,82 +2109,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ActionChip(
-              avatar: const Icon(Icons.savings_outlined, size: 16),
-              label: const Text('More budget-friendly'),
-              onPressed: _isRefining
-                  ? null
-                  : () => _handleAiRefine('Optimize for a tighter budget'),
-            ),
-            ActionChip(
-              avatar: const Icon(Icons.spa_outlined, size: 16),
-              label: const Text('Lighter pace'),
-              onPressed: _isRefining
-                  ? null
-                  : () => _handleAiRefine('Make pace more relaxed with breathing room'),
-            ),
-            ActionChip(
-              avatar: const Icon(Icons.restaurant_outlined, size: 16),
-              label: const Text('More local food'),
-              onPressed: _isRefining
-                  ? null
-                  : () => _handleAiRefine('Add authentic Davao local dining spots'),
-            ),
-            ActionChip(
-              avatar: const Icon(Icons.umbrella_outlined, size: 16),
-              label: const Text('Indoor backup'),
-              onPressed: _isRefining
-                  ? null
-                  : () => _handleAiRefine('Include rainy-day indoor backup stops'),
-            ),
-            ActionChip(
-              avatar: const Icon(
-                Icons.edit_note_rounded,
-                size: 16,
-                color: LakbayColors.primary,
-              ),
-              label: const Text('Custom instruction'),
-              onPressed: _isRefining
-                  ? null
-                  : () async {
-                      final ctrl = TextEditingController();
-                      final prompt = await showDialog<String>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Refine with Lakbay+ AI'),
-                          content: TextField(
-                            controller: ctrl,
-                            autofocus: true,
-                            decoration: const InputDecoration(
-                              hintText: 'e.g. Swap Day 2 afternoon for a coffee spot',
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(ctx).pop(),
-                              child: const Text('Cancel'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.of(ctx).pop(
-                                ctrl.text.trim(),
-                              ),
-                              child: const Text('Preview changes'),
-                            ),
-                          ],
-                        ),
-                      );
-                      ctrl.dispose();
-                      if (prompt != null && prompt.isNotEmpty) {
-                        await _handleAiRefine(prompt);
-                      }
-                    },
-            ),
-          ],
-        ),
+        _buildRefineChipWrap(),
         const SizedBox(height: 18),
         const Text(
           'What to Bring & Weather Packing Checklist',
@@ -2601,8 +2688,12 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: LakbayColors.cardBorder),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                 const Icon(
                   Icons.calendar_today_outlined,
                   size: 16,
@@ -2620,6 +2711,11 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                     ),
                   ),
                 ),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child:
                 TextButton(
                   onPressed: pickStartDate,
                   style: TextButton.styleFrom(
@@ -2633,8 +2729,181 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
+                ),
               ],
             ),
+          ),
+      ],
+    );
+  }
+
+
+  static const _weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _monthNames = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  /// "Mon, Dec 8" for a day of the trip, or null when the trip has no start date.
+  String? _dayDateLabel(ItineraryTrip trip, int dayNumber) {
+    final start = trip.startDate;
+    if (start == null) return null;
+    final date = DateTime(start.year, start.month, start.day + dayNumber - 1);
+    return '${_weekdayNames[date.weekday - 1]}, ${_monthNames[date.month - 1]} ${date.day}';
+  }
+
+  /// The kind of place for a stop's subtitle ("Waterfall"). The catalog tag is
+  /// sometimes a badge written in capitals ("TOP DAVAO PICK"), which is not a kind.
+  String? _stopKindLabel(ExploreTrip? place) {
+    final tag = place?.tag?.trim() ?? '';
+    if (tag.isEmpty || tag == tag.toUpperCase()) return null;
+    return tag[0].toUpperCase() + tag.substring(1);
+  }
+
+  /// "DAY 2 · MON, DEC 8 · DAVAO CITY", with Add stop and a collapse chevron. The
+  /// date is shown only when the trip has a start date; the place is the day's
+  /// own city title, since stops carry no separate district.
+  Widget _buildDayHeader(
+    ItineraryTrip trip,
+    ItineraryDay day,
+    int index,
+    bool collapsed,
+  ) {
+    final city = day.cityTitle.replaceFirst(RegExp(r'^Day \d+ • '), '').trim();
+    final date = _dayDateLabel(trip, day.dayNumber);
+    final label = [
+      'DAY ${day.dayNumber}',
+      if (date != null) date.toUpperCase(),
+      if (city.isNotEmpty) city.toUpperCase(),
+    ].join(' · ');
+    void toggle() => setState(() {
+          if (!_collapsedDays.remove(day.dayNumber)) {
+            _collapsedDays.add(day.dayNumber);
+          }
+        });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                key: ValueKey('day-header-${day.dayNumber}'),
+                onTap: toggle,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      letterSpacing: 0.6,
+                      fontWeight: FontWeight.w800,
+                      color: day.isContinuationDay
+                          ? LakbayColors.textSecondary
+                          : LakbayColors.tealDeep,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (!collapsed)
+              TextButton.icon(
+                onPressed: () => _showAddStopDialog(index),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text(
+                  'Add stop',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            IconButton(
+              tooltip: collapsed ? 'Show this day' : 'Hide this day',
+              visualDensity: VisualDensity.compact,
+              onPressed: toggle,
+              icon: Icon(
+                collapsed
+                    ? Icons.keyboard_arrow_down_rounded
+                    : Icons.keyboard_arrow_up_rounded,
+                color: LakbayColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+        if (!collapsed)
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (day.totalHours != null && !day.isContinuationDay)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: day.overloadWarning != null
+                        ? Colors.amber.shade100
+                        : LakbayColors.canvasBg,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${day.totalHours!.toStringAsFixed(1)} h',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: day.overloadWarning != null
+                          ? Colors.deepOrange
+                          : LakbayColors.tealDeep,
+                    ),
+                  ),
+                ),
+              if (day.wmoWeatherCode != null && day.tempCelsius != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      'assets/png/weather/${day.wmoWeatherCode}.png',
+                      width: 22,
+                      height: 22,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      formatTemperature(day.tempCelsius, widget.repo.temperatureUnit),
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              if (_activeTrip.backendTripId != null && index == 0)
+                IconButton(
+                  tooltip: 'Timeline revision history',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => TripTimelineDrawer.show(
+                    context,
+                    repo: widget.repo,
+                    backendTripId: _activeTrip.backendTripId!,
+                    onRestored: _loadLiveDetails,
+                  ),
+                  icon: const Icon(Icons.history_rounded,
+                      color: LakbayColors.tealDeep, size: 20),
+                ),
+              IconButton(
+                tooltip: 'See this day on the map',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _openFullRouteMap(dayIndex: index),
+                icon: const Icon(Icons.map_outlined,
+                    color: LakbayColors.tealAccent, size: 20),
+              ),
+            ],
           ),
       ],
     );
@@ -2688,6 +2957,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         }
         final index = idx - 1;
         final day = trip.days[index];
+        final collapsed = _collapsedDays.contains(day.dayNumber);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2740,104 +3010,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: day.isContinuationDay
-                              ? LakbayColors.tealDeep
-                              : LakbayColors.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'DAY ${day.dayNumber}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          day.cityTitle
-                              .replaceFirst(RegExp(r'^Day \d+ • '), ''),
-                          style: const TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 17,
-                          ),
-                        ),
-                      ),
-                      if (day.totalHours != null && !day.isContinuationDay) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: day.overloadWarning != null
-                                ? Colors.amber.shade100
-                                : LakbayColors.canvasBg,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '${day.totalHours!.toStringAsFixed(1)} h',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: day.overloadWarning != null
-                                  ? Colors.deepOrange
-                                  : LakbayColors.tealDeep,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      if (day.wmoWeatherCode != null && day.tempCelsius != null) ...[
-                        Image.asset(
-                          'assets/png/weather/${day.wmoWeatherCode}.png',
-                          width: 22,
-                          height: 22,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          formatTemperature(
-                            day.tempCelsius,
-                            widget.repo.temperatureUnit,
-                          ),
-                          style: const TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                            color: LakbayColors.tealDeep,
-                          ),
-                        ),
-                      ],
-                      if (_activeTrip.backendTripId != null && index == 0)
-                        IconButton(
-                          tooltip: 'Timeline revision history',
-                          onPressed: () => TripTimelineDrawer.show(
-                            context,
-                            repo: widget.repo,
-                            backendTripId: _activeTrip.backendTripId!,
-                            onRestored: _loadLiveDetails,
-                          ),
-                          icon: const Icon(Icons.history_rounded,
-                              color: LakbayColors.tealDeep, size: 20),
-                        ),
-                      IconButton(
-                        tooltip: 'See this day on the map',
-                        onPressed: () => _openFullRouteMap(dayIndex: index),
-                        icon: const Icon(Icons.map_outlined,
-                            color: LakbayColors.tealAccent, size: 20),
-                      ),
-                    ],
-                  ),
+                  _buildDayHeader(trip, day, index, collapsed),
+                  if (!collapsed) ...[
                   if (day.isContinuationDay) ...[
                     const SizedBox(height: 6),
                     Container(
@@ -2926,6 +3100,9 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                           : 'day_${day.dayNumber}';
                       final isFocused = _focusedMarkerId == markerId;
                       final isLast = sIdx == day.stops.length - 1;
+                      final place = widget.repo.catalogPlaceForStop(stop.title);
+                      final saysFree = stop.costEstimateUsd <= 0 &&
+                          (place?.entranceFee ?? '').toLowerCase().contains('free');
                       final railColor = stop.category == 'stay'
                           ? LakbayColors.cocoaOrange
                           : LakbayColors.primary;
@@ -3021,10 +3198,23 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                                     stayLengthLabel: _stayLengthLabel(
                                       stop.stayDurationType,
                                     ),
-                                    formattedCost: stop.costEstimateUsd > 0
-                                        ? widget.repo
-                                            .formatPrice(stop.costEstimateUsd)
-                                        : null,
+                                    thumbnail: place == null
+                                        ? null
+                                        : LakbayNetworkOrAssetImage(
+                                            networkUrl: place.hasRemoteThumbnail
+                                                ? place.thumbnailUrl
+                                                : null,
+                                            assetPath: place.localAssetPath,
+                                            category: place.tag ?? stop.category,
+                                            width: 56,
+                                            height: 56,
+                                          ),
+                                    kindLabel: _stopKindLabel(place),
+                                    district: place?.district,
+                                    priceLabel: stop.costEstimateUsd > 0
+                                        ? '~${widget.repo.formatPrice(stop.costEstimateUsd)}'
+                                        : (saysFree ? 'Free' : null),
+                                    isFree: saysFree,
                                     onTapFocus: () => _focusOnMapStop(
                                       dayIndex: index,
                                       dayNumber: day.dayNumber,
@@ -3045,14 +3235,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                       );
                     },
                   ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => _showAddStopDialog(index),
-                      icon: const Icon(Icons.add_rounded, size: 17),
-                      label: const Text('Add Stop'),
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -3060,6 +3243,11 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         );
       },
     );
+  }
+
+  String _stayRangeLabel(({double min, double max}) r) {
+    String f(double php) => widget.repo.formatPrice(php / widget.repo.phpPerUsd);
+    return r.min == r.max ? f(r.min) : '${f(r.min)} – ${f(r.max)}';
   }
 
   Widget _buildStaysAndFlightsTab(ItineraryTrip trip) {
@@ -3193,7 +3381,22 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             fontSize: 19,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
+        if (HotelOffer.nightlyRangePhp(trip.hotels) case final range?)
+          Padding(
+            key: const ValueKey('stays-price-range'),
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '${_stayRangeLabel(range)} per night · catalog prices, '
+              'not live availability',
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: LakbayColors.textSecondary,
+              ),
+            ),
+          )
+        else
+          const SizedBox(height: 6),
         if (trip.hotels.isEmpty)
           Container(
             width: double.infinity,
@@ -3331,6 +3534,25 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             ),
           ),
         ),
+        if (trip.effectiveBackendDestinationIds.any(
+          (id) => widget.repo.transportRatesForDestination(id).isNotEmpty,
+        )) ...[
+          const SizedBox(height: 4),
+          const Text(
+            'Local fares from the Lakbay catalog',
+            style: TextStyle(
+              fontFamily: 'FigGrotesk',
+              fontWeight: FontWeight.w700,
+              fontSize: 19,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Listed rates for these places. Actual fares can differ.',
+            style: TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+        ],
         for (final destId in trip.effectiveBackendDestinationIds)
           ...widget.repo.transportRatesForDestination(destId).map(
                 (tr) => Container(

@@ -10,6 +10,10 @@ import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import 'route_trail.dart';
 
+/// How map pins are drawn. [dots] is for browsing many places: every pin is a
+/// small round dot and only the selected one opens into its photo card.
+enum LakbayPinStyle { classic, dots }
+
 class LakbayMapMarker {
   final String id;
   final double lat;
@@ -30,6 +34,9 @@ class LakbayMapMarker {
   final int? dayNumber;
   final bool isFerryPier;
 
+  /// The place is already in the traveler's trip: its dot is orange, not teal.
+  final bool isInTrip;
+
   const LakbayMapMarker({
     required this.id,
     required this.lat,
@@ -47,6 +54,7 @@ class LakbayMapMarker {
     this.isNearby = false,
     this.dayNumber,
     this.isFerryPier = false,
+    this.isInTrip = false,
   });
 
   bool get hasThumbnail =>
@@ -88,6 +96,10 @@ class LakbayMapboxMap extends StatefulWidget {
   final ValueChanged<LakbayMapMarker>? onMarkerTap;
   final void Function(double lat, double lng)? onMapTap;
   final bool showControls;
+
+  /// With [showControls], draw only a small Satellite and recenter cluster.
+  final bool compactControls;
+  final LakbayPinStyle pinStyle;
   final bool interactive;
   final bool animateRoute;
   final bool clampToDavao;
@@ -126,6 +138,8 @@ class LakbayMapboxMap extends StatefulWidget {
     this.onMarkerTap,
     this.onMapTap,
     this.showControls = true,
+    this.compactControls = false,
+    this.pinStyle = LakbayPinStyle.classic,
     this.interactive = true,
     this.animateRoute = true,
     this.clampToDavao = false,
@@ -939,7 +953,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                 }),
 
                 // 5. Top Bar: Single Compact Map Layers & Token Menu
-                if (widget.showControls)
+                if (widget.showControls && !widget.compactControls)
                   Positioned(
                     top: 10,
                     left: 12,
@@ -1094,7 +1108,13 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                   ),
 
                 // 6. Right-Side Location, Zoom & Fit-Route Controls
-                if (widget.showControls)
+                if (widget.showControls && widget.compactControls)
+                  Positioned(
+                    right: 12,
+                    bottom: widget.controlsBottomOffset,
+                    child: _buildCompactCornerCluster(),
+                  ),
+                if (widget.showControls && !widget.compactControls)
                   Positioned(
                     right: 12,
                     bottom: widget.controlsBottomOffset,
@@ -1841,6 +1861,35 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     }
 
     final isPier = marker.isFerryPier || marker.badgeText == '⚓';
+    if (widget.pinStyle == LakbayPinStyle.dots &&
+        !isPier &&
+        !isSelected &&
+        !marker.isPrimary &&
+        marker.isCompact &&
+        !marker.id.startsWith('cluster:')) {
+      // The dot's centre sits on the place; the marker box is anchored at its foot.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Container(
+          key: ValueKey('pin-dot-${marker.id}'),
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: marker.isInTrip
+                ? LakbayColors.cocoaOrange
+                : LakbayColors.primary,
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 4,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (isPier) {
       const pierBlue = Color(0xFF1E88E5);
       final showLabel = isSelected || _zoom >= 10.0;
@@ -2143,13 +2192,18 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                       const SizedBox(width: 4),
-                      Text(
-                        marker.badgeText,
-                        style: const TextStyle(
-                          fontFamily: 'FigGrotesk',
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
+                      // A long label shrinks with an ellipsis instead of overflowing the pin.
+                      Flexible(
+                        child: Text(
+                          marker.badgeText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'FigGrotesk',
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
                         ),
                       ),
                     ],
@@ -2187,6 +2241,43 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
           color: liveBlue,
         ),
       ),
+    );
+  }
+
+  /// Satellite and recenter, the only two controls the Discover map needs.
+  Widget _buildCompactCornerCluster() {
+    final satellite =
+        widget.repo.activeMapStyle == MapboxStylePreset.satelliteStreets;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildMapIconButton(
+          icon: satellite ? Icons.map_outlined : Icons.satellite_alt_rounded,
+          tooltip: satellite ? 'Standard map' : 'Satellite view',
+          onTap: () {
+            widget.repo.setMapboxStyle(
+              satellite
+                  ? MapboxStylePreset.outdoors
+                  : MapboxStylePreset.satelliteStreets,
+            );
+            setState(() {});
+          },
+        ),
+        const SizedBox(height: 6),
+        _buildMapIconButton(
+          icon: Icons.my_location_rounded,
+          tooltip: 'Recenter',
+          onTap: () {
+            final lat = widget.repo.userLat;
+            final lng = widget.repo.userLng;
+            if (widget.repo.hasUserLocation && lat != null && lng != null) {
+              flyTo(lat, lng, zoom: math.max(_zoom, 10.6));
+            } else {
+              fitBounds();
+            }
+          },
+        ),
+      ],
     );
   }
 

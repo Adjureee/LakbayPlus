@@ -1,4 +1,5 @@
 import '../core/day_labels.dart';
+import '../core/trip_status.dart';
 import 'package:flutter/material.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
@@ -144,12 +145,13 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
           !t.destination.toLowerCase().contains(query)) {
         return false;
       }
-      if (_selectedFilter == 'Past') return t.isCompleted || t.isArchived;
-      if (_selectedFilter == 'Ongoing') {
-        return t.backendStatus == 'ongoing' && !t.isCompleted && !t.isArchived;
-      }
-      if (_selectedFilter == 'Planned') {
-        return t.backendStatus != 'ongoing' && !t.isCompleted && !t.isArchived;
+      switch (_selectedFilter) {
+        case 'Past':
+          return TripStatus.bucketOf(t) == TripBucket.past;
+        case 'Upcoming':
+          return TripStatus.bucketOf(t) == TripBucket.upcoming;
+        case 'Planning':
+          return TripStatus.bucketOf(t) == TripBucket.planning;
       }
       return true;
     }).toList();
@@ -158,7 +160,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
       filtered.sort((a, b) => a.title.compareTo(b.title));
     }
 
-    final heroTrip = allTrips.isNotEmpty ? allTrips.first : null;
+    // The featured trip is the one under way, else the soonest to start, else the newest plan.
+    final heroTrip = TripStatus.featured(allTrips);
     final showHero =
         _selectedFilter == 'All' && heroTrip != null && query.isEmpty;
     // The featured trip is not repeated in the list below it.
@@ -345,7 +348,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Container(
+                            Flexible(
+                              child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 6,
@@ -364,6 +368,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                     : heroTrip.backendStatus == 'ongoing'
                                         ? 'Ongoing'
                                         : DayLabels.startsLabel(heroTrip.startDate),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
@@ -373,6 +379,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                       : LakbayColors.primaryDark,
                                 ),
                               ),
+                            ),
                             ),
                             Material(
                               color: Colors.black.withValues(alpha: 0.42),
@@ -465,7 +472,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      for (final f in ['All', 'Planned', 'Ongoing', 'Past'])
+                      for (final f in ['All', 'Upcoming', 'Planning', 'Past'])
                         ChoiceChip(
                           label: Text(f),
                           selected: _selectedFilter == f,
@@ -553,12 +560,11 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                   key: ValueKey('trip-dismiss-${trip.id}'),
                   direction: DismissDirection.endToStart,
                   background: Container(
-                    margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     alignment: Alignment.centerRight,
                     decoration: BoxDecoration(
                       color: Colors.red.shade600,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -666,6 +672,9 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
   }
 }
 
+/// A saved trip as a clean, borderless row: a 48x48 photo, the title, and one
+/// line of "Status · Dates · Stops · Est. price". Only what the trip records is
+/// shown: no dates reads "No dates", and no estimate leaves the price out.
 class _TripListTile extends StatelessWidget {
   final ItineraryTrip trip;
   final TravelRepository repo;
@@ -681,122 +690,82 @@ class _TripListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isPlanning = trip.id.startsWith('ai_trip_') ||
-        trip.id.startsWith('ai_opt_') ||
-        trip.id.startsWith('multi_') ||
-        trip.backendStatus == 'planning' ||
-        trip.backendStatus == 'draft';
-    final statusLabel = trip.isCompleted
-        ? 'Completed'
-        : trip.isArchived
-            ? 'Archived'
-            : trip.backendStatus == 'ongoing'
-                ? 'Ongoing'
-                : (isPlanning ? 'Planned' : 'Upcoming');
-    final statusColor = trip.isCompleted
-        ? LakbayColors.successGreen
-        : trip.backendStatus == 'ongoing'
-            ? LakbayColors.cocoaOrange
-            : LakbayColors.primary;
-    final stopCount = trip.days.fold<int>(
-      0,
-      (sum, d) => sum + (d.stops.isNotEmpty ? d.stops.length : 1),
-    );
-    final budgetPhp = trip.backendEstimatedCostPhp;
+    final status = TripStatus.labelOf(trip);
+    final statusColor = switch (status) {
+      'Completed' => LakbayColors.successGreen,
+      'Ongoing' => LakbayColors.cocoaOrange,
+      'Ended' || 'Archived' => LakbayColors.textMuted,
+      _ => LakbayColors.primary,
+    };
+    final backendPhp = trip.backendEstimatedCostPhp ?? 0;
+    final estimate = trip.hasCostEstimate
+        ? repo.formatPrice(trip.totalEstimatedCostUsd)
+        : (backendPhp > 0 ? repo.formatPrice(backendPhp / repo.phpPerUsd) : null);
+    final stops = TripStatus.stopCount(trip);
+    final rest = [
+      TripStatus.datesLabel(trip.startDate, trip.endDate) ?? 'No dates',
+      '$stops ${stops == 1 ? 'stop' : 'stops'}',
+      if (estimate != null) 'Est. $estimate',
+    ].join(' · ');
 
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: LakbayColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border(
+            bottom: BorderSide(color: LakbayColors.cardBorder.withValues(alpha: 0.6)),
+          ),
         ),
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               child: LakbayNetworkOrAssetImage(
                 networkUrl: trip.remoteImageUrl,
                 assetPath: trip.heroAsset,
                 category: trip.vibeTag,
-                width: 68,
-                height: 68,
+                width: 48,
+                height: 48,
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          statusLabel,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: statusColor,
-                          ),
-                        ),
-                      ),
-                      if (budgetPhp != null && budgetPhp > 0) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          '₱${budgetPhp.round()}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: LakbayColors.tealDeep,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 5),
                   Text(
                     trip.title,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: 'FigGrotesk',
                       fontWeight: FontWeight.w700,
-                      fontSize: 15.5,
+                      fontSize: 15,
                       color: LakbayColors.tealDeep,
                       height: 1.2,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    DayLabels.joinDistinct([
-                      DayLabels.countTitle(trip.daysCount),
-                      if (stopCount > 0)
-                        '$stopCount ${stopCount == 1 ? 'stop' : 'stops'}',
-                      trip.destination,
-                    ]),
-                    maxLines: 1,
+                  const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: status,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: statusColor,
+                          ),
+                        ),
+                        TextSpan(text: ' · $rest'),
+                      ],
+                    ),
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12,
                       color: LakbayColors.textSecondary,
+                      height: 1.3,
                     ),
                   ),
                 ],
@@ -805,10 +774,12 @@ class _TripListTile extends StatelessWidget {
             if (onDelete != null)
               IconButton(
                 tooltip: 'Remove trip',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 onPressed: onDelete,
                 icon: const Icon(
                   Icons.delete_outline_rounded,
-                  color: LakbayColors.textSecondary,
+                  color: LakbayColors.textMuted,
                   size: 20,
                 ),
               ),

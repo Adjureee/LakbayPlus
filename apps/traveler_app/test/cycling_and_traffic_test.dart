@@ -242,6 +242,10 @@ void main() {
     });
 
     testWidgets('TripDetailScreen has Cycling ChoiceChip beside other modes', (tester) async {
+      tester.view.physicalSize = const Size(900, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final modes = <String>[];
       final client = MockClient((request) async {
         final path = request.url.path.replaceFirst('/api/v1', '');

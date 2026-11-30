@@ -323,8 +323,8 @@ void main() {
         // 2. Toggle Map / List View
         await tester.tap(find.text(PlainWords.map));
         await pumpBounded(tester);
-        expect(find.text('List View'), findsOneWidget);
-        await tester.tap(find.text('List View'));
+        expect(find.text('Top 5 for you'), findsNothing);
+        await tester.tap(find.text('List'));
         await tester.pumpAndSettle();
 
         // 3. Add stops to Trip Tray and verify TripRouteMapScreen

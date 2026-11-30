@@ -256,6 +256,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
             imageAsset: t.localAssetPath,
             isPrimary: isSelected,
             isCompact: !isSelected,
+            isInTrip: widget.repo.isInTripBuilder(t.id),
           ),
         );
       }
@@ -300,6 +301,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               imageAsset: t.localAssetPath,
               isPrimary: false,
               isCompact: true,
+              isInTrip: widget.repo.isInTripBuilder(t.id),
             ),
           );
         } else {
@@ -369,6 +371,8 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       markers: markers,
       selectedMarkerId: activePlace?.id,
       controlsBottomOffset: 168,
+      compactControls: true,
+      pinStyle: LakbayPinStyle.dots,
       animateRoute: false,
       onMarkerTap: (m) {
         final targetId = m.id.startsWith('cluster:')
