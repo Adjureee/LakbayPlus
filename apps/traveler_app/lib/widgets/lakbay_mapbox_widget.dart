@@ -101,6 +101,7 @@ class LakbayMapboxMap extends StatefulWidget {
   final VoidCallback? onRetryRoute;
   final RouteTrafficInfo? routeTraffic;
   final List<RoadRouteSegment> detailSegments;
+  final String travelMode;
 
   const LakbayMapboxMap({
     super.key,
@@ -135,6 +136,7 @@ class LakbayMapboxMap extends StatefulWidget {
     this.onRetryRoute,
     this.routeTraffic,
     this.detailSegments = const [],
+    this.travelMode = 'driving',
   });
 
   @override
@@ -517,21 +519,6 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     });
   }
 
-  String _spriteForTransportMode(TransportMode mode) {
-    switch (mode) {
-      case TransportMode.flight:
-        return 'assets/map_sprites/map_flight.png';
-      case TransportMode.ferry:
-        return 'assets/map_sprites/means-boat.png';
-      case TransportMode.bus:
-        return 'assets/map_sprites/means-bus.png';
-      case TransportMode.train:
-        return 'assets/map_sprites/means-train.png';
-      case TransportMode.car:
-        return 'assets/map_sprites/means-car.png';
-    }
-  }
-
   void _showMapboxConfigDialog() {
     final tokenController =
         TextEditingController(text: widget.repo.mapbox.accessToken);
@@ -758,6 +745,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                     painter: _UnroutedConnectorPainter(
                       points: projectedRoute,
                       isDark: isDarkStyle,
+                      isPublicTransit: widget.travelMode == 'public_transport',
                     ),
                   ),
 
@@ -800,6 +788,8 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                                 isDark: isDarkStyle,
                                 highlightedDayNumber: widget.focusedDayNumber,
                                 showTrafficColors: _showTrafficColors,
+                                isPublicTransit:
+                                    widget.travelMode == 'public_transport',
                               ),
                             ),
                             if (showVehicleHead && headOffset != null)
@@ -1462,6 +1452,32 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   }
 
   /// Rotating car or boat sprite rendered at the active progressive trail head.
+  IconData _iconForTravelMode(TransportMode mode) {
+    if (mode == TransportMode.ferry) return Icons.directions_boat_rounded;
+    switch (widget.travelMode) {
+      case 'public_transport':
+        return Icons.directions_bus_rounded;
+      case 'cycling':
+        return Icons.directions_bike_rounded;
+      case 'walking':
+        return Icons.directions_walk_rounded;
+      default:
+        return Icons.directions_car_filled_rounded;
+    }
+  }
+
+  String? _spriteAssetForActiveMode(TransportMode mode) {
+    if (mode == TransportMode.ferry) return 'assets/map_sprites/means-boat.png';
+    switch (widget.travelMode) {
+      case 'public_transport':
+        return 'assets/map_sprites/means-bus.png';
+      case 'driving':
+        return 'assets/map_sprites/means-car.png';
+      default:
+        return null;
+    }
+  }
+
   Widget _buildTrailVehicleSprite({
     required Offset screenPos,
     required double bearingRadians,
@@ -1470,40 +1486,45 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   }) {
     final borderColor = mode == TransportMode.ferry
         ? RouteTrail.seaRouteColor
-        : RouteTrail.colorForDay(dayNumber, RouteTrailMode.road);
+        : (widget.travelMode == 'public_transport'
+            ? LakbayColors.cocoaOrange
+            : RouteTrail.colorForDay(dayNumber, RouteTrailMode.road));
+    final modeIcon = _iconForTravelMode(mode);
+    final spriteAsset = _spriteAssetForActiveMode(mode);
     return Positioned(
       key: const ValueKey('trail_vehicle_sprite'),
-      left: screenPos.dx - 16,
-      top: screenPos.dy - 16,
-      child: Transform.rotate(
-        angle: mode == TransportMode.ferry ? 0.0 : bearingRadians,
-        child: Container(
-          width: 32,
-          height: 32,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(color: borderColor, width: 2.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 8,
-              ),
-            ],
-          ),
-          child: Image.asset(
-            _spriteForTransportMode(mode),
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => Icon(
-              mode == TransportMode.ferry
-                  ? Icons.directions_boat_rounded
-                  : Icons.navigation_rounded,
-              size: 16,
-              color: borderColor,
+      left: screenPos.dx - 17,
+      top: screenPos.dy - 17,
+      child: Container(
+        width: 34,
+        height: 34,
+        padding: spriteAsset != null ? const EdgeInsets.all(4) : EdgeInsets.zero,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: borderColor, width: 2.4),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.28),
+              blurRadius: 8,
             ),
-          ),
+          ],
         ),
+        child: spriteAsset != null
+            ? Image.asset(
+                spriteAsset,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => Icon(
+                  modeIcon,
+                  size: 18,
+                  color: borderColor,
+                ),
+              )
+            : Icon(
+                modeIcon,
+                size: 18,
+                color: borderColor,
+              ),
       ),
     );
   }
@@ -2232,25 +2253,33 @@ class _AccessTrailPainter extends CustomPainter {
 class _UnroutedConnectorPainter extends CustomPainter {
   final List<Offset> points;
   final bool isDark;
+  final bool isPublicTransit;
 
-  const _UnroutedConnectorPainter({required this.points, required this.isDark});
+  const _UnroutedConnectorPainter({
+    required this.points,
+    required this.isDark,
+    this.isPublicTransit = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
+    final lineColor = isPublicTransit
+        ? LakbayColors.cocoaOrange
+        : (isDark
+            ? const Color(0xFFE2E8F0)
+            : LakbayColors.tealDeep.withValues(alpha: 0.90));
     final casingPaint = Paint()
       ..color = (isDark ? const Color(0xFF0B1F23) : Colors.white)
-          .withValues(alpha: 0.92)
+          .withValues(alpha: 0.95)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 5.6
+      ..strokeWidth = 6.4
       ..strokeCap = StrokeCap.round;
     final paint = Paint()
-      ..color = isDark
-          ? const Color(0xFFE2E8F0)
-          : LakbayColors.tealDeep.withValues(alpha: 0.88)
+      ..color = lineColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
+      ..strokeWidth = 3.8
       ..strokeCap = StrokeCap.round;
-    const dash = 9.0;
+    const dash = 10.0;
     const gap = 7.0;
     for (int i = 1; i < points.length; i++) {
       final a = points[i - 1];
@@ -2265,14 +2294,16 @@ class _UnroutedConnectorPainter extends CustomPainter {
       }
     }
     for (final pt in points) {
-      canvas.drawCircle(pt, 5.2, Paint()..color = Colors.white);
-      canvas.drawCircle(pt, 3.2, Paint()..color = LakbayColors.tealDeep);
+      canvas.drawCircle(pt, 5.4, Paint()..color = Colors.white);
+      canvas.drawCircle(pt, 3.4, Paint()..color = lineColor);
     }
   }
 
   @override
   bool shouldRepaint(covariant _UnroutedConnectorPainter oldDelegate) =>
-      oldDelegate.points != points || oldDelegate.isDark != isDark;
+      oldDelegate.points != points ||
+      oldDelegate.isDark != isDark ||
+      oldDelegate.isPublicTransit != isPublicTransit;
 }
 
 class _MapGraticuleBackgroundPainter extends CustomPainter {

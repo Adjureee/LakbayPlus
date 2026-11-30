@@ -83,6 +83,13 @@ class LakbayTheme {
         secondary: LakbayColors.cocoaOrange,
         surface: LakbayColors.surfaceWhite,
       ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: LakbayColors.surfaceWhite,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
       textTheme: textTheme,
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(

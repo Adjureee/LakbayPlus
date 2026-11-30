@@ -197,10 +197,14 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Cycling chip exists and re-fetches with cycling
-      expect(find.text('Cycling'), findsOneWidget);
+      // Travel-mode dropdown exposes Cycling and re-fetches with cycling
+      final modeDropdown = find.byKey(const ValueKey('travel-mode-dropdown'));
+      expect(modeDropdown, findsOneWidget);
       modes.clear();
-      await tester.tap(find.text('Cycling'));
+      await tester.tap(modeDropdown);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Cycling').last);
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 300));
@@ -261,7 +265,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       final cyclingChip = find.widgetWithText(ChoiceChip, 'Cycling');
-      await tester.ensureVisible(cyclingChip);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -90));
+      await tester.pump();
       expect(cyclingChip, findsOneWidget);
 
       modes.clear();

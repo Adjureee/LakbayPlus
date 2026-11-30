@@ -1204,6 +1204,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       ),
       routeTraffic: _backendRoute?.traffic,
       detailSegments: _backendRoute?.detailSegments ?? const [],
+      travelMode: _travelMode,
       borderRadius: 0,
       controlsBottomOffset: controlsBottomOffset,
       onMarkerTap: _handleMarkerTap,
@@ -1270,6 +1271,34 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 const SizedBox(height: 8),
               ],
               _buildQuickActionStrip(trip, nearby),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.share_location_rounded,
+                  color: LakbayColors.tealDeep,
+                ),
+                title: const Text(
+                  'Share route image',
+                  style: TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: LakbayColors.tealDeep,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Preview a static snapshot of your stops',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: LakbayColors.textSecondary,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showStaticRouteCardModal();
+                },
+              ),
             ],
           ),
         ),
@@ -1463,6 +1492,93 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildTravelModeDropdown() {
+    const modes = [
+      ('driving', 'Private car', Icons.directions_car_filled_rounded),
+      ('public_transport', 'Public transit', Icons.directions_bus_rounded),
+      ('walking', 'Walking', Icons.directions_walk_rounded),
+      ('cycling', 'Cycling', Icons.directions_bike_rounded),
+    ];
+    final current = modes.firstWhere(
+      (m) => m.$1 == _travelMode,
+      orElse: () => modes.first,
+    );
+    return PopupMenuButton<String>(
+      key: const ValueKey('travel-mode-dropdown'),
+      tooltip: 'Change travel mode',
+      initialValue: _travelMode,
+      onSelected: _changeTravelMode,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      itemBuilder: (_) => [
+        for (final (mode, label, icon) in modes)
+          PopupMenuItem<String>(
+            value: mode,
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: mode == _travelMode
+                      ? LakbayColors.primary
+                      : LakbayColors.tealDeep,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: mode == _travelMode
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                ),
+                if (mode == _travelMode)
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 16,
+                    color: LakbayColors.primary,
+                  ),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(current.$3, size: 16, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(
+              current.$2,
+              style: const TextStyle(
+                fontFamily: 'FigGrotesk',
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 17,
+              color: Colors.white70,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2299,28 +2415,37 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
           ],
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(40),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          preferredSize: const Size.fromHeight(44),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: Row(
               children: [
-                for (final (mode, label, icon) in const [
-                  ('driving', 'Private car', Icons.directions_car_outlined),
-                  ('public_transport', 'Public transit', Icons.directions_bus_outlined),
-                  ('walking', 'Walking', Icons.directions_walk_outlined),
-                  ('cycling', 'Cycling', Icons.directions_bike_outlined),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      avatar: Icon(icon, size: 15),
-                      label: Text(label),
-                      selected: _travelMode == mode,
-                      onSelected: (_) => _changeTravelMode(mode),
-                      visualDensity: VisualDensity.compact,
+                _buildTravelModeDropdown(),
+                if (_travelMode == 'public_transport') ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: LakbayColors.cocoaOrange.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Estimated transit corridor',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -2330,11 +2455,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             tooltip: 'Map layers & tools',
             onPressed: () => _showMapToolsSheet(trip, nearby),
             icon: const Icon(Icons.tune_rounded, color: Colors.white),
-          ),
-          IconButton(
-            tooltip: 'Static Route Card & PDF Map',
-            onPressed: _showStaticRouteCardModal,
-            icon: const Icon(Icons.picture_as_pdf_rounded),
           ),
         ],
       ),

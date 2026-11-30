@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lakbay_travel/main.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
+import 'package:lakbay_travel/screens/home_chat_screen.dart';
 import 'package:lakbay_travel/screens/my_trips_screen.dart';
 import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
@@ -464,9 +465,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Pending invite card and bell badge render directly on Trips tab
-    expect(find.byTooltip('Notifications'), findsOneWidget);
+    // Pending invite card renders on Trips tab (without a duplicate bell)
     expect(find.text('Buda Highlands'), findsOneWidget);
+    expect(find.byTooltip('Notifications'), findsNothing);
+
+    // Consolidated single notification bell lives on HomeChatScreen
+    await tester.pumpWidget(
+      MaterialApp(home: HomeChatScreen(repo: repo)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byTooltip('Notifications'), findsOneWidget);
 
     // Tapping notification bell opens inbox & task_assigned opens TripDetailScreen
     await tester.tap(find.byTooltip('Notifications'));

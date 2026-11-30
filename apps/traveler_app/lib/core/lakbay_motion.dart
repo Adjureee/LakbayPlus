@@ -14,8 +14,9 @@ class LakbayMotion {
   static const Duration container = Duration(milliseconds: 350);
   static const Duration stagger = Duration(milliseconds: 60);
 
-  static const Curve enter = Curves.easeOutCubic;
+  static const Curve enter = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Curve exit = Curves.easeInCubic;
+  static const Curve fluid = Cubic(0.22, 1.0, 0.36, 1.0);
 
   /// True when the traveler asked the phone to remove animations.
   static bool reduced(BuildContext context) =>

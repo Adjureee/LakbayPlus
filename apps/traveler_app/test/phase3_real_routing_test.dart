@@ -239,14 +239,19 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 300));
 
+      final modeDropdown = find.byKey(const ValueKey('travel-mode-dropdown'));
+      expect(modeDropdown, findsOneWidget);
       expect(find.text('Private car'), findsOneWidget);
-      expect(find.text('Public transit'), findsOneWidget);
-      expect(find.text('Walking'), findsOneWidget);
       expect(modes, isNotEmpty);
       expect(modes.toSet(), {'driving'}); // the default mode
 
       modes.clear();
-      await tester.tap(find.text('Public transit'));
+      await tester.tap(modeDropdown);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Public transit'), findsOneWidget);
+      expect(find.text('Walking'), findsOneWidget);
+      await tester.tap(find.text('Public transit').last);
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 300));
@@ -254,7 +259,10 @@ void main() {
       expect(repo.preferredTravelMode, 'public_transport');
 
       modes.clear();
-      await tester.tap(find.text('Walking'));
+      await tester.tap(modeDropdown);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Walking').last);
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 300));

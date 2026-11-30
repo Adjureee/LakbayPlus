@@ -6,6 +6,7 @@ import '../services/mapbox_service.dart';
 import '../services/route_optimizer.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../widgets/explore/destination_overview_sheet.dart';
 import '../widgets/explore/explore_map_split_view.dart';
 import '../widgets/lakbay_destination_media.dart';
 import '../widgets/lakbay_image.dart';
@@ -39,11 +40,30 @@ class _ExploreScreenState extends State<ExploreScreen> {
   ];
 
   void _openExploreTrip(ExploreTrip explore) {
-    final detailedTrip = widget.repo.buildDetailedItineraryFromExplore(explore);
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TripDetailScreen(trip: detailedTrip, repo: widget.repo),
-      ),
+    showDestinationOverviewSheet(
+      context,
+      place: explore,
+      repo: widget.repo,
+      onAddToTrip: () {
+        widget.repo.toggleTripBuilderStop(explore);
+        setState(() {});
+      },
+      onPlanWithAi: () {
+        widget.repo.planInChat(
+          'Help me plan a Davao Region trip including ${explore.title}.',
+        );
+      },
+      onOpenFullTrip: () {
+        final detailedTrip = widget.repo.buildDetailedItineraryFromExplore(
+          explore,
+        );
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) =>
+                TripDetailScreen(trip: detailedTrip, repo: widget.repo),
+          ),
+        );
+      },
     );
   }
 

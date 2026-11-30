@@ -828,6 +828,7 @@ class RouteTrailPainter extends CustomPainter {
   final bool isDark;
   final int? highlightedDayNumber;
   final bool showTrafficColors;
+  final bool isPublicTransit;
 
   const RouteTrailPainter({
     required this.trail,
@@ -838,14 +839,19 @@ class RouteTrailPainter extends CustomPainter {
     required this.isDark,
     this.highlightedDayNumber,
     this.showTrafficColors = false,
+    this.isPublicTransit = false,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Estimated (unrouted) legs are ALWAYS drawn statically dashed with high-contrast casing.
-    final baseEstColor = isDark
-        ? const Color(0xFFE2E8F0)
-        : const Color(0xFF0D2E32).withValues(alpha: 0.88);
+    // 1. Estimated (unrouted) legs are drawn statically dashed with crisp casing.
+    //    Public transit corridors use high-contrast Cocoa Orange (#D66F29) so
+    //    they never fade into grey map roads.
+    final baseEstColor = isPublicTransit
+        ? const Color(0xFFD66F29)
+        : (isDark
+            ? const Color(0xFFE2E8F0)
+            : const Color(0xFF0D2E32).withValues(alpha: 0.90));
     for (final (leg, pts) in estimatedProjectedLegs) {
       final safePts = _sanitizeScreenPoints(pts);
       if (safePts.length < 2) continue;
@@ -853,17 +859,17 @@ class RouteTrailPainter extends CustomPainter {
           leg.dayNumber != highlightedDayNumber;
       final casingPaint = Paint()
         ..color = (isDark ? const Color(0xFF0B1F23) : Colors.white)
-            .withValues(alpha: dimmed ? 0.30 : 0.92)
+            .withValues(alpha: dimmed ? 0.30 : 0.95)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = dimmed ? 3.8 : 5.8
+        ..strokeWidth = dimmed ? 4.0 : 6.6
         ..strokeCap = StrokeCap.round;
       final estPaint = Paint()
         ..color = dimmed ? baseEstColor.withValues(alpha: 0.28) : baseEstColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = dimmed ? 2.2 : 3.4
+        ..strokeWidth = dimmed ? 2.4 : 4.0
         ..strokeCap = StrokeCap.round;
-      _drawDashedScreenPolyline(canvas, safePts, casingPaint, dash: 9.0, gap: 7.0);
-      _drawDashedScreenPolyline(canvas, safePts, estPaint, dash: 9.0, gap: 7.0);
+      _drawDashedScreenPolyline(canvas, safePts, casingPaint, dash: 10.0, gap: 7.0);
+      _drawDashedScreenPolyline(canvas, safePts, estPaint, dash: 10.0, gap: 7.0);
     }
 
     if (animatedProjectedLegs.isEmpty) return;
@@ -1159,6 +1165,7 @@ class RouteTrailPainter extends CustomPainter {
       oldDelegate.isDark != isDark ||
       oldDelegate.highlightedDayNumber != highlightedDayNumber ||
       oldDelegate.showTrafficColors != showTrafficColors ||
+      oldDelegate.isPublicTransit != isPublicTransit ||
       oldDelegate.trail != trail ||
       oldDelegate.animatedProjectedLegs != animatedProjectedLegs ||
       oldDelegate.estimatedProjectedLegs != estimatedProjectedLegs;

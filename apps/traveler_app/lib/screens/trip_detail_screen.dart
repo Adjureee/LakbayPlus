@@ -11,6 +11,7 @@ import '../widgets/lakbay_destination_media.dart';
 import '../widgets/lakbay_mapbox_widget.dart';
 import '../widgets/planner/ai_refine_diff_sheet.dart';
 import '../widgets/planner/catalog_stop_picker_sheet.dart';
+import '../widgets/planner/itinerary_stop_card.dart';
 import '../widgets/planner/stop_editor_sheet.dart';
 import '../widgets/planner/trip_timeline_drawer.dart';
 import '../widgets/weather_forecast_card.dart';
@@ -1279,133 +1280,204 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     }
   }
 
-  Widget _buildLifecycleSection(ItineraryTrip trip) {
-    final statusLabel = trip.isCompleted
-        ? 'Completed'
-        : trip.isArchived
-            ? 'Archived'
-            : trip.backendStatus == 'ongoing'
-                ? 'Ongoing'
-                : 'Planned';
-    final statusColor = trip.isCompleted
-        ? LakbayColors.successGreen
-        : trip.isArchived
-            ? LakbayColors.textSecondary
-            : LakbayColors.primaryDark;
-
-    Widget buildBadge() => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: statusColor.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            statusLabel,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: statusColor,
-            ),
+  Future<void> _setActiveStatus(ItineraryTrip trip, String targetStatus) async {
+    if (_updatingStatus || trip.isArchived) return;
+    if (targetStatus == 'completed') {
+      await _confirmAndCompleteTrip(trip);
+      return;
+    }
+    if (trip.isCompleted) {
+      await _reopenTrip(trip);
+      return;
+    }
+    if (trip.backendStatus == targetStatus) return;
+    setState(() => _updatingStatus = true);
+    final result = await widget.repo.setTripStatus(trip, targetStatus);
+    if (!mounted) return;
+    setState(() {
+      _updatingStatus = false;
+      if (result.ok) {
+        _liveTrip = result.trip;
+      }
+    });
+    if (!result.ok) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(result.error ?? 'Could not update trip status.'),
           ),
         );
+    }
+  }
+
+  Widget _buildLifecycleSection(ItineraryTrip trip) {
+    final activeKey = trip.isCompleted
+        ? 'completed'
+        : trip.backendStatus == 'ongoing'
+            ? 'ongoing'
+            : 'planned';
 
     final subtitleText = trip.isCompleted
-        ? 'Trip finished — PDF export and itinerary stay available.'
+        ? 'Trip finished — PDF export, memories, and itinerary stay available.'
         : trip.isArchived
             ? 'Archived trips are read-only for new memories.'
             : trip.isEndDatePassed
                 ? 'Trip end date has passed — ready to wrap up?'
-                : 'Trip in progress — wrap up whenever you return.';
+                : activeKey == 'ongoing'
+                    ? 'Currently traveling — tap Completed when you return.'
+                    : 'Switch status as your trip progresses.';
 
-    Widget? buildActionButton() {
-      if (trip.isArchived) return null;
-      if (trip.isCompleted) {
-        return OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    Widget buildSegment(String key, String label, IconData icon) {
+      final selected = activeKey == key;
+      final Color activeColor = key == 'completed'
+          ? LakbayColors.successGreen
+          : LakbayColors.primary;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: (_updatingStatus || trip.isArchived)
+              ? null
+              : () => _setActiveStatus(trip, key),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected ? activeColor : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? Colors.white : LakbayColors.textSecondary,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color:
+                          selected ? Colors.white : LakbayColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          onPressed: _updatingStatus ? null : () => _reopenTrip(trip),
-          icon: const Icon(Icons.replay_rounded, size: 17),
-          label: Text(_updatingStatus ? 'Updating...' : 'Reopen Trip'),
-        );
-      }
-      return FilledButton.tonalIcon(
-        style: FilledButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        ),
-        onPressed: _updatingStatus ? null : () => _confirmAndCompleteTrip(trip),
-        icon: const Icon(Icons.check_circle_outline_rounded, size: 17),
-        label: Text(
-          _updatingStatus ? 'Updating...' : 'Mark Trip as Completed',
         ),
       );
     }
 
-    final actionButton = buildActionButton();
-
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: LakbayColors.cardBorder),
+        color: trip.isCompleted
+            ? LakbayColors.successGreen.withValues(alpha: 0.06)
+            : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: trip.isCompleted
+              ? LakbayColors.successGreen.withValues(alpha: 0.35)
+              : LakbayColors.cardBorder,
+        ),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 500) {
-            return Row(
-              children: [
-                buildBadge(),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    subtitleText,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: LakbayColors.textSecondary,
-                    ),
-                  ),
-                ),
-                if (actionButton != null) ...[
-                  const SizedBox(width: 10),
-                  actionButton,
-                ],
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!trip.isArchived)
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: LakbayColors.canvasBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Row(
                 children: [
-                  buildBadge(),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      subtitleText,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: LakbayColors.textSecondary,
-                      ),
-                    ),
+                  buildSegment(
+                    'planned',
+                    'Planned',
+                    Icons.event_note_outlined,
+                  ),
+                  buildSegment(
+                    'ongoing',
+                    'Ongoing',
+                    Icons.directions_car_outlined,
+                  ),
+                  buildSegment(
+                    'completed',
+                    'Completed',
+                    Icons.check_circle_outline_rounded,
                   ),
                 ],
               ),
-              if (actionButton != null) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [actionButton],
+            ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Text(
+                subtitleText,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: LakbayColors.textSecondary,
                 ),
-              ],
+              ),
+              if (!trip.isArchived)
+                if (trip.isCompleted)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                    onPressed:
+                        _updatingStatus ? null : () => _reopenTrip(trip),
+                    icon: const Icon(Icons.replay_rounded, size: 15),
+                    label: Text(
+                      _updatingStatus ? 'Updating...' : 'Reopen Trip',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                    onPressed: _updatingStatus
+                        ? null
+                        : () => _confirmAndCompleteTrip(trip),
+                    icon: const Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 15,
+                    ),
+                    label: Text(
+                      _updatingStatus
+                          ? 'Updating...'
+                          : 'Mark Trip as Completed',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
             ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -1865,15 +1937,39 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
           const SizedBox(height: 16),
         ],
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Refine with Lakbay+ AI',
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+            ),
+            if (_isRefining)
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: LakbayColors.primary,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
         const Text(
-          'Refine with Lakbay+ AI',
+          'Preview before & after changes — your pinned stops stay untouched.',
           style: TextStyle(
-            fontFamily: 'FigGrotesk',
-            fontWeight: FontWeight.w700,
-            fontSize: 17,
+            fontSize: 12.5,
+            color: LakbayColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -1886,18 +1982,67 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   : () => _handleAiRefine('Optimize for a tighter budget'),
             ),
             ActionChip(
-              avatar: const Icon(Icons.child_care_rounded, size: 16),
-              label: const Text('Kid-friendly pace'),
+              avatar: const Icon(Icons.spa_outlined, size: 16),
+              label: const Text('Lighter pace'),
               onPressed: _isRefining
                   ? null
-                  : () => _handleAiRefine('Make pace kid-friendly and relaxed'),
+                  : () => _handleAiRefine('Make pace more relaxed with breathing room'),
             ),
             ActionChip(
-              avatar: const Icon(Icons.beach_access_rounded, size: 16),
-              label: const Text('Add chill scenic stop'),
+              avatar: const Icon(Icons.restaurant_outlined, size: 16),
+              label: const Text('More local food'),
               onPressed: _isRefining
                   ? null
-                  : () => _handleAiRefine('Include chill coastal or viewpoint stop'),
+                  : () => _handleAiRefine('Add authentic Davao local dining spots'),
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.umbrella_outlined, size: 16),
+              label: const Text('Indoor backup'),
+              onPressed: _isRefining
+                  ? null
+                  : () => _handleAiRefine('Include rainy-day indoor backup stops'),
+            ),
+            ActionChip(
+              avatar: const Icon(
+                Icons.edit_note_rounded,
+                size: 16,
+                color: LakbayColors.primary,
+              ),
+              label: const Text('Custom instruction'),
+              onPressed: _isRefining
+                  ? null
+                  : () async {
+                      final ctrl = TextEditingController();
+                      final prompt = await showDialog<String>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Refine with Lakbay+ AI'),
+                          content: TextField(
+                            controller: ctrl,
+                            autofocus: true,
+                            decoration: const InputDecoration(
+                              hintText: 'e.g. Swap Day 2 afternoon for a coffee spot',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.of(ctx).pop(
+                                ctrl.text.trim(),
+                              ),
+                              child: const Text('Preview changes'),
+                            ),
+                          ],
+                        ),
+                      );
+                      ctrl.dispose();
+                      if (prompt != null && prompt.isNotEmpty) {
+                        await _handleAiRefine(prompt);
+                      }
+                    },
             ),
           ],
         ),
@@ -2287,57 +2432,90 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     }
   }
 
-  /// Says why a day has no weather, and lets the traveler add the start date.
+  /// Always shows live current destination weather immediately without gating
+  /// behind "Set date", with an optional date-matching helper link below.
   Widget _buildForecastNote(ItineraryTrip trip) {
-    final hasWeather = trip.days.any((d) => d.wmoWeatherCode != null);
-    if (hasWeather) return const SizedBox.shrink();
     final start = trip.startDate;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: LakbayColors.canvasBg,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.wb_cloudy_outlined,
-              size: 20, color: LakbayColors.tealDeep),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              start == null
-                  ? 'Add your travel date to see the weather forecast.'
-                  : 'The forecast shows within 5 days of travel.',
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: LakbayColors.textSecondary,
-              ),
+    final hasDayWeather = trip.days.any((d) => d.wmoWeatherCode != null);
+    final isOutsideFiveDays = start != null &&
+        start.difference(DateTime.now()).inDays > 5 &&
+        !hasDayWeather;
+
+    Future<void> pickStartDate() async {
+      final now = DateTime.now();
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: start ?? now,
+        firstDate: now.subtract(const Duration(days: 1)),
+        lastDate: now.add(const Duration(days: 730)),
+      );
+      if (picked == null || !mounted) return;
+      final updated = await widget.repo.setTripStartDate(_activeTrip, picked);
+      if (mounted) setState(() => _liveTrip = updated);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_detailedWeather != null) ...[
+          WeatherForecastCard(
+            locationLabel: trip.destination,
+            forecast: _detailedWeather!,
+            temperatureUnit: widget.repo.temperatureUnit,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (!hasDayWeather)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: LakbayColors.canvasBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: LakbayColors.cardBorder),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  size: 16,
+                  color: LakbayColors.tealDeep,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isOutsideFiveDays
+                        ? 'Your trip dates are outside the 5-day forecast window — showing current destination weather.'
+                        : 'Showing current destination weather.',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: LakbayColors.textSecondary,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: pickStartDate,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: Text(
+                    start == null
+                        ? 'Add trip dates to match forecast'
+                        : 'Change date',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
             ),
           ),
-          TextButton(
-            onPressed: () async {
-              final now = DateTime.now();
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: start ?? now,
-                firstDate: now.subtract(const Duration(days: 1)),
-                lastDate: now.add(const Duration(days: 730)),
-              );
-              if (picked == null || !mounted) return;
-              final updated = await widget.repo.setTripStartDate(_activeTrip, picked);
-              if (mounted) setState(() => _liveTrip = updated);
-            },
-            child: Text(start == null ? 'Set date' : 'Change date'),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Widget _buildDayByDayTab(ItineraryTrip trip) {
     return ListView.builder(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
       itemCount: trip.days.length + 1,
       itemBuilder: (context, idx) {
         if (idx == 0) {
@@ -2654,223 +2832,26 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                                 ],
                               ),
                             ),
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            decoration: BoxDecoration(
-                              color: isFocused ? LakbayColors.primarySoft : null,
-                              borderRadius: BorderRadius.circular(12),
+                          ItineraryStopCard(
+                            stop: stop,
+                            dragIndex: sIdx,
+                            isFocused: isFocused,
+                            stayLengthLabel: _stayLengthLabel(
+                              stop.stayDurationType,
                             ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                ReorderableDragStartListener(
-                                  index: sIdx,
-                                  child: const Padding(
-                                    padding: EdgeInsets.only(top: 6, right: 2),
-                                    child: Icon(
-                                      Icons.drag_indicator_rounded,
-                                      size: 16,
-                                      color: LakbayColors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: () => _focusOnMapStop(
-                                      dayIndex: index,
-                                      dayNumber: day.dayNumber,
-                                      markerId: markerId,
-                                      lat: stop.lat,
-                                      lng: stop.lng,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                        vertical: 4,
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          SizedBox(
-                                            width: 60,
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  stop.time,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize: 11.5,
-                                                    color:
-                                                        LakbayColors.tealAccent,
-                                                  ),
-                                                ),
-                                                if (stop.durationMinutes !=
-                                                    null)
-                                                  Text(
-                                                    '${stop.durationMinutes}m',
-                                                    style: const TextStyle(
-                                                      fontSize: 10.5,
-                                                      color: LakbayColors
-                                                          .textMuted,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Wrap(
-                                                  spacing: 6,
-                                                  runSpacing: 4,
-                                                  crossAxisAlignment:
-                                                      WrapCrossAlignment.center,
-                                                  children: [
-                                                    Text(
-                                                      stop.title,
-                                                      style: const TextStyle(
-                                                        fontFamily: 'FigGrotesk',
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        fontSize: 14.5,
-                                                      ),
-                                                    ),
-                                                    if (stop.isPinned)
-                                                      const Icon(
-                                                        Icons.push_pin_rounded,
-                                                        size: 13,
-                                                        color:
-                                                            LakbayColors.primary,
-                                                      ),
-                                                    if (_stayLengthLabel(
-                                                            stop.stayDurationType) !=
-                                                        null)
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .symmetric(
-                                                          horizontal: 6,
-                                                          vertical: 2,
-                                                        ),
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color: LakbayColors
-                                                              .canvasBg,
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(6),
-                                                        ),
-                                                        child: Text(
-                                                          'Typical visit: ${_stayLengthLabel(stop.stayDurationType)!}',
-                                                          style:
-                                                              const TextStyle(
-                                                            fontSize: 10.5,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                            color: LakbayColors
-                                                                .textSecondary,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  stop.description,
-                                                  style: const TextStyle(
-                                                    fontSize: 12.5,
-                                                    color: LakbayColors
-                                                        .textSecondary,
-                                                  ),
-                                                ),
-                                                if (stop.whyThisFits != null &&
-                                                    stop.whyThisFits!
-                                                        .isNotEmpty) ...[
-                                                  const SizedBox(height: 3),
-                                                  Text(
-                                                    'Why it fits: ${stop.whyThisFits}',
-                                                    style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontStyle:
-                                                          FontStyle.italic,
-                                                      color: LakbayColors
-                                                          .tealDeep,
-                                                    ),
-                                                  ),
-                                                ],
-                                                if (stop.localTip != null &&
-                                                    stop.localTip!
-                                                        .isNotEmpty) ...[
-                                                  const SizedBox(height: 2),
-                                                  Text(
-                                                    'Tip: ${stop.localTip}',
-                                                    style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      color: LakbayColors
-                                                          .textSecondary,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: stop.isPinned
-                                      ? 'Unpin stop'
-                                      : 'Pin stop (keep during AI refine)',
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  onPressed: () => _toggleStopPin(index, sIdx),
-                                  icon: Icon(
-                                    stop.isPinned
-                                        ? Icons.push_pin_rounded
-                                        : Icons.push_pin_outlined,
-                                    size: 16,
-                                    color: stop.isPinned
-                                        ? LakbayColors.primary
-                                        : LakbayColors.textMuted,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  tooltip: 'Edit stop',
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  onPressed: () => _editStop(index, sIdx),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 16,
-                                    color: LakbayColors.textMuted,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  tooltip: 'Remove stop',
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  onPressed: () => _removeStop(index, sIdx),
-                                  icon: const Icon(
-                                    Icons.close_rounded,
-                                    size: 17,
-                                    color: LakbayColors.textMuted,
-                                  ),
-                                ),
-                              ],
+                            formattedCost: stop.costEstimateUsd > 0
+                                ? widget.repo.formatPrice(stop.costEstimateUsd)
+                                : null,
+                            onTapFocus: () => _focusOnMapStop(
+                              dayIndex: index,
+                              dayNumber: day.dayNumber,
+                              markerId: markerId,
+                              lat: stop.lat,
+                              lng: stop.lng,
                             ),
+                            onTogglePin: () => _toggleStopPin(index, sIdx),
+                            onEdit: () => _editStop(index, sIdx),
+                            onRemove: () => _removeStop(index, sIdx),
                           ),
                         ],
                       );

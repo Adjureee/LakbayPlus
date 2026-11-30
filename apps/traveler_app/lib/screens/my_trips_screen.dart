@@ -4,7 +4,6 @@ import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import '../widgets/lakbay_image.dart';
-import '../widgets/notifications_sheet.dart';
 import 'trip_detail_screen.dart';
 
 class MyTripsScreen extends StatefulWidget {
@@ -145,18 +144,12 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
           !t.destination.toLowerCase().contains(query)) {
         return false;
       }
-      if (_selectedFilter == 'Past') return t.isCompleted;
-      if (_selectedFilter == 'Upcoming') {
-        return !t.isCompleted && !t.isArchived;
+      if (_selectedFilter == 'Past') return t.isCompleted || t.isArchived;
+      if (_selectedFilter == 'Ongoing') {
+        return t.backendStatus == 'ongoing' && !t.isCompleted && !t.isArchived;
       }
-      if (_selectedFilter == 'Planning') {
-        return (t.id.startsWith('ai_trip_') ||
-                t.id.startsWith('ai_opt_') ||
-                t.id.startsWith('multi_') ||
-                t.backendStatus == 'planning' ||
-                t.backendStatus == 'draft') &&
-            !t.isCompleted &&
-            !t.isArchived;
+      if (_selectedFilter == 'Planned') {
+        return t.backendStatus != 'ongoing' && !t.isCompleted && !t.isArchived;
       }
       return true;
     }).toList();
@@ -179,44 +172,66 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
           children: [
-            // Search Trips... + Add button
+            // Editorial header
             Row(
               children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: LakbayColors.cardBorder),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        icon: Icon(
-                          Icons.search_rounded,
-                          color: LakbayColors.textSecondary,
-                        ),
-                        hintText: 'Search Trips...',
-                        border: InputBorder.none,
-                      ),
+                const Expanded(
+                  child: Text(
+                    'My Trips',
+                    style: TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: LakbayColors.tealDeep,
+                      letterSpacing: -0.4,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                NotificationBellButton(repo: widget.repo),
-                const SizedBox(width: 8),
-                Material(
-                  color: LakbayColors.primary,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: 'Plan a trip',
+                Tooltip(
+                  message: 'Plan a trip',
+                  child: FilledButton.icon(
                     onPressed: _showCreateTripDialog,
-                    icon: const Icon(Icons.add_rounded, color: Colors.white),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: LakbayColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text(
+                      'Plan trip',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            // Search Trips
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  icon: Icon(
+                    Icons.search_rounded,
+                    color: LakbayColors.textSecondary,
+                  ),
+                  hintText: 'Search Trips...',
+                  border: InputBorder.none,
+                ),
+              ),
             ),
 
             if (widget.repo.invitations.isNotEmpty) ...[
@@ -419,8 +434,11 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                             Text(
                               DayLabels.joinDistinct([
                                 DayLabels.countTitle(heroTrip.daysCount),
-                                if (heroTrip.travelerCount != null)
-                                  '${heroTrip.travelerCount} ${heroTrip.travelerCount == 1 ? 'traveller' : 'travellers'}',
+                                '${heroTrip.routeWaypoints.length} stops',
+                                if (heroTrip.totalEstimatedCostUsd > 0)
+                                  widget.repo.formatPrice(
+                                    heroTrip.totalEstimatedCostUsd,
+                                  ),
                                 heroTrip.destination,
                               ]),
                               style: TextStyle(
@@ -447,7 +465,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      for (final f in ['All', 'Upcoming', 'Planning', 'Past'])
+                      for (final f in ['All', 'Planned', 'Ongoing', 'Past'])
                         ChoiceChip(
                           label: Text(f),
                           selected: _selectedFilter == f,

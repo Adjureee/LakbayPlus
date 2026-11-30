@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../core/lakbay_motion.dart';
 import '../widgets/lakbay_image.dart';
+import '../widgets/onboarding/first_plan_loading_view.dart';
 import '../widgets/origin_picker_sheet.dart';
 import 'auth_screen.dart';
 import 'trip_detail_screen.dart';
@@ -295,11 +297,21 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                   ),
                 ),
                 Expanded(
-                  child: switch (_stage) {
-                    0 => _buildAiChatPlannerStage(context),
-                    1 => _buildGoodSoFarRatingStage(context),
-                    _ => _buildFirstPlanDoneStage(context),
-                  },
+                  child: AnimatedSwitcher(
+                    duration: LakbayMotion.reduced(context)
+                        ? Duration.zero
+                        : LakbayMotion.page,
+                    switchInCurve: LakbayMotion.enter,
+                    switchOutCurve: LakbayMotion.exit,
+                    child: KeyedSubtree(
+                      key: ValueKey<int>(_stage),
+                      child: switch (_stage) {
+                        0 => _buildAiChatPlannerStage(context),
+                        1 => _buildGoodSoFarRatingStage(context),
+                        _ => _buildFirstPlanDoneStage(context),
+                      },
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1166,90 +1178,82 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                const Text(
-                  'Lakbay+✦ was made for people like you',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: LakbayColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (final asset in const [
-                      'assets/experts/carla.webp',
-                      'assets/experts/aleks.webp',
-                      'assets/experts/rob.webp',
-                    ])
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2.5),
-                        ),
-                        child: ClipOval(
-                          child: Image.asset(
-                            asset,
-                            width: 56,
-                            height: 56,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const CircleAvatar(
-                              radius: 28,
-                              backgroundColor: LakbayColors.primaryLight,
-                              child: Icon(
-                                Icons.person,
-                                color: LakbayColors.primaryDark,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 18),
                 Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: LakbayColors.cardBorder),
                   ),
-                  child: Column(
+                  child: const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        '"Lakbay+ feels like planning with a local Dabawenyo friend who already knows Samal piers, Mati surf spots, and cool highland cabins."',
+                      Text(
+                        'Built for real Davao Region trips',
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontFamily: 'FigGrotesk',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
                           color: LakbayColors.tealDeep,
-                          height: 1.45,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      SizedBox(height: 12),
                       Row(
                         children: [
-                          ClipOval(
-                            child: Image.asset(
-                              'assets/experts/carla.webp',
-                              width: 34,
-                              height: 34,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const CircleAvatar(
-                                radius: 17,
-                                backgroundColor: LakbayColors.primaryLight,
-                                child: Icon(Icons.person, size: 18),
+                          Icon(
+                            Icons.verified_outlined,
+                            size: 18,
+                            color: LakbayColors.primary,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Grounded in verified Davao Region destinations & rates.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: LakbayColors.textPrimary,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'Carla G',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: LakbayColors.tealDeep,
+                        ],
+                      ),
+                      SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.route_outlined,
+                            size: 18,
+                            color: LakbayColors.cocoaOrange,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Real road routing plus Samal ferry & coastal legs.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: LakbayColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.tune_rounded,
+                            size: 18,
+                            color: LakbayColors.primary,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Edit stops, drag to reorder, and export to PDF anytime.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: LakbayColors.textPrimary,
+                              ),
                             ),
                           ),
                         ],
@@ -1326,7 +1330,13 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                   ),
                 ),
                 const SizedBox(height: 22),
-                Container(
+                if (!isReady && !_planFailed)
+                  FirstPlanLoadingView(
+                    progressPercent: _planningPercent,
+                    routeSummary: routeSummary,
+                  )
+                else
+                  Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: Colors.white,

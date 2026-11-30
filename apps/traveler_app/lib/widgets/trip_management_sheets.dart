@@ -322,6 +322,17 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
             MediaQuery.of(context).viewInsets.bottom + 24,
           ),
           children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: LakbayColors.cardBorder,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
             const Text(
               'Collaborate & Shared Tasks',
               style: TextStyle(
@@ -332,9 +343,9 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              'Invite companions by @username or email, and track Pending, Ongoing, and Completed tasks.',
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+            const Text(
+              'Invite companions by @username or email and keep shared tasks on track.',
+              style: TextStyle(fontSize: 13, color: LakbayColors.textSecondary),
             ),
             if (_statusMessage != null) ...[
               const SizedBox(height: 8),
@@ -829,41 +840,65 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
             MediaQuery.of(context).viewInsets.bottom + 24,
           ),
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Budget, Expenses & Split',
-                    style: TextStyle(
-                      fontFamily: 'FigGrotesk',
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                      color: LakbayColors.tealDeep,
-                    ),
-                  ),
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: _exportingPdf ? null : _exportPdf,
-                  icon: _exportingPdf
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: const Text('Export PDF'),
-                ),
-              ],
-            ),
-            if (widget.repo.isSignedIn && widget.trip.backendTripId != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  key: const ValueKey('export-server-report'),
-                  onPressed: _exportingPdf ? null : _exportServerPdf,
-                  child: const Text('Expense report from Lakbay'),
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: LakbayColors.cardBorder,
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
+            ),
+            const Text(
+              'Budget, Expenses & Split',
+              style: TextStyle(
+                fontFamily: 'FigGrotesk',
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Track real ₱ expenses against your trip target and see who owes whom.',
+              style: TextStyle(fontSize: 13, color: LakbayColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: LakbayColors.canvasBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _exportingPdf ? null : _exportPdf,
+                    icon: _exportingPdf
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                    label: const Text('Export PDF'),
+                  ),
+                  if (widget.repo.isSignedIn && widget.trip.backendTripId != null)
+                    TextButton(
+                      key: const ValueKey('export-server-report'),
+                      onPressed: _exportingPdf ? null : _exportServerPdf,
+                      child: const Text('Expense report from Lakbay'),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: 12),
             if (alertLevel != 'ok')
               Container(
@@ -1354,104 +1389,232 @@ class _TripReviewAndAssessmentSheetState
     }
   }
 
+  final Set<String> _selectedImpressions = {};
+
+  static const _impressionTags = [
+    'Great pacing',
+    'Smooth routes',
+    'Budget-friendly',
+    'Hidden gems',
+    'Easy to edit',
+  ];
+
+  void _toggleImpression(String tag) {
+    setState(() {
+      if (_selectedImpressions.contains(tag)) {
+        _selectedImpressions.remove(tag);
+      } else {
+        _selectedImpressions.add(tag);
+      }
+      final existing = _commentCtrl.text.trim();
+      final cleaned = existing
+          .split('·')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty && !_impressionTags.contains(s))
+          .toList();
+      final combined = [..._selectedImpressions, ...cleaned].join(' · ');
+      _commentCtrl.text = combined;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.85,
-      maxChildSize: 0.95,
+      initialChildSize: 0.82,
+      maxChildSize: 0.94,
       builder: (context, scrollCtrl) {
         return ListView(
           controller: scrollCtrl,
           padding: EdgeInsets.fromLTRB(
             20,
-            16,
+            14,
             20,
             MediaQuery.of(context).viewInsets.bottom + 24,
           ),
           children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: LakbayColors.cardBorder,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
             const Text(
-              'Post-Trip Review & App Quality',
+              'How was your trip?',
               style: TextStyle(
                 fontFamily: 'FigGrotesk',
-                fontSize: 21,
+                fontSize: 22,
                 fontWeight: FontWeight.w800,
                 color: LakbayColors.tealDeep,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             const Text(
-              'Rate your Davao Region trip and Lakbay+ ISO/IEC 25010 quality metrics (1–5).',
-              style: TextStyle(fontSize: 13, color: Color(0xFF5D6B73)),
+              'Share a quick rating to help improve Lakbay+ routes and local picks.',
+              style: TextStyle(fontSize: 13.5, color: LakbayColors.textSecondary),
             ),
-            const SizedBox(height: 14),
-            _StarRow(
-              label: 'Overall Trip Experience',
-              value: _overallRating,
-              onChanged: (v) => setState(() => _overallRating = v),
-            ),
-            _StarRow(
-              label: 'Route Efficiency',
-              value: _routeRating,
-              onChanged: (v) => setState(() => _routeRating = v),
-            ),
-            _StarRow(
-              label: 'Budget Adherence',
-              value: _budgetRating,
-              onChanged: (v) => setState(() => _budgetRating = v),
-            ),
-            const Divider(height: 24),
-            const Text(
-              'ISO/IEC 25010 System Evaluation',
-              style: TextStyle(
-                fontFamily: 'FigGrotesk',
-                fontWeight: FontWeight.w700,
-                fontSize: 15.5,
+            const SizedBox(height: 16),
+            // Hero Overall Rating Card
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: LakbayColors.canvasBg,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Column(
+                children: [
+                  const Text(
+                    'Overall Trip Experience',
+                    style: TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (int i = 1; i <= 5; i++)
+                        IconButton(
+                          tooltip: '$i stars',
+                          onPressed: () => setState(() => _overallRating = i),
+                          icon: Icon(
+                            i <= _overallRating
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            color: LakbayColors.cocoaOrange,
+                            size: 34,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      for (final tag in _impressionTags)
+                        FilterChip(
+                          label: Text(tag, style: const TextStyle(fontSize: 12)),
+                          selected: _selectedImpressions.contains(tag),
+                          selectedColor: LakbayColors.primaryLight,
+                          onSelected: (_) => _toggleImpression(tag),
+                        ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 6),
-            _StarRow(
-              label: 'Functional Suitability',
-              value: _isoFunctional,
-              onChanged: (v) => setState(() => _isoFunctional = v),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Column(
+                children: [
+                  _StarRow(
+                    label: 'Route & travel flow',
+                    value: _routeRating,
+                    onChanged: (v) => setState(() => _routeRating = v),
+                  ),
+                  const Divider(height: 8),
+                  _StarRow(
+                    label: 'Budget accuracy',
+                    value: _budgetRating,
+                    onChanged: (v) => setState(() => _budgetRating = v),
+                  ),
+                ],
+              ),
             ),
-            _StarRow(
-              label: 'Information Accuracy',
-              value: _isoInfoAccuracy,
-              onChanged: (v) => setState(() => _isoInfoAccuracy = v),
-            ),
-            _StarRow(
-              label: 'Performance Efficiency',
-              value: _isoPerformance,
-              onChanged: (v) => setState(() => _isoPerformance = v),
-            ),
-            _StarRow(
-              label: 'Usability / Interaction',
-              value: _isoInteraction,
-              onChanged: (v) => setState(() => _isoInteraction = v),
-            ),
-            _StarRow(
-              label: 'System Reliability',
-              value: _isoReliability,
-              onChanged: (v) => setState(() => _isoReliability = v),
-            ),
-            _StarRow(
-              label: 'Report & Sharing Clarity',
-              value: _isoSharing,
-              onChanged: (v) => setState(() => _isoSharing = v),
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             TextField(
               controller: _commentCtrl,
               maxLines: 3,
               decoration: InputDecoration(
-                labelText: 'Comments / Suggestions (optional)',
+                labelText: 'Trip note or suggestion (optional)',
+                hintText: 'What worked well, or what should we improve?',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            // Optional collapsible app quality survey (collapsed by default)
+            Container(
+              decoration: BoxDecoration(
+                color: LakbayColors.canvasBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+                  childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                  title: const Text(
+                    'Optional app quality survey',
+                    style: TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Quick 1–5 ratings on speed, accuracy & usability',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: LakbayColors.textSecondary,
+                    ),
+                  ),
+                  children: [
+                    _StarRow(
+                      label: 'Usefulness',
+                      value: _isoFunctional,
+                      onChanged: (v) => setState(() => _isoFunctional = v),
+                    ),
+                    _StarRow(
+                      label: 'Accuracy of place info',
+                      value: _isoInfoAccuracy,
+                      onChanged: (v) => setState(() => _isoInfoAccuracy = v),
+                    ),
+                    _StarRow(
+                      label: 'App speed',
+                      value: _isoPerformance,
+                      onChanged: (v) => setState(() => _isoPerformance = v),
+                    ),
+                    _StarRow(
+                      label: 'Ease of use',
+                      value: _isoInteraction,
+                      onChanged: (v) => setState(() => _isoInteraction = v),
+                    ),
+                    _StarRow(
+                      label: 'Reliability',
+                      value: _isoReliability,
+                      onChanged: (v) => setState(() => _isoReliability = v),
+                    ),
+                    _StarRow(
+                      label: 'PDF & sharing clarity',
+                      value: _isoSharing,
+                      onChanged: (v) => setState(() => _isoSharing = v),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -1468,7 +1631,9 @@ class _TripReviewAndAssessmentSheetState
                   ),
                 ),
                 onPressed: _submitting ? null : _submitAll,
-                child: Text(_submitting ? 'Submitting...' : 'Submit Review & Survey'),
+                child: Text(
+                  _submitting ? 'Submitting...' : 'Submit Review & Survey',
+                ),
               ),
             ),
           ],

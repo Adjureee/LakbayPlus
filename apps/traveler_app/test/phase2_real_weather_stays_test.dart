@@ -371,8 +371,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.text('Add your travel date to see the weather forecast.'), findsOneWidget);
-      expect(find.text('Set date'), findsOneWidget);
+      expect(find.text('Showing current destination weather.'), findsOneWidget);
+      expect(find.text('Add trip dates to match forecast'), findsOneWidget);
       expect(find.textContaining('°C'), findsNothing);
     });
 
@@ -390,7 +390,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.text('The forecast shows within 5 days of travel.'), findsOneWidget);
+      expect(
+        find.text('Your trip dates are outside the 5-day forecast window — showing current destination weather.'),
+        findsOneWidget,
+      );
       expect(find.text('Change date'), findsOneWidget);
     });
   });
