@@ -393,78 +393,34 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     }
   }
 
-  Timer? _flyRouteTimer;
+  bool _hudHidden = false;
   bool _isFlyingRoute = false;
-  int _flyRouteCursor = 0;
+  bool _flyRoutePaused = false;
+  bool _canReplayRoute = false;
 
   @override
   void dispose() {
-    _flyRouteTimer?.cancel();
     widget.repo.removeListener(_onRepoChanged);
     if (_liveTracking) widget.repo.stopLiveTracking();
     _sheetController.dispose();
     super.dispose();
   }
 
-  void _stopFlyRoute() {
-    _flyRouteTimer?.cancel();
-    _flyRouteTimer = null;
-    if (_isFlyingRoute && mounted) {
-      setState(() => _isFlyingRoute = false);
+  void _toggleFlyRoute() {
+    final mapState = _mapKey.currentState;
+    if (mapState == null) return;
+    if (_isFlyingRoute || _flyRoutePaused) {
+      mapState.toggleFlyRoutePause();
+      return;
+    }
+    final started = mapState.startFlyRoute();
+    if (!started) {
+      mapState.fitBounds();
     }
   }
 
-  void _toggleFlyRoute() {
-    if (_isFlyingRoute) {
-      _stopFlyRoute();
-      return;
-    }
-    final stops = <(String, int, double, double)>[];
-    for (final day in _activeTrip.days) {
-      if (day.isContinuationDay) continue;
-      final nonStay = day.stops.where((s) => s.category != 'stay').toList();
-      if (nonStay.isEmpty) {
-        stops.add(('day_${day.dayNumber}', day.dayNumber, day.lat, day.lng));
-      } else {
-        for (var i = 0; i < nonStay.length; i++) {
-          stops.add((
-            'stop_${day.dayNumber}_$i',
-            day.dayNumber,
-            nonStay[i].lat,
-            nonStay[i].lng,
-          ));
-        }
-      }
-    }
-    if (stops.isEmpty) return;
-
-    _flyRouteCursor = 0;
-    setState(() => _isFlyingRoute = true);
-
-    void visitCurrent() {
-      if (!mounted || !_isFlyingRoute) return;
-      final (markerId, dayNum, lat, lng) = stops[_flyRouteCursor];
-      _focusStop(
-        markerId: markerId,
-        dayNumber: dayNum,
-        lat: lat,
-        lng: lng,
-      );
-      _flyRouteCursor++;
-      if (_flyRouteCursor >= stops.length) {
-        _flyRouteTimer?.cancel();
-        _flyRouteTimer = Timer(const Duration(milliseconds: 2200), _stopFlyRoute);
-      }
-    }
-
-    visitCurrent();
-    if (stops.length > 1) {
-      final stepMs = MediaQuery.disableAnimationsOf(context) ? 1200 : 2400;
-      _flyRouteTimer = Timer.periodic(
-        Duration(milliseconds: stepMs),
-        (_) => visitCurrent(),
-      );
-    }
+  void _replayFlyRoute() {
+    _mapKey.currentState?.startFlyRoute();
   }
 
   /// "2.4 km · ~6 min left" from the live position along the drawn route.
@@ -1263,7 +1219,22 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       onFollowUserChanged: (follow) => setState(() => _followUser = follow),
       selectedMarkerId: _selectedMarkerId,
       focusedDayNumber: _filteredDayNumber,
-      showLegend: showLegend,
+      showControls: !_hudHidden,
+      showLegend: showLegend && !_hudHidden,
+      followLatOffset: _hudHidden ? 0.0 : 0.008,
+      onFlyRouteStateChanged: (state) {
+        if (!mounted) return;
+        setState(() {
+          _isFlyingRoute = state.isFlying;
+          _flyRoutePaused = state.isPaused;
+          _canReplayRoute = state.canReplay;
+        });
+      },
+      onMapTap: (_, _) {
+        if (_hudHidden && mounted) {
+          setState(() => _hudHidden = false);
+        }
+      },
       boundsPadding: boundsPadding,
       isLoadingRoute: _loadingRoadRoute,
       routeError: _routeError,
@@ -2484,7 +2455,9 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             ),
           ],
         ),
-        bottom: PreferredSize(
+        bottom: _hudHidden
+            ? null
+            : PreferredSize(
           preferredSize: const Size.fromHeight(44),
           child: Align(
             alignment: Alignment.centerLeft,
@@ -2521,14 +2494,18 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                           children: [
                             Icon(
                               _isFlyingRoute
-                                  ? Icons.stop_rounded
-                                  : Icons.flight_takeoff_rounded,
+                                  ? Icons.pause_rounded
+                                  : (_flyRoutePaused
+                                      ? Icons.play_arrow_rounded
+                                      : Icons.flight_takeoff_rounded),
                               size: 15,
                               color: Colors.white,
                             ),
                             const SizedBox(width: 5),
                             Text(
-                              _isFlyingRoute ? 'Stop' : 'Fly Route',
+                              _isFlyingRoute
+                                  ? 'Pause'
+                                  : (_flyRoutePaused ? 'Resume' : 'Fly Route'),
                               style: const TextStyle(
                                 fontFamily: 'FigGrotesk',
                                 color: Colors.white,
@@ -2540,7 +2517,87 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                         ),
                       ),
                     ),
+                    if (_canReplayRoute && !_isFlyingRoute) ...[
+                      const SizedBox(width: 6),
+                      InkWell(
+                        key: const ValueKey('replay-route-btn'),
+                        onTap: _replayFlyRoute,
+                        borderRadius: BorderRadius.circular(18),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.replay_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Replay',
+                                style: TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
+                  const SizedBox(width: 6),
+                  InkWell(
+                    key: const ValueKey('toggle-hud-btn'),
+                    onTap: () => setState(() => _hudHidden = true),
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.24),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.fullscreen_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Full Map',
+                            style: TextStyle(
+                              fontFamily: 'FigGrotesk',
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   if (_travelMode == 'public_transport') ...[
                     const SizedBox(width: 8),
                     Container(
@@ -2664,7 +2721,50 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                   right: 12,
                   child: _buildDayFilterStrip(trip),
                 ),
-              if (trip.days.isEmpty)
+              if (_hudHidden)
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: SafeArea(
+                    child: Material(
+                      color: LakbayColors.tealDeep.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(22),
+                      elevation: 4,
+                      child: InkWell(
+                        key: const ValueKey('show-hud-btn'),
+                        onTap: () => setState(() => _hudHidden = false),
+                        borderRadius: BorderRadius.circular(22),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.fullscreen_exit_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                'Show controls',
+                                style: TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (trip.days.isEmpty)
                 Positioned(
                   left: 12,
                   right: 12,

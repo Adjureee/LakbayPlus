@@ -7,6 +7,7 @@ Nothing is saved.
 """
 
 from decimal import Decimal
+import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -243,17 +244,38 @@ def _trip_costs(preview) -> tuple[list[CostInfo], str | None, list[str]]:
     return costs, covered_by, prompts
 
 
+_EXPLICIT_24H_RE = re.compile(
+    r"\b(?:24\s*/\s*7|open\s+24\s*hours?|24\s*hours?\s*daily)\b",
+    re.IGNORECASE,
+)
+_UNCERTAIN_HOURS_RE = re.compile(
+    r"\b(?:varies|vary|confirm|check|unknown|holiday|except|closed)\b",
+    re.IGNORECASE,
+)
+
+
 def _stop_info(d, hours, exceptions, prices, state: PlanningState) -> StopInfo:
     region = region_status(d.lat, d.lng)
+    open_24 = d.open_24_hours
+    if (
+        open_24 is None
+        and d.operating_hours
+        and _EXPLICIT_24H_RE.search(d.operating_hours)
+        and not _UNCERTAIN_HOURS_RE.search(d.operating_hours)
+    ):
+        open_24 = True
+    op_status = d.operating_status
+    if op_status is None and getattr(d, "is_active", None) is True:
+        op_status = "open"
     return StopInfo(
         destination_id=d.destination_id, name=d.name,
         typical_visit_min_minutes=d.typical_visit_min_minutes,
         typical_visit_max_minutes=d.typical_visit_max_minutes,
         stay_duration_type=d.stay_duration_type,
         hours=HoursInfo(
-            open_24_hours=d.open_24_hours, weekly=hours.get(d.destination_id, []),
+            open_24_hours=open_24, weekly=hours.get(d.destination_id, []),
             exceptions=exceptions.get(d.destination_id, []), text=d.operating_hours),
-        operating_status=d.operating_status, booking_requirement=d.booking_requirement,
+        operating_status=op_status, booking_requirement=d.booking_requirement,
         booking_note=d.booking_note,
         in_region=True if region == "inside" else False if region == "outside" else None,
         costs=stop_costs(d, prices.get(d.destination_id, []), state),

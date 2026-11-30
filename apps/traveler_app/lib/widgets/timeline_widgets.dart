@@ -106,13 +106,32 @@ class TimelineCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
-              for (final s in const ['passed', 'failed', 'cannot_verify'])
+              for (final s in const ['passed', 'failed'])
                 if (timeline.count(s) > 0)
                   Chip(
                     visualDensity: VisualDensity.compact,
                     avatar: Icon(_statusIcon(s), size: 15, color: _statusColor(s)),
                     label: Text('${timeline.count(s)} ${_statusText(s).toLowerCase()}'),
                   ),
+              if (timeline.count('cannot_verify') > 0)
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: LakbayColors.canvasBg,
+                  side: const BorderSide(color: LakbayColors.cardBorder),
+                  avatar: const Icon(
+                    Icons.info_outline_rounded,
+                    size: 15,
+                    color: LakbayColors.textSecondary,
+                  ),
+                  label: Text(
+                    '${timeline.count('cannot_verify')} '
+                    '${timeline.count('cannot_verify') == 1 ? 'detail' : 'details'} unconfirmed',
+                    style: const TextStyle(
+                      color: LakbayColors.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 6),
@@ -573,8 +592,48 @@ class _ChecksPanel extends StatelessWidget {
   final TimelineData timeline;
   final TravelRepository repo;
 
+  Widget _buildCheckTile(TimelineCheck check, {bool muted = false}) {
+    return ListTile(
+      key: ValueKey('timeline-check-${check.id}'),
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        muted ? Icons.info_outline_rounded : _statusIcon(check.status),
+        color: muted ? LakbayColors.textSecondary : _statusColor(check.status),
+        size: muted ? 19 : 22,
+      ),
+      title: Text(
+        _checkTitles[check.id] ?? check.id,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: muted ? LakbayColors.tealDeep : null,
+        ),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${_statusText(check.status)}: ${check.message}',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: muted ? LakbayColors.textSecondary : null,
+            ),
+          ),
+          // A place already offered in the conflict card is not offered twice.
+          if (check.status == 'failed')
+            for (final id in check.destinationIds)
+              if (!timeline.conflicts.any((c) => c.destinationId == id))
+                _SwapOptions(destinationId: id, timeline: timeline, repo: repo),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final verified = checks.where((c) => c.status != 'cannot_verify').toList();
+    final unconfirmed = checks.where((c) => c.status == 'cannot_verify').toList();
     return Column(
       key: const ValueKey('timeline-checks'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -586,25 +645,36 @@ class _ChecksPanel extends StatelessWidget {
           style: TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
         ),
         const SizedBox(height: 6),
-        for (final check in checks)
-          ListTile(
-            key: ValueKey('timeline-check-${check.id}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(_statusIcon(check.status), color: _statusColor(check.status)),
-            title: Text(_checkTitles[check.id] ?? check.id),
-            subtitle: Column(
+        for (final check in verified) _buildCheckTile(check),
+        if (unconfirmed.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+            decoration: BoxDecoration(
+              color: LakbayColors.canvasBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: LakbayColors.cardBorder),
+            ),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${_statusText(check.status)}: ${check.message}'),
-                // A place already offered in the conflict card is not offered twice.
-                if (check.status == 'failed')
-                  for (final id in check.destinationIds)
-                    if (!timeline.conflicts.any((c) => c.destinationId == id))
-                      _SwapOptions(destinationId: id, timeline: timeline, repo: repo),
+                Text(
+                  'Unconfirmed details (${unconfirmed.length}) — check before visiting',
+                  style: const TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: LakbayColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final check in unconfirmed)
+                  _buildCheckTile(check, muted: true),
               ],
             ),
           ),
+        ],
       ],
     );
   }

@@ -9,6 +9,7 @@ import '../services/voice_input_service.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../widgets/chat/lakbay_generating_card.dart';
 import '../widgets/lakbay_image.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/origin_picker_sheet.dart';
@@ -801,40 +802,8 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.94),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: LakbayColors.primary,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Text(
-                                widget.repo.aiTypingStatus ??
-                                    'Lakbay+ AI is planning your Davao route...',
-                                style: const TextStyle(
-                                  color: LakbayColors.tealAccent,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      LakbayGeneratingCard(
+                        statusText: widget.repo.aiTypingStatus,
                       ),
                     ],
                   ),
@@ -866,13 +835,13 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             return AnimatedContainer(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 200),
+                  : const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               margin: EdgeInsets.fromLTRB(
                 14,
                 4,
                 14,
-                dockToBottom ? 12 : 84,
+                dockToBottom ? 10 : 70,
               ),
               child: child,
             );

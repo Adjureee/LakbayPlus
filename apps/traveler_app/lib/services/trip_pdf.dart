@@ -629,61 +629,47 @@ class TripPdfBuilder {
     final isOversizedDesc = desc.length > 1600;
     final headerAndShortDesc = pw.Container(
       width: double.infinity,
-      margin: const pw.EdgeInsets.only(bottom: LakbayPdfTokens.spaceSm),
-      padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceMd),
+      padding: const pw.EdgeInsets.symmetric(vertical: LakbayPdfTokens.spaceSm + 1),
       decoration: pw.BoxDecoration(
-        color: LakbayPdfTokens.surfaceWhite,
-        borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusCard),
-        border: pw.Border.all(color: LakbayPdfTokens.cardBorder, width: 0.8),
+        border: pw.Border(
+          bottom: pw.BorderSide(color: LakbayPdfTokens.cardBorder, width: 0.6),
+        ),
       ),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           if (hasLeg && legParts.isNotEmpty) ...[
-            pw.Container(
-              width: double.infinity,
-              margin: const pw.EdgeInsets.only(bottom: LakbayPdfTokens.spaceSm),
-              padding: const pw.EdgeInsets.symmetric(
-                horizontal: LakbayPdfTokens.spaceSm,
-                vertical: 3,
-              ),
-              decoration: pw.BoxDecoration(
-                color: LakbayPdfTokens.canvasBg,
-                borderRadius: pw.BorderRadius.circular(
-                  LakbayPdfTokens.radiusTag,
-                ),
-              ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(left: 76, bottom: 5),
               child: pw.Text(
                 theme.clean('Getting here: ${legParts.join(' • ')}'),
-                style: theme.styleCaption(color: LakbayPdfTokens.textSecondary),
+                style: theme.styleCaption(
+                  color: LakbayPdfTokens.textMuted,
+                  fontSize: 8.1,
+                ),
               ),
             ),
           ],
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Container(
-                width: 66,
-                padding: const pw.EdgeInsets.symmetric(
-                  horizontal: LakbayPdfTokens.spaceXs + 2,
-                  vertical: LakbayPdfTokens.spaceXs,
-                ),
-                decoration: pw.BoxDecoration(
-                  color: LakbayPdfTokens.primaryLight,
-                  borderRadius: pw.BorderRadius.circular(
-                    LakbayPdfTokens.radiusTag,
-                  ),
-                ),
+              pw.SizedBox(
+                width: 64,
                 child: pw.Text(
                   theme.clean(stop.time),
-                  textAlign: pw.TextAlign.center,
                   style: theme.styleCaption(
-                    color: LakbayPdfTokens.primaryDark,
+                    color: LakbayPdfTokens.tealDeep,
                     bold: true,
+                    fontSize: 8.8,
                   ),
                 ),
               ),
-              pw.SizedBox(width: LakbayPdfTokens.spaceMd),
+              pw.Container(
+                width: 1.5,
+                height: 24,
+                margin: const pw.EdgeInsets.only(right: 10, top: 2),
+                color: LakbayPdfTokens.primary,
+              ),
               pw.Expanded(
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -694,35 +680,30 @@ class TripPdfBuilder {
                         pw.Expanded(
                           child: pw.Text(
                             theme.clean(stop.title),
-                            style: theme.styleCardTitle(),
+                            style: theme.styleCardTitle(
+                              color: LakbayPdfTokens.tealDeep,
+                            ),
                           ),
                         ),
-                        pw.SizedBox(width: LakbayPdfTokens.spaceXs),
-                        theme.statusBadge(
-                          category.label,
-                          background: category.bg,
-                          foreground: category.fg,
-                        ),
-                        pw.SizedBox(width: LakbayPdfTokens.spaceXs),
-                        theme.statusBadge(
-                          costLabel,
-                          background: stop.costEstimateUsd > 0
-                              ? LakbayPdfTokens.primarySoft
-                              : LakbayPdfTokens.canvasBg,
-                          foreground: stop.costEstimateUsd > 0
-                              ? LakbayPdfTokens.primaryDark
-                              : LakbayPdfTokens.textSecondary,
-                          borderColor: LakbayPdfTokens.cardBorder,
+                        pw.SizedBox(width: LakbayPdfTokens.spaceSm),
+                        pw.Text(
+                          theme.clean('${category.label}  •  $costLabel'),
+                          style: theme.styleMicro(
+                            color: stop.costEstimateUsd > 0
+                                ? LakbayPdfTokens.primaryDark
+                                : LakbayPdfTokens.textSecondary,
+                            bold: true,
+                          ),
                         ),
                       ],
                     ),
                     if (desc.isNotEmpty && !isOversizedDesc) ...[
-                      pw.SizedBox(height: LakbayPdfTokens.spaceXs),
+                      pw.SizedBox(height: 3),
                       pw.Text(
                         desc,
                         style: theme.styleBody(
                           color: LakbayPdfTokens.textSecondary,
-                          fontSize: 9.2,
+                          fontSize: 9.0,
                         ),
                       ),
                     ],

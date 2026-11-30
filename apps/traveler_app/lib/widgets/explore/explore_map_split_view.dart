@@ -243,18 +243,19 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
     final shouldCluster = _districtFilter == 'All' && places.length > 14;
     if (!shouldCluster) {
       for (final t in places) {
+        final isSelected = activePlace?.id == t.id;
         result.add(
           LakbayMapMarker(
             id: t.id,
             lat: t.lat,
             lng: t.lng,
-            badgeText: t.stayDurationLabel ?? t.tag ?? 'Place',
+            badgeText: isSelected ? (t.stayDurationLabel ?? t.tag ?? 'Place') : '',
             title: t.title,
             subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
             imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
             imageAsset: t.localAssetPath,
-            isPrimary: activePlace?.id == t.id,
-            isCompact: activePlace?.id != t.id,
+            isPrimary: isSelected,
+            isCompact: !isSelected,
           ),
         );
       }
@@ -292,7 +293,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               id: t.id,
               lat: t.lat,
               lng: t.lng,
-              badgeText: t.tag ?? 'Place',
+              badgeText: '',
               title: t.title,
               subtitle: '${t.municipalityLabel} • ${t.tag ?? "Place"}',
               imageUrl: t.hasRemoteThumbnail ? t.thumbnailUrl : null,
@@ -382,7 +383,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
 
     return Column(
       children: [
-        _buildFilterStrip(),
+        _buildFilterStrip(places.length),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -402,26 +403,6 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               return Stack(
                 children: [
                   Positioned.fill(child: mapWidget),
-                  Positioned(
-                    top: 10,
-                    right: 12,
-                    child: FilledButton.tonalIcon(
-                      onPressed: () =>
-                          setState(() => _showMobileSheet = !_showMobileSheet),
-                      icon: Icon(
-                        _showMobileSheet
-                            ? Icons.map_outlined
-                            : Icons.view_list_rounded,
-                        size: 16,
-                      ),
-                      label: Text(
-                        _showMobileSheet
-                            ? 'Cards'
-                            : 'List (${places.length})',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ),
                   if (_showMobileSheet)
                     DraggableScrollableSheet(
                       initialChildSize: 0.48,
@@ -491,13 +472,32 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
     );
   }
 
-  Widget _buildFilterStrip() {
+  Widget _buildFilterStrip(int placeCount) {
     return SizedBox(
       height: 44,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         children: [
+          ActionChip(
+            visualDensity: VisualDensity.compact,
+            avatar: Icon(
+              _showMobileSheet ? Icons.map_outlined : Icons.view_list_rounded,
+              size: 15,
+              color: LakbayColors.tealDeep,
+            ),
+            label: Text(
+              _showMobileSheet ? 'Cards' : 'List ($placeCount)',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+            onPressed: () =>
+                setState(() => _showMobileSheet = !_showMobileSheet),
+          ),
+          const SizedBox(width: 8),
           for (final b in const ['All', 'Free', 'Under ₱500', '₱500+']) ...[
             ChoiceChip(
               visualDensity: VisualDensity.compact,

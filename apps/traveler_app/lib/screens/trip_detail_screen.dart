@@ -2254,31 +2254,31 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                       'Trip Memories',
                       style: TextStyle(
                         fontFamily: 'FigGrotesk',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
                         color: LakbayColors.tealDeep,
                       ),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () {
-                      widget.repo.setActiveNavIndex(3);
-                      Navigator.of(context).popUntil((r) => r.isFirst);
-                    },
-                    child: const Text('View album'),
-                  ),
-                  const SizedBox(width: 4),
-                  FilledButton.icon(
-                    onPressed: trip.isArchived
-                        ? null
-                        : () => showAddTripMemorySheet(
-                              context,
-                              repo: widget.repo,
-                              initialTrip: trip,
-                            ),
-                    icon: const Icon(Icons.add_a_photo_outlined, size: 16),
-                    label: const Text('Add memory'),
-                  ),
+                  if (tripMemories.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: LakbayColors.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${tripMemories.length} ${tripMemories.length == 1 ? 'photo' : 'photos'}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: LakbayColors.primaryDark,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               if (trip.isArchived)
@@ -2287,7 +2287,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   child: Text(
                     'Read-only archive.',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: LakbayColors.textSecondary,
                     ),
                   ),
@@ -2300,7 +2300,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                         ? 'Trip finished — capture your first memory from ${trip.title}!'
                         : 'Save photos and moments from ${trip.title} for your group.',
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 13.5,
+                      height: 1.35,
                       color: LakbayColors.textSecondary,
                     ),
                   ),
@@ -2318,17 +2319,17 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                       ),
                     ),
                   ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 SizedBox(
-                  height: 84,
+                  height: 88,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: tripMemories.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
                     itemBuilder: (context, idx) {
                       final m = tripMemories[idx];
                       return Container(
-                        width: 112,
+                        width: 120,
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: m.isOutbox
@@ -2383,6 +2384,31 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   ),
                 ),
               ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: trip.isArchived
+                        ? null
+                        : () => showAddTripMemorySheet(
+                              context,
+                              repo: widget.repo,
+                              initialTrip: trip,
+                            ),
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 17),
+                    label: const Text('Add memory'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () {
+                      widget.repo.setActiveNavIndex(3);
+                      Navigator.of(context).popUntil((r) => r.isFirst);
+                    },
+                    child: const Text('View album'),
+                  ),
+                ],
+              ),
             ],
           ),
         );

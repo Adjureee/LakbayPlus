@@ -472,12 +472,14 @@ class LakbayPdfTheme {
     PdfColor? statusBorder,
     List<String> pills = const [],
   }) {
+    final cleanPills = pills.where((p) => p.trim().isNotEmpty).toList();
     return pw.Container(
       width: double.infinity,
-      padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceXl),
+      padding: const pw.EdgeInsets.only(bottom: LakbayPdfTokens.spaceMd),
       decoration: pw.BoxDecoration(
-        gradient: LakbayPdfTokens.deepTealGradient,
-        borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusBanner),
+        border: pw.Border(
+          bottom: pw.BorderSide(color: LakbayPdfTokens.tealDeep, width: 1.5),
+        ),
       ),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -486,43 +488,48 @@ class LakbayPdfTheme {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              brandWordmark(fontSize: 13, lightText: true),
+              brandWordmark(fontSize: 12, lightText: false),
               if (statusLabel != null && statusLabel.trim().isNotEmpty)
                 statusBadge(
                   statusLabel,
-                  background: statusBg ?? LakbayPdfTokens.bannerPillBg,
-                  foreground: statusFg ?? LakbayPdfTokens.white,
-                  borderColor: statusBorder ?? LakbayPdfTokens.bannerPillBorder,
+                  background: statusBg == LakbayPdfTokens.bannerPillBg
+                      ? LakbayPdfTokens.primarySoft
+                      : (statusBg ?? LakbayPdfTokens.primarySoft),
+                  foreground: statusFg == LakbayPdfTokens.white
+                      ? LakbayPdfTokens.primaryDark
+                      : (statusFg ?? LakbayPdfTokens.primaryDark),
+                  borderColor: statusBorder == LakbayPdfTokens.bannerPillBorder
+                      ? LakbayPdfTokens.cardBorder
+                      : (statusBorder ?? LakbayPdfTokens.cardBorder),
                 ),
             ],
           ),
           pw.SizedBox(height: LakbayPdfTokens.spaceMd),
-          pw.Text(clean(title), style: styleHeroTitle()),
+          pw.Text(
+            clean(title),
+            style: styleHeroTitle(color: LakbayPdfTokens.tealDeep).copyWith(
+              fontSize: 22.0,
+            ),
+          ),
           if (subtitle.trim().isNotEmpty) ...[
             pw.SizedBox(height: LakbayPdfTokens.spaceXs),
             pw.Text(
               clean(subtitle),
               style: styleBody(
-                color: LakbayPdfTokens.bannerMutedText,
-                fontSize: 10.2,
+                color: LakbayPdfTokens.textSecondary,
+                fontSize: 10.0,
               ),
             ),
           ],
-          if (pills.isNotEmpty) ...[
-            pw.SizedBox(height: LakbayPdfTokens.spaceMd),
-            pw.Wrap(
-              spacing: LakbayPdfTokens.spaceXs + 2,
-              runSpacing: LakbayPdfTokens.spaceXs + 2,
-              children: [
-                for (final pill in pills)
-                  if (pill.trim().isNotEmpty)
-                    statusBadge(
-                      pill,
-                      background: LakbayPdfTokens.bannerPillBg,
-                      foreground: LakbayPdfTokens.white,
-                      borderColor: LakbayPdfTokens.bannerPillBorder,
-                    ),
-              ],
+          if (cleanPills.isNotEmpty) ...[
+            pw.SizedBox(height: LakbayPdfTokens.spaceSm),
+            pw.Text(
+              clean(cleanPills.join('  •  ')),
+              style: styleCaption(
+                color: LakbayPdfTokens.primary,
+                bold: true,
+                fontSize: 8.6,
+              ),
             ),
           ],
         ],
@@ -532,55 +539,65 @@ class LakbayPdfTheme {
 
   pw.Widget kpiRow(List<PdfKpiItem> items) {
     if (items.isEmpty) return pw.SizedBox.shrink();
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) pw.SizedBox(width: LakbayPdfTokens.spaceSm),
-          pw.Expanded(
-            child: pw.Container(
-              padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceMd),
-              decoration: pw.BoxDecoration(
-                color: LakbayPdfTokens.surfaceWhite,
-                borderRadius: pw.BorderRadius.circular(
-                  LakbayPdfTokens.radiusTile,
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.symmetric(vertical: LakbayPdfTokens.spaceSm + 2),
+      decoration: pw.BoxDecoration(
+        border: pw.Border(
+          bottom: pw.BorderSide(color: LakbayPdfTokens.cardBorder, width: 0.75),
+        ),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < items.length; i++)
+            pw.Expanded(
+              child: pw.Container(
+                padding: pw.EdgeInsets.only(
+                  left: i == 0 ? 0 : LakbayPdfTokens.spaceMd,
+                  right: i == items.length - 1 ? 0 : LakbayPdfTokens.spaceSm,
                 ),
-                border: pw.Border.all(
-                  color: LakbayPdfTokens.cardBorder,
-                  width: 0.8,
-                ),
-              ),
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    clean(items[i].label.toUpperCase()),
-                    style: styleMicro(color: LakbayPdfTokens.textMuted),
-                  ),
-                  pw.SizedBox(height: LakbayPdfTokens.spaceXs),
-                  pw.Text(
-                    clean(items[i].value),
-                    style: styleCardTitle(
-                      color: items[i].valueColor ?? LakbayPdfTokens.textPrimary,
-                    ),
-                  ),
-                  if (items[i].subtitle != null &&
-                      items[i].subtitle!.trim().isNotEmpty) ...[
-                    pw.SizedBox(height: 2),
+                decoration: i == 0
+                    ? null
+                    : pw.BoxDecoration(
+                        border: pw.Border(
+                          left: pw.BorderSide(
+                            color: LakbayPdfTokens.cardBorder,
+                            width: 0.6,
+                          ),
+                        ),
+                      ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
                     pw.Text(
-                      clean(items[i].subtitle!),
-                      style: styleCaption(
-                        color: LakbayPdfTokens.textSecondary,
-                        fontSize: 7.8,
+                      clean(items[i].label.toUpperCase()),
+                      style: styleMicro(color: LakbayPdfTokens.textMuted),
+                    ),
+                    pw.SizedBox(height: 3),
+                    pw.Text(
+                      clean(items[i].value),
+                      style: styleCardTitle(
+                        color: items[i].valueColor ?? LakbayPdfTokens.tealDeep,
                       ),
                     ),
+                    if (items[i].subtitle != null &&
+                        items[i].subtitle!.trim().isNotEmpty) ...[
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        clean(items[i].subtitle!),
+                        style: styleCaption(
+                          color: LakbayPdfTokens.textSecondary,
+                          fontSize: 7.8,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
         ],
-      ],
+      ),
     );
   }
 

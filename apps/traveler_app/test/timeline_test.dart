@@ -238,7 +238,7 @@ void main() {
     expect(find.text('Works'), findsOneWidget);
     expect(find.text('1 day · 2 places'), findsOneWidget);
     expect(find.text('1 passed'), findsOneWidget);
-    expect(find.text("2 can't verify"), findsOneWidget);
+    expect(find.text('2 details unconfirmed'), findsOneWidget);
     final line = tester.widget<Text>(find.byKey(const ValueKey('timeline-budget-line')));
     expect(line.data, contains('Costs we know: ₱200'));
     expect(line.data, contains('Not the full cost: 1 cost is unknown'));

@@ -102,6 +102,9 @@ class LakbayMapboxMap extends StatefulWidget {
   final RouteTrafficInfo? routeTraffic;
   final List<RoadRouteSegment> detailSegments;
   final String travelMode;
+  final double followLatOffset;
+  final ValueChanged<({bool isFlying, bool isPaused, bool canReplay})>?
+      onFlyRouteStateChanged;
 
   const LakbayMapboxMap({
     super.key,
@@ -137,6 +140,8 @@ class LakbayMapboxMap extends StatefulWidget {
     this.routeTraffic,
     this.detailSegments = const [],
     this.travelMode = 'driving',
+    this.followLatOffset = 0.0,
+    this.onFlyRouteStateChanged,
   });
 
   @override
@@ -199,8 +204,74 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
       (widget.routeTraffic?.isLive ?? false) &&
       (widget.routeTraffic?.hasCongestionData ?? false);
 
+  bool _followVehicle = false;
+  bool _flyPaused = false;
+  ({bool isFlying, bool isPaused, bool canReplay})? _lastFlyState;
+
+  void _notifyFlyState() {
+    final next = (
+      isFlying: _followVehicle && _trailController.isPlaying,
+      isPaused: _flyPaused,
+      canReplay: _trail.hasAnimatedTrail && _trailController.isSettled,
+    );
+    if (_lastFlyState == next) return;
+    _lastFlyState = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onFlyRouteStateChanged?.call(next);
+    });
+  }
+
+  /// Starts a synchronized vehicle-following Fly Route from the start of the trail.
+  bool startFlyRoute() {
+    if (!_trail.hasAnimatedTrail) return false;
+    _cameraAnimController.stop();
+    _followVehicle = true;
+    _flyPaused = false;
+    _trailController.replay();
+    _notifyFlyState();
+    return true;
+  }
+
+  /// Toggles pause/resume for the synchronized Fly Route animation.
+  void toggleFlyRoutePause() {
+    if (!_trail.hasAnimatedTrail) return;
+    if (_trailController.isPlaying) {
+      _trailController.pause();
+      _followVehicle = false;
+      _flyPaused = true;
+      _notifyFlyState();
+    } else if (_flyPaused && !_trailController.isSettled) {
+      _cameraAnimController.stop();
+      _followVehicle = true;
+      _flyPaused = false;
+      _trailController.play();
+      _notifyFlyState();
+    } else {
+      startFlyRoute();
+    }
+  }
+
   void _onTrailTick() {
     if (!mounted) return;
+    if (_followVehicle && _trailController.isPlaying) {
+      final pt = _trailController.currentPoint;
+      if (pt != null) {
+        final targetLat = pt.lat - widget.followLatOffset;
+        final targetLng = pt.lng;
+        final targetZoom = math.max(_zoom, 11.4);
+        setState(() {
+          _centerLat = _centerLat + (targetLat - _centerLat) * 0.18;
+          _centerLng = _centerLng + (targetLng - _centerLng) * 0.18;
+          _zoom = _zoom + (targetZoom - _zoom) * 0.12;
+        });
+      }
+    }
+    if (_trailController.isSettled && (_followVehicle || _flyPaused)) {
+      _followVehicle = false;
+      _flyPaused = false;
+    }
+    _notifyFlyState();
   }
 
   void replayTrail() => _trailController.replay();
@@ -443,6 +514,12 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   void _handleScaleStart(ScaleStartDetails details) {
     if (!widget.interactive) return;
     if (widget.followUser) widget.onFollowUserChanged?.call(false);
+    if (_followVehicle) {
+      _followVehicle = false;
+      _flyPaused = true;
+      _trailController.pause();
+      _notifyFlyState();
+    }
     _cameraAnimController.stop();
     _gestureStartZoom = _zoom;
     _prevFocalPoint = details.localFocalPoint;
@@ -493,6 +570,12 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   void _handlePointerScroll(PointerScrollEvent event, Size viewportSize) {
     if (!widget.interactive || event.scrollDelta.dy == 0) return;
     if (widget.followUser) widget.onFollowUserChanged?.call(false);
+    if (_followVehicle) {
+      _followVehicle = false;
+      _flyPaused = true;
+      _trailController.pause();
+      _notifyFlyState();
+    }
     _cameraAnimController.stop();
     final zoomStep = event.scrollDelta.dy < 0 ? 0.55 : -0.55;
     final newZoom = (_zoom + zoomStep).clamp(4.0, 17.5);

@@ -307,17 +307,18 @@ class TimelinePdfBuilder {
       widgets.add(
         pw.Container(
           width: double.infinity,
-          margin: const pw.EdgeInsets.only(bottom: LakbayPdfTokens.spaceSm),
-          padding: const pw.EdgeInsets.symmetric(
-            horizontal: LakbayPdfTokens.spaceMd,
-            vertical: LakbayPdfTokens.spaceSm + 2,
+          margin: const pw.EdgeInsets.only(
+            top: LakbayPdfTokens.spaceSm,
+            bottom: LakbayPdfTokens.spaceXs,
+          ),
+          padding: const pw.EdgeInsets.only(
+            left: LakbayPdfTokens.spaceSm,
+            bottom: LakbayPdfTokens.spaceXs + 2,
           ),
           decoration: pw.BoxDecoration(
-            color: LakbayPdfTokens.primarySoft,
-            borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusCard),
-            border: pw.Border.all(
-              color: LakbayPdfTokens.cardBorder,
-              width: 0.9,
+            border: pw.Border(
+              left: pw.BorderSide(color: LakbayPdfTokens.primary, width: 2.5),
+              bottom: pw.BorderSide(color: LakbayPdfTokens.cardBorder, width: 0.8),
             ),
           ),
           child: pw.Row(
@@ -337,7 +338,7 @@ class TimelinePdfBuilder {
               ),
               pw.Text(
                 '${day.items.length} ${day.items.length == 1 ? 'item' : 'items'}',
-                style: theme.styleCaption(color: LakbayPdfTokens.primaryDark),
+                style: theme.styleCaption(color: LakbayPdfTokens.textSecondary),
               ),
             ],
           ),
@@ -506,33 +507,24 @@ class TimelinePdfBuilder {
 
     return pw.Container(
       width: double.infinity,
-      margin: const pw.EdgeInsets.only(bottom: LakbayPdfTokens.spaceSm),
-      padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceMd),
+      padding: const pw.EdgeInsets.symmetric(vertical: LakbayPdfTokens.spaceSm),
       decoration: pw.BoxDecoration(
-        color: LakbayPdfTokens.surfaceWhite,
-        borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusCard),
-        border: pw.Border.all(color: LakbayPdfTokens.cardBorder, width: 0.8),
+        border: pw.Border(
+          bottom: pw.BorderSide(color: LakbayPdfTokens.cardBorder, width: 0.6),
+        ),
       ),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Container(
+          pw.SizedBox(
             width: 82,
-            padding: const pw.EdgeInsets.symmetric(
-              horizontal: LakbayPdfTokens.spaceXs + 2,
-              vertical: LakbayPdfTokens.spaceXs,
-            ),
-            decoration: pw.BoxDecoration(
-              color: LakbayPdfTokens.primarySoft,
-              borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusTag),
-            ),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
                   theme.clean(range),
                   style: theme.styleCaption(
-                    color: LakbayPdfTokens.primaryDark,
+                    color: LakbayPdfTokens.tealDeep,
                     bold: true,
                   ),
                 ),
@@ -541,7 +533,7 @@ class TimelinePdfBuilder {
                   pw.Text(
                     theme.clean(length),
                     style: theme.styleMicro(
-                      color: LakbayPdfTokens.textSecondary,
+                      color: LakbayPdfTokens.textMuted,
                       bold: false,
                     ),
                   ),
@@ -549,7 +541,14 @@ class TimelinePdfBuilder {
               ],
             ),
           ),
-          pw.SizedBox(width: LakbayPdfTokens.spaceMd),
+          pw.Container(
+            width: 1.5,
+            height: 22,
+            margin: const pw.EdgeInsets.only(right: 10, top: 2),
+            color: item.kind == 'visit'
+                ? LakbayPdfTokens.primary
+                : LakbayPdfTokens.cardBorder,
+          ),
           pw.Expanded(
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -561,16 +560,17 @@ class TimelinePdfBuilder {
                       child: pw.Text(
                         theme.clean(item.label),
                         style: item.kind == 'visit'
-                            ? theme.styleCardTitle()
+                            ? theme.styleCardTitle(color: LakbayPdfTokens.tealDeep)
                             : theme.styleBody(bold: false),
                       ),
                     ),
                     pw.SizedBox(width: LakbayPdfTokens.spaceXs),
-                    theme.statusBadge(
-                      '[$basis]',
-                      background: basisStyle.bg,
-                      foreground: basisStyle.fg,
-                      borderColor: basisStyle.border,
+                    pw.Text(
+                      theme.clean('[$basis]'),
+                      style: theme.styleMicro(
+                        color: basisStyle.fg,
+                        bold: true,
+                      ),
                     ),
                   ],
                 ),
