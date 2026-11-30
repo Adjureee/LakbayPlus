@@ -916,7 +916,7 @@ void main() {
           find.text('Archived trips are read-only for new memories.'),
           findsOneWidget,
         );
-        expect(find.text('Mark Trip as Completed'), findsNothing);
+        expect(find.byKey(const ValueKey('trip-status-completed')), findsNothing);
       },
     );
 
@@ -943,7 +943,7 @@ void main() {
         );
         await pumpBounded(tester);
 
-        final completeBtn = find.text('Mark Trip as Completed');
+        final completeBtn = find.byKey(const ValueKey('trip-status-completed'));
         expect(completeBtn, findsOneWidget);
         await tester.ensureVisible(completeBtn);
         await tester.tap(completeBtn);
@@ -977,7 +977,7 @@ void main() {
         );
         await pumpBounded(tester);
 
-        final completeBtn = find.text('Mark Trip as Completed');
+        final completeBtn = find.byKey(const ValueKey('trip-status-completed'));
         expect(completeBtn, findsOneWidget);
         await tester.ensureVisible(completeBtn);
         await tester.tap(completeBtn);

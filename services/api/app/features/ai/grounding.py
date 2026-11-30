@@ -387,6 +387,15 @@ def ground_figures(
     return text, removed
 
 
+_MISSING_CARD_CLAIM = re.compile(
+    r"\b(?:couldn['’]?t|could not|can['’]?t|cannot|unable to|didn['’]?t|did not)\s+"
+    r"(?:locate|find|add|see)\b|"
+    r"\b(?:not|isn['’]?t|is not|aren['’]?t|are not)\s+(?:in\s+(?:our|the)\s+catalog|listed)\b|"
+    r"\bif\s+it['’]?s\s+listed\b",
+    re.I,
+)
+
+
 def align_text_with_cards(
     reply: str,
     *,
@@ -428,18 +437,48 @@ def align_text_with_cards(
             groups.setdefault(frozenset(_distinctive(name)), []).append(place_id)
         return any(all(i not in visible for i in members) for members in groups.values())
 
+    def contradicts_cards(sentence: str) -> bool:
+        if not card_ids or not _MISSING_CARD_CLAIM.search(sentence):
+            return False
+        named = mentioned_place_ids(sentence, cards)
+        if named:
+            return True
+        lower = sentence.lower()
+        return "catalog" in lower or "if it's listed" in lower or "if it’s listed" in lower
+
     def drop(sentence: str) -> bool:
-        if card_ids and (stray_names(sentence) or count_differs(sentence)):
+        if card_ids and (
+            stray_names(sentence)
+            or count_differs(sentence)
+            or contradicts_cards(sentence)
+        ):
             return True
         return not_davao and bool(_FROM_DAVAO.search(sentence))
 
     text, removed = filter_sentences(reply, drop)
     if not removed:
         return reply
-    if text:
-        return text
     if cards:
         names = [name.strip() for _, name in cards]
         shown = ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else names[0]
-        return f"Here are {len(names)} places that match what you asked for: {shown}."
+        remaining_sentences = [
+            s for line in text.split("\n") for s in _SENTENCE_END.split(line) if s.strip()
+        ]
+        only_questions = bool(remaining_sentences) and all(
+            s.rstrip().endswith("?") for s in remaining_sentences
+        )
+        if not text:
+            if len(names) == 1:
+                return f"Here is {shown} from our catalog — tap + Add on the card below to include it in your plan."
+            return f"Here are {len(names)} places that match what you asked for: {shown}."
+        if only_questions:
+            lead = (
+                f"Here is {shown} from our catalog — tap + Add on the card below to include it in your plan."
+                if len(names) == 1
+                else f"Here are {len(names)} places from our catalog: {shown}."
+            )
+            return f"{lead} {text}"
+        return text
+    if text:
+        return text
     return f"I don't have travel times from {origin_label} for that yet."

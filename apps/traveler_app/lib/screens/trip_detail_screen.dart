@@ -1335,6 +1335,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           : LakbayColors.primary;
       return Expanded(
         child: InkWell(
+          key: ValueKey('trip-status-$key'),
           borderRadius: BorderRadius.circular(10),
           onTap: (_updatingStatus || trip.isArchived)
               ? null
@@ -1434,47 +1435,22 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   color: LakbayColors.textSecondary,
                 ),
               ),
-              if (!trip.isArchived)
-                if (trip.isCompleted)
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                    ),
-                    onPressed:
-                        _updatingStatus ? null : () => _reopenTrip(trip),
-                    icon: const Icon(Icons.replay_rounded, size: 15),
-                    label: Text(
-                      _updatingStatus ? 'Updating...' : 'Reopen Trip',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  )
-                else
-                  FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                    ),
-                    onPressed: _updatingStatus
-                        ? null
-                        : () => _confirmAndCompleteTrip(trip),
-                    icon: const Icon(
-                      Icons.check_circle_outline_rounded,
-                      size: 15,
-                    ),
-                    label: Text(
-                      _updatingStatus
-                          ? 'Updating...'
-                          : 'Mark Trip as Completed',
-                      style: const TextStyle(fontSize: 12),
+              if (!trip.isArchived && trip.isCompleted)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
                     ),
                   ),
+                  onPressed: _updatingStatus ? null : () => _reopenTrip(trip),
+                  icon: const Icon(Icons.replay_rounded, size: 15),
+                  label: Text(
+                    _updatingStatus ? 'Updating...' : 'Reopen Trip',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
             ],
           ),
         ],

@@ -29,6 +29,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   static const List<String> _filters = [
     'All',
+    'Saved',
     'Davao City',
     'Samal',
     'Davao Oriental',
@@ -38,6 +39,39 @@ class _ExploreScreenState extends State<ExploreScreen> {
     'Davao Occidental',
     'City Guides',
   ];
+
+  void _toggleBucketListWithFeedback(ExploreTrip trip) {
+    widget.repo.toggleBucketListTrip(trip.id);
+    final saved = widget.repo.isTripInBucketList(trip.id);
+    setState(() {});
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: LakbayColors.tealDeep,
+          content: Text(
+            saved
+                ? 'Saved "${trip.title}" to Bucket List'
+                : 'Removed "${trip.title}" from Bucket List',
+          ),
+          action: saved && _selectedFilter != 'Saved'
+              ? SnackBarAction(
+                  label: 'View',
+                  textColor: LakbayColors.cocoaOrange,
+                  onPressed: () {
+                    if (mounted) {
+                      setState(() {
+                        _isMapView = false;
+                        _selectedFilter = 'Saved';
+                      });
+                    }
+                  },
+                )
+              : null,
+        ),
+      );
+  }
 
   void _openExploreTrip(ExploreTrip explore) {
     showDestinationOverviewSheet(
@@ -236,7 +270,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
           !t.regionName.toLowerCase().contains(_searchQuery.toLowerCase())) {
         return false;
       }
-      if (_selectedFilter != 'All' && _selectedFilter != 'City Guides') {
+      if (_selectedFilter == 'Saved') {
+        if (!widget.repo.isTripInBucketList(t.id)) return false;
+      } else if (_selectedFilter != 'All' && _selectedFilter != 'City Guides') {
         return t.regionName
                 .toLowerCase()
                 .contains(_selectedFilter.toLowerCase()) ||
@@ -804,6 +840,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   bool _matchesSectionFilter(DiscoverySection section) {
     if (_selectedFilter == 'All') return true;
+    if (_selectedFilter == 'Saved') {
+      return widget.repo
+          .tripsForSection(section)
+          .any((t) => widget.repo.isTripInBucketList(t.id));
+    }
     final lowerFilter = _selectedFilter.toLowerCase();
     return section.id.toLowerCase().contains(lowerFilter) ||
         section.title.toLowerCase().contains(lowerFilter);
@@ -1033,18 +1074,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
               top: 10,
               right: 10,
               child: IconButton.filled(
+                tooltip: isBucketed
+                    ? 'Remove from Bucket List'
+                    : 'Save to Bucket List',
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.black.withValues(alpha: 0.35),
                 ),
-                onPressed: () {
-                  widget.repo.toggleBucketListTrip(trip.id);
-                  setState(() {});
-                },
+                onPressed: () => _toggleBucketListWithFeedback(trip),
                 icon: Icon(
                   isBucketed
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
-                  color: isBucketed ? LakbayColors.primary : Colors.white,
+                  color: isBucketed ? LakbayColors.cocoaOrange : Colors.white,
                 ),
               ),
             ),
@@ -1121,7 +1162,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _buildDiscoverySectionCarousel(DiscoverySection section) {
-    final trips = widget.repo.tripsForSection(section);
+    final allTrips = widget.repo.tripsForSection(section);
+    final trips = _selectedFilter == 'Saved'
+        ? allTrips.where((t) => widget.repo.isTripInBucketList(t.id)).toList()
+        : allTrips;
     if (trips.isEmpty) return const SizedBox.shrink();
 
     return Padding(
@@ -1248,16 +1292,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                     ),
                                     const SizedBox(width: 2),
                                     IconButton(
-                                      onPressed: () {
-                                        widget.repo.toggleBucketListTrip(trip.id);
-                                        setState(() {});
-                                      },
+                                      tooltip: isBucketed
+                                          ? 'Remove from Bucket List'
+                                          : 'Save to Bucket List',
+                                      onPressed: () =>
+                                          _toggleBucketListWithFeedback(trip),
                                       icon: Icon(
                                         isBucketed
                                             ? Icons.favorite_rounded
                                             : Icons.favorite_border_rounded,
                                         color: isBucketed
-                                            ? LakbayColors.primary
+                                            ? LakbayColors.cocoaOrange
                                             : Colors.white,
                                         size: 20,
                                       ),

@@ -393,12 +393,78 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     }
   }
 
+  Timer? _flyRouteTimer;
+  bool _isFlyingRoute = false;
+  int _flyRouteCursor = 0;
+
   @override
   void dispose() {
+    _flyRouteTimer?.cancel();
     widget.repo.removeListener(_onRepoChanged);
     if (_liveTracking) widget.repo.stopLiveTracking();
     _sheetController.dispose();
     super.dispose();
+  }
+
+  void _stopFlyRoute() {
+    _flyRouteTimer?.cancel();
+    _flyRouteTimer = null;
+    if (_isFlyingRoute && mounted) {
+      setState(() => _isFlyingRoute = false);
+    }
+  }
+
+  void _toggleFlyRoute() {
+    if (_isFlyingRoute) {
+      _stopFlyRoute();
+      return;
+    }
+    final stops = <(String, int, double, double)>[];
+    for (final day in _activeTrip.days) {
+      if (day.isContinuationDay) continue;
+      final nonStay = day.stops.where((s) => s.category != 'stay').toList();
+      if (nonStay.isEmpty) {
+        stops.add(('day_${day.dayNumber}', day.dayNumber, day.lat, day.lng));
+      } else {
+        for (var i = 0; i < nonStay.length; i++) {
+          stops.add((
+            'stop_${day.dayNumber}_$i',
+            day.dayNumber,
+            nonStay[i].lat,
+            nonStay[i].lng,
+          ));
+        }
+      }
+    }
+    if (stops.isEmpty) return;
+
+    _flyRouteCursor = 0;
+    setState(() => _isFlyingRoute = true);
+
+    void visitCurrent() {
+      if (!mounted || !_isFlyingRoute) return;
+      final (markerId, dayNum, lat, lng) = stops[_flyRouteCursor];
+      _focusStop(
+        markerId: markerId,
+        dayNumber: dayNum,
+        lat: lat,
+        lng: lng,
+      );
+      _flyRouteCursor++;
+      if (_flyRouteCursor >= stops.length) {
+        _flyRouteTimer?.cancel();
+        _flyRouteTimer = Timer(const Duration(milliseconds: 2200), _stopFlyRoute);
+      }
+    }
+
+    visitCurrent();
+    if (stops.length > 1) {
+      final stepMs = MediaQuery.disableAnimationsOf(context) ? 1200 : 2400;
+      _flyRouteTimer = Timer.periodic(
+        Duration(milliseconds: stepMs),
+        (_) => visitCurrent(),
+      );
+    }
   }
 
   /// "2.4 km · ~6 min left" from the live position along the drawn route.
@@ -692,7 +758,11 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       _mapKey.currentState?.seekTrailToDay(dayNumber);
     }
     if (flyToPin && lat != null && lng != null) {
-      _mapKey.currentState?.flyTo(lat, lng, zoom: 11.8);
+      // On mobile viewports, nudge camera slightly south so the focused pin
+      // lands in the visible map canvas above the bottom itinerary sheet.
+      final isCompact = MediaQuery.sizeOf(context).width < 900;
+      final targetLat = isCompact ? lat - 0.012 : lat;
+      _mapKey.currentState?.flyTo(targetLat, lng, zoom: 11.8);
     }
   }
 
@@ -2416,15 +2486,64 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(44),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Row(
-              children: [
-                _buildTravelModeDropdown(),
-                if (_travelMode == 'public_transport') ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Container(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(
+                children: [
+                  _buildTravelModeDropdown(),
+                  if (waypoints.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    InkWell(
+                      key: const ValueKey('fly-route-btn'),
+                      onTap: _toggleFlyRoute,
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _isFlyingRoute
+                              ? LakbayColors.cocoaOrange
+                              : Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: _isFlyingRoute
+                                ? Colors.white.withValues(alpha: 0.5)
+                                : Colors.white.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _isFlyingRoute
+                                  ? Icons.stop_rounded
+                                  : Icons.flight_takeoff_rounded,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _isFlyingRoute ? 'Stop' : 'Fly Route',
+                              style: const TextStyle(
+                                fontFamily: 'FigGrotesk',
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_travelMode == 'public_transport') ...[
+                    const SizedBox(width: 8),
+                    Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
@@ -2444,9 +2563,9 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

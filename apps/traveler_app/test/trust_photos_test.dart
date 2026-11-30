@@ -24,7 +24,7 @@ void main() {
       expect(placeKindFor('Cultural and Historical Landmark'), PlaceKind.culture);
       expect(placeKindFor('museum'), PlaceKind.culture);
       expect(placeKindFor('Garden / Eco-Park'), PlaceKind.nature);
-      expect(placeKindFor('Cafe/ Restaurant'), PlaceKind.stay);
+      expect(placeKindFor('Cafe/ Restaurant'), PlaceKind.food);
       expect(placeKindFor('resort'), PlaceKind.stay);
     });
 

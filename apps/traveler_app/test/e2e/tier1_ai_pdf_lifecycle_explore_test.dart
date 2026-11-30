@@ -484,7 +484,7 @@ void main() {
         );
         await pumpBounded(tester);
 
-        final completeBtn = find.text('Mark Trip as Completed');
+        final completeBtn = find.byKey(const ValueKey('trip-status-completed'));
         expect(completeBtn, findsOneWidget);
         await tester.ensureVisible(completeBtn);
         await tester.tap(completeBtn);
@@ -561,7 +561,7 @@ void main() {
         );
         await pumpBounded(tester);
 
-        expect(find.textContaining('Mark Trip as Completed'), findsWidgets);
+        expect(find.byKey(const ValueKey('trip-status-completed')), findsOneWidget);
         // Non-blocking: Budget & PDF remains directly interactive.
         expect(find.text('Budget & PDF'), findsOneWidget);
       },

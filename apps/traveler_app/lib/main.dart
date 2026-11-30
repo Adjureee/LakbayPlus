@@ -219,19 +219,27 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       bottomNavigationBar: ValueListenableBuilder<bool>(
         valueListenable: widget.repo.chatNavHidden,
         builder: (context, chatHidden, child) {
-          final hidden = chatHidden && selectedIndex == 2;
+          final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+          final hidden = keyboardOpen || (chatHidden && selectedIndex == 2);
           final reduce = MediaQuery.disableAnimationsOf(context);
           return IgnorePointer(
             ignoring: hidden,
-            child: AnimatedSlide(
-              offset: hidden ? const Offset(0, 1.3) : Offset.zero,
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+            child: AnimatedAlign(
+              alignment: Alignment.topCenter,
+              heightFactor: hidden ? 0.0 : 1.0,
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
-              child: AnimatedOpacity(
-                opacity: hidden ? 0 : 1,
+              child: AnimatedSlide(
+                offset: hidden ? const Offset(0, 1.4) : Offset.zero,
                 duration:
-                    reduce ? Duration.zero : const Duration(milliseconds: 160),
-                child: child,
+                    reduce ? Duration.zero : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: AnimatedOpacity(
+                  opacity: hidden ? 0 : 1,
+                  duration:
+                      reduce ? Duration.zero : const Duration(milliseconds: 160),
+                  child: child,
+                ),
               ),
             ),
           );

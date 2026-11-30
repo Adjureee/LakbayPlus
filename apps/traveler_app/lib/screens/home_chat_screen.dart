@@ -860,22 +860,35 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         // take the bar's place while the bar is hidden.
         ValueListenableBuilder<bool>(
           valueListenable: widget.repo.chatNavHidden,
-          builder: (context, navHidden, child) => AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            margin: EdgeInsets.fromLTRB(16, 4, 16, navHidden ? 16 : 90),
-            child: child,
-          ),
+          builder: (context, navHidden, child) {
+            final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+            final dockToBottom = navHidden || keyboardOpen;
+            return AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              margin: EdgeInsets.fromLTRB(
+                14,
+                4,
+                14,
+                dockToBottom ? 12 : 84,
+              ),
+              child: child,
+            );
+          },
           child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.96),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: LakbayColors.cardBorder,
+              width: 1,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.2),
-                blurRadius: 16,
+                color: Colors.black.withValues(alpha: 0.16),
+                blurRadius: 14,
                 offset: const Offset(0, 4),
               ),
             ],

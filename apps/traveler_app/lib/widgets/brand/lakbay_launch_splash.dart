@@ -52,7 +52,9 @@ class _LakbayLaunchSplashState extends State<LakbayLaunchSplash> {
       });
       return;
     }
-    if (kIsWeb) {
+    final isWidgetTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (kIsWeb || isWidgetTest) {
       _useStaticFallback = true;
       _scheduleFinish(const Duration(milliseconds: 1100));
       return;
@@ -144,32 +146,36 @@ class _LakbayLaunchSplashState extends State<LakbayLaunchSplash> {
                             : 1.0,
                         child: VideoPlayer(_videoController!),
                       )
-                    : Column(
-                        key: const ValueKey('lakbay-launch-vehicle'),
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Image.asset(
-                            _logoAsset,
-                            width: 112,
-                            height: 112,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Icon(
-                              Icons.explore_rounded,
-                              size: 64,
-                              color: LakbayColors.primary,
-                            ),
+                    : _useStaticFallback
+                        ? Column(
+                            key: const ValueKey('lakbay-launch-vehicle'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Image.asset(
+                                _logoAsset,
+                                width: 112,
+                                height: 112,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => const Icon(
+                                  Icons.explore_rounded,
+                                  size: 64,
+                                  color: LakbayColors.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: LakbayBrandWordmark(
+                                  fontSize: 28,
+                                  lightText: false,
+                                  showTagline: true,
+                                ),
+                              ),
+                            ],
+                          )
+                        : const SizedBox.shrink(
+                            key: ValueKey('lakbay-launch-loading-canvas'),
                           ),
-                          const SizedBox(height: 14),
-                          const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: LakbayBrandWordmark(
-                              fontSize: 28,
-                              lightText: false,
-                              showTagline: true,
-                            ),
-                          ),
-                        ],
-                      ),
               ),
             ),
           ),

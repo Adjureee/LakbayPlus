@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.exceptions import LakbayAPIError
 from app.features.destinations.models import Destination
+from app.features.routes.davao_terminals import nearest_terminal
 from app.features.routes.ordering import (
     EXACT_ORDER_MAX_STOPS,
     exact_order,
@@ -117,6 +118,37 @@ class RouteService:
         self.osrm_client = osrm_client
         self.google_routes_client = google_routes_client
 
+    async def _public_transport_response(
+        self,
+        *,
+        stops: list[RoutePlanStop],
+        use_live_traffic: bool,
+        base_warnings: list[str],
+    ) -> RouteSummaryResponse:
+        warnings = list(base_warnings)
+        if len(stops) >= 2:
+            origin_hub = nearest_terminal(
+                stops[0].lat, stops[0].lng, hub_type="bus_terminal",
+            )
+            dest_hub = nearest_terminal(
+                stops[-1].lat, stops[-1].lng, hub_type="bus_terminal",
+            )
+            if origin_hub and dest_hub and origin_hub.id != dest_hub.id:
+                warnings.append(
+                    f"Nearest highway bus corridor: {origin_hub.short_name} -> "
+                    f"{dest_hub.short_name} (local transfers estimated)."
+                )
+        return self._apply_traffic_metadata(
+            _estimated_response(
+                travel_mode="public_transport",
+                stops=stops,
+                route_provider="stored_transportation_estimate",
+                warnings=warnings,
+            ),
+            use_live_traffic=use_live_traffic,
+            road_results=[],
+        )
+
     async def preview_route(
         self,
         data: RoutePreviewRequest,
@@ -136,18 +168,13 @@ class RouteService:
             return await self._multimodal_route(data, route_stops)
 
         if data.travel_mode == "public_transport":
-            return self._apply_traffic_metadata(
-                _estimated_response(
-                    travel_mode=data.travel_mode,
-                    stops=route_stops,
-                    route_provider="stored_transportation_estimate",
-                    warnings=[
-                        "Public transit times are estimates. For fares, see the "
-                        "transport rates listed for the place.",
-                    ],
-                ),
+            return await self._public_transport_response(
+                stops=route_stops,
                 use_live_traffic=data.use_live_traffic,
-                road_results=[],
+                base_warnings=[
+                    "Public transit times are estimates. For fares, see the "
+                    "transport rates listed for the place.",
+                ],
             )
 
         if len(route_stops) <= 1:
@@ -201,20 +228,15 @@ class RouteService:
                 stops, preserve_first=preserve_first, roundtrip=data.return_to_origin,
             )
             route_stops = _append_return_stop(ordered_stops, data.return_to_origin)
-
-            response = self._apply_traffic_metadata(
-                _with_order_method(_estimated_response(
-                    travel_mode=data.travel_mode,
-                    stops=route_stops,
-                    route_provider="stored_transportation_estimate",
-                    warnings=[
-                        "Public transit stop order is estimated from the places' "
-                        "locations.",
-                    ],
-                ), "nearest_neighbor_2opt"),
+            base_resp = await self._public_transport_response(
+                stops=route_stops,
                 use_live_traffic=data.use_live_traffic,
-                road_results=[],
+                base_warnings=[
+                    "Public transit stop order is estimated from the places' "
+                    "locations.",
+                ],
             )
+            response = _with_order_method(base_resp, "nearest_neighbor_2opt")
             return self._attach_skipped(response, skipped_ids, skipped_warnings)
 
         if len(stops) <= 1:

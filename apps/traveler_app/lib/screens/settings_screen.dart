@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../models/travel_models.dart';
 import '../services/location_service.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
@@ -71,7 +72,7 @@ class SettingsScreen extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
                     children: [
-                      const _SectionHeader('PREFERENCES'),
+                      const _SectionHeader('TRAVEL & MAP'),
                       _SettingsItemCard(
                         icon: Icons.tune_rounded,
                         title: 'Preferences',
@@ -79,16 +80,28 @@ class SettingsScreen extends StatelessWidget {
                         onTap: () => _showPreferencesSheet(context),
                       ),
                       _SettingsItemCard(
-                        icon: Icons.translate_rounded,
-                        title: 'Language',
-                        trailingText: repo.languageDisplayName,
-                        onTap: () => _showLanguageSheet(context),
+                        icon: Icons.directions_car_outlined,
+                        title: 'Default travel mode',
+                        trailingText: _travelModeLabel(repo.preferredTravelMode),
+                        onTap: () => _showTravelModeSheet(context),
                       ),
                       _SettingsItemCard(
-                        icon: Icons.auto_awesome_outlined,
-                        title: 'AI language',
-                        trailingText: repo.aiLanguageDisplayName,
-                        onTap: () => _showAiLanguageSheet(context),
+                        icon: Icons.layers_outlined,
+                        title: 'Map style',
+                        trailingText: repo.activeMapStyle.title,
+                        onTap: () => _showMapStyleSheet(context),
+                      ),
+                      _SettingsToggleCard(
+                        icon: Icons.traffic_rounded,
+                        title: 'Live traffic overlay',
+                        subtitle: repo.canToggleLiveTraffic
+                            ? 'Show current traffic conditions on driving routes.'
+                            : 'Unavailable on Satellite view — switch map style first.',
+                        value: repo.showLiveTraffic,
+                        onChanged: (enabled) {
+                          if (!repo.canToggleLiveTraffic) return;
+                          repo.setLiveTrafficEnabled(enabled);
+                        },
                       ),
                       _SettingsItemCard(
                         icon: Icons.attach_money_rounded,
@@ -104,6 +117,22 @@ class SettingsScreen extends StatelessWidget {
                             : 'Fahrenheit (°F)',
                         onTap: () => _showTemperatureSheet(context),
                       ),
+                      const SizedBox(height: 16),
+                      const _SectionHeader('AI & LANGUAGE'),
+                      _SettingsItemCard(
+                        icon: Icons.translate_rounded,
+                        title: 'Language',
+                        trailingText: repo.languageDisplayName,
+                        onTap: () => _showLanguageSheet(context),
+                      ),
+                      _SettingsItemCard(
+                        icon: Icons.auto_awesome_outlined,
+                        title: 'AI language',
+                        trailingText: repo.aiLanguageDisplayName,
+                        onTap: () => _showAiLanguageSheet(context),
+                      ),
+                      const SizedBox(height: 16),
+                      const _SectionHeader('PERMISSIONS & PRIVACY'),
                       _SettingsToggleCard(
                         icon: Icons.notifications_none_rounded,
                         title: 'Notifications',
@@ -165,7 +194,24 @@ class SettingsScreen extends StatelessWidget {
                       ),
 
                       const SizedBox(height: 16),
-                      const _SectionHeader('APP'),
+                      const _SectionHeader('DATA & ACCOUNT'),
+                      _SettingsItemCard(
+                        icon: Icons.sync_rounded,
+                        title: 'Refresh Davao catalog',
+                        trailingText: '${repo.allTrips.length} places',
+                        onTap: () async {
+                          await repo.syncCatalogWithApi();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Catalog synced (${repo.allTrips.length} Davao Region places).',
+                              ),
+                              backgroundColor: LakbayColors.tealDeep,
+                            ),
+                          );
+                        },
+                      ),
                       if (_showDebugDiagnostics)
                         _SettingsItemCard(
                           icon: Icons.developer_mode_rounded,
@@ -264,6 +310,123 @@ class SettingsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  String _travelModeLabel(String mode) {
+    switch (mode) {
+      case 'public_transport':
+        return 'Public transit';
+      case 'walking':
+        return 'Walking';
+      case 'cycling':
+        return 'Cycling';
+      default:
+        return 'Private car';
+    }
+  }
+
+  void _showTravelModeSheet(BuildContext context) {
+    const modes = [
+      ('driving', 'Private car', Icons.directions_car_filled_rounded),
+      ('public_transport', 'Public transit', Icons.directions_bus_rounded),
+      ('walking', 'Walking', Icons.directions_walk_rounded),
+      ('cycling', 'Cycling', Icons.directions_bike_rounded),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Default Travel Mode',
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final (mode, label, icon) in modes)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(icon, color: LakbayColors.tealDeep),
+                  title: Text(label),
+                  trailing: repo.preferredTravelMode == mode
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: LakbayColors.primary,
+                        )
+                      : null,
+                  onTap: () {
+                    repo.setPreferredTravelMode(mode);
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showMapStyleSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Map Style',
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final preset in MapboxStylePreset.values)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.map_outlined,
+                    color: LakbayColors.tealDeep,
+                  ),
+                  title: Text(preset.title),
+                  subtitle: Text(preset.subtitle),
+                  trailing: repo.activeMapStyle == preset
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: LakbayColors.primary,
+                        )
+                      : null,
+                  onTap: () {
+                    repo.setMapboxStyle(preset);
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

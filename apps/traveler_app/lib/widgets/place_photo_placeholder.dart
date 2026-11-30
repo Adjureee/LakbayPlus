@@ -44,6 +44,11 @@ class PlacePhotoPlaceholder extends StatelessWidget {
             const Color(0xFFC08A5B),
             const Color(0xFF8A5A3C),
           ),
+        PlaceKind.food => (
+            Icons.restaurant_rounded,
+            const Color(0xFFD66F29),
+            const Color(0xFFA94F18),
+          ),
         PlaceKind.stay => (
             Icons.hotel_rounded,
             const Color(0xFFD98C6A),

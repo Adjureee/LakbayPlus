@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
 from app.db.session import get_db_session
+from app.features.routes.davao_terminals import serialize_terminals
 from app.features.routes.dependencies import enforce_route_request_limit
 from app.features.routes.schemas import (
     RouteOptimizeRequest,
@@ -20,6 +21,16 @@ from app.integrations.google_routes.client import (
 from app.integrations.osrm.client import OSRMClient, get_osrm_client
 
 router = APIRouter(prefix="/routes", tags=["routes"])
+
+
+@router.get(
+    "/terminals",
+    status_code=status.HTTP_200_OK,
+    summary="List verified Davao Region bus terminals and ferry-bus hubs",
+)
+async def list_davao_transit_terminals() -> dict[str, object]:
+    items = serialize_terminals()
+    return {"items": items, "total": len(items)}
 
 
 @router.post(

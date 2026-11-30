@@ -278,7 +278,7 @@ void main() {
           wrapE2eApp(TripDetailScreen(trip: savedTrip, repo: repo)),
         );
         await pumpBounded(tester);
-        final completeBtn = find.text('Mark Trip as Completed');
+        final completeBtn = find.byKey(const ValueKey('trip-status-completed'));
         expect(completeBtn, findsOneWidget);
         await tester.ensureVisible(completeBtn);
         await tester.tap(completeBtn);

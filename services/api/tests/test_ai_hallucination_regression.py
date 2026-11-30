@@ -303,3 +303,29 @@ def test_scrub_itinerary_options_scopes_claims_and_fees_per_activity_destination
     assert "800" not in tip
     assert "could not be verified" not in tip.lower()
 
+
+
+def test_align_text_with_cards_blocks_sky_deck_contradiction() -> None:
+    """When a catalog card is shown (e.g. Sky Deck Garden Cafe and Restaurant),
+    contradictory LLM text claiming it couldn't be located in the catalog must
+    be stripped and replaced with a grounded card confirmation."""
+    from app.features.ai.grounding import align_text_with_cards
+
+    cards = [(46, "Sky Deck Garden Cafe and Restaurant")]
+    reply = (
+        "I couldn't locate Sky Deck Garden Cafe and Restaurant in our catalog, "
+        "so I can't add it right now. Would you like to browse the available "
+        "cafe/restaurant spots (including any Sky Deck if it's listed)? "
+        "Also, how many people are joining?"
+    )
+    cleaned = align_text_with_cards(
+        reply,
+        cards=cards,
+        allowed_ids={46},
+        catalog=cards,
+        origin_label="Panabo",
+    )
+    assert "couldn't locate" not in cleaned.lower()
+    assert "if it's listed" not in cleaned.lower()
+    assert "Sky Deck Garden Cafe and Restaurant" in cleaned
+    assert "tap + add" in cleaned.lower()

@@ -629,6 +629,9 @@ class _TripBudgetAndPdfSheet extends StatefulWidget {
 class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
   final _titleCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
+  final _budgetCtrl = TextEditingController();
+  double? _customBudgetPhp;
+  bool _savingBudget = false;
   String _category = 'meals';
   bool _ageWeightedSplit = true;
   int _adults = 2;
@@ -671,7 +674,28 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
   void dispose() {
     _titleCtrl.dispose();
     _amountCtrl.dispose();
+    _budgetCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveManualBudget() async {
+    final parsed = double.tryParse(_budgetCtrl.text.trim().replaceAll(',', ''));
+    if (parsed == null || parsed <= 0) {
+      setState(() => _bannerMsg = 'Enter a valid budget amount in ₱.');
+      return;
+    }
+    setState(() {
+      _savingBudget = true;
+      _bannerMsg = null;
+    });
+    final updated = widget.trip.copyWith(backendBudgetPhp: parsed);
+    widget.repo.updateTripDetails(updated);
+    if (!mounted) return;
+    setState(() {
+      _customBudgetPhp = parsed;
+      _savingBudget = false;
+    });
+    await _load();
   }
 
   Future<void> _load() async {
@@ -806,17 +830,24 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final budgetPhp = _summary?.totalBudget ??
+    final budgetPhp = _customBudgetPhp ??
+        _summary?.totalBudget ??
         widget.trip.backendBudgetPhp ??
         (widget.trip.totalEstimatedCostUsd * 57.0);
     final spentPhp = _summary?.totalSpent ??
         _expenses.fold<double>(0.0, (sum, e) => sum + e.amount);
-    final pctUsed =
-        _summary?.percentUsed ?? (budgetPhp > 0 ? (spentPhp / budgetPhp) * 100 : 0.0);
-    final alertLevel = _summary?.budgetAlertLevel ??
-        (pctUsed > 100
+    final pctUsed = _customBudgetPhp != null
+        ? (budgetPhp > 0 ? (spentPhp / budgetPhp) * 100 : 0.0)
+        : (_summary?.percentUsed ??
+            (budgetPhp > 0 ? (spentPhp / budgetPhp) * 100 : 0.0));
+    final alertLevel = _customBudgetPhp != null
+        ? (pctUsed > 100
             ? 'exceeded'
-            : (pctUsed >= 80 ? 'warning_80' : 'ok'));
+            : (pctUsed >= 80 ? 'warning_80' : 'ok'))
+        : (_summary?.budgetAlertLevel ??
+            (pctUsed > 100
+                ? 'exceeded'
+                : (pctUsed >= 80 ? 'warning_80' : 'ok')));
 
     final weightUnits = _ageWeightedSplit ? (_adults * 2 + _children) : (_adults + _children);
     final adultShare = weightUnits > 0
@@ -976,6 +1007,43 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
                         : (alertLevel == 'warning_80'
                             ? Colors.orange
                             : LakbayColors.primary),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('manual-budget-input'),
+                          controller: _budgetCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Set whole-trip budget (₱)',
+                            hintText: budgetPhp > 0
+                                ? budgetPhp.toStringAsFixed(0)
+                                : 'e.g. 5000',
+                            prefixText: '₱ ',
+                            isDense: true,
+                          ),
+                          onSubmitted: (_) => _saveManualBudget(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        key: const ValueKey('save-manual-budget-btn'),
+                        onPressed: _savingBudget ? null : _saveManualBudget,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: LakbayColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                        ),
+                        child: Text(_savingBudget ? 'Saving...' : 'Save'),
+                      ),
+                    ],
                   ),
                 ],
               ),

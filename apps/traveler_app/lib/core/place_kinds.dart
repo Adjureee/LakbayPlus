@@ -5,7 +5,7 @@
 /// The catalog category is free text ("Boutique Heritage Beach Resort",
 /// "Garden / Eco-Park"), so this reads keywords, first match wins, in the order
 /// below: what a traveler would picture first.
-enum PlaceKind { beach, water, mountain, culture, nature, stay, other }
+enum PlaceKind { beach, water, mountain, culture, nature, food, stay, other }
 
 PlaceKind placeKindFor(String? category) {
   final text = (category ?? '').toLowerCase();
@@ -26,13 +26,16 @@ PlaceKind placeKindFor(String? category) {
   ])) {
     return PlaceKind.culture;
   }
+  if (has(['cafe', 'café', 'restaurant', 'dining', 'coffee', 'food', 'bakery'])) {
+    return PlaceKind.food;
+  }
   if (has([
     'park', 'nature', 'forest', 'garden', 'mangrove', 'farm', 'eco',
     'reserve', 'wildlife', 'sanctuary', 'agri', 'arboretum',
   ])) {
     return PlaceKind.nature;
   }
-  if (has(['resort', 'hotel', 'cafe', 'café', 'restaurant', 'stay'])) {
+  if (has(['resort', 'hotel', 'stay', 'lodge', 'inn', 'villa', 'cabin'])) {
     return PlaceKind.stay;
   }
   return PlaceKind.other;
