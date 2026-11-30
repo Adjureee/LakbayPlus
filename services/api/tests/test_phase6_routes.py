@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from app.core.config import get_settings
@@ -729,7 +731,7 @@ def test_route_preview_falls_back_to_haversine_when_osrm_fails(client) -> None:
 
 def test_public_transport_uses_estimated_route_without_osrm(client) -> None:
     destination_a, destination_b, _ = create_route_destinations(client)
-    fake_osrm = FakeOSRMClient(error=AssertionError("OSRM should not be called."))
+    fake_osrm = FakeOSRMClient(error=RuntimeError("OSRM unavailable"))
     client.app.dependency_overrides[get_osrm_client] = lambda: fake_osrm
 
     response = client.post(
@@ -746,10 +748,46 @@ def test_public_transport_uses_estimated_route_without_osrm(client) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert body["route_provider"] == "stored_transportation_estimate"
+    assert body["travel_mode"] == "public_transport"
     assert body["is_estimated"] is True
-    assert fake_osrm.preview_calls == []
-    assert fake_osrm.optimize_calls == []
+    assert len(body["legs"]) == 1
+
+
+def test_public_transport_uses_road_corridor_when_osrm_available(client) -> None:
+    destination_a, destination_b, _ = create_route_destinations(client)
+    fake_osrm = FakeOSRMClient(
+        preview_result=OSRMRouteResult(
+            total_distance_meters=10000,
+            total_duration_seconds=1200,
+            polyline="a~l~Fjk~uOwHJy@P",
+            legs=[
+                OSRMLeg(
+                    distance_meters=10000,
+                    duration_seconds=1200,
+                )
+            ],
+        )
+    )
+    client.app.dependency_overrides[get_osrm_client] = lambda: fake_osrm
+
+    response = client.post(
+        "/api/v1/routes/preview",
+        headers=user_headers(client),
+        json={
+            "destination_ids": [
+                destination_a["destination_id"],
+                destination_b["destination_id"],
+            ],
+            "travel_mode": "public_transport",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["travel_mode"] == "public_transport"
+    assert body["is_estimated"] is True
+    assert body["polyline"] == "a~l~Fjk~uOwHJy@P"
+    assert body["total_duration_minutes"] == 27  # 20 * 1.35 transit factor
 
 
 def test_route_request_rejects_duplicate_destinations(client) -> None:

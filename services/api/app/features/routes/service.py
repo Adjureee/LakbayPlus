@@ -135,9 +135,49 @@ class RouteService:
             )
             if origin_hub and dest_hub and origin_hub.id != dest_hub.id:
                 warnings.append(
-                    f"Nearest highway bus corridor: {origin_hub.short_name} -> "
-                    f"{dest_hub.short_name} (local transfers estimated)."
+                    f"Transit corridor (estimated schedule) via {origin_hub.short_name} -> "
+                    f"{dest_hub.short_name}. Local transfers estimated."
                 )
+        if len(stops) <= 1:
+            return self._apply_traffic_metadata(
+                _empty_route_response(
+                    travel_mode="public_transport",
+                    stops=stops,
+                    route_provider="none",
+                    is_estimated=True,
+                ),
+                use_live_traffic=use_live_traffic,
+                road_results=[],
+            )
+        try:
+            road_resp, road_results = await self._road_preview_resilient(
+                "driving",
+                stops,
+                use_live_traffic=False,
+                base_warnings=warnings,
+            )
+            if road_results:
+                scaled_legs = []
+                total_min = 0
+                for leg in road_resp.legs:
+                    dur = round(leg.duration_minutes * 1.35) if not leg.is_estimated else leg.duration_minutes
+                    total_min += dur
+                    scaled_legs.append(leg.model_copy(update={"duration_minutes": dur}))
+                transit_resp = road_resp.model_copy(
+                    update={
+                        "travel_mode": "public_transport",
+                        "is_estimated": True,
+                        "total_duration_minutes": total_min,
+                        "legs": scaled_legs,
+                    }
+                )
+                return self._apply_traffic_metadata(
+                    transit_resp,
+                    use_live_traffic=use_live_traffic,
+                    road_results=road_results,
+                )
+        except Exception:
+            pass
         return self._apply_traffic_metadata(
             _estimated_response(
                 travel_mode="public_transport",

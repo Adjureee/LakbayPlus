@@ -32,6 +32,7 @@ from app.features.ai.grounding import (
     facts_by_destination,
     facts_text,
     ground_figures,
+    strip_missing_catalog_claims,
 )
 from app.features.ai.destination_resolver import (
     _distinctive,
@@ -1667,8 +1668,11 @@ async def _build_planning_chat_result(
             )
             changes_json["destination_ids"] = [auto_added.destination_id]
             update_status = "applied"
+            cleaned_intro = strip_missing_catalog_claims(chat_response)
             chat_response = (
-                f"{chat_response}\n\nI added {auto_added.name} to your plan."
+                f"{cleaned_intro}\n\nI added {auto_added.name} to your plan."
+                if cleaned_intro
+                else f"I added {auto_added.name} to your plan."
             )
             resolver_matches = []
         except ValidationError:

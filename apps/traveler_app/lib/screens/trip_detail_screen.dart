@@ -2925,6 +2925,10 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                           ? 'stop_${day.dayNumber}_$nonStayIdx'
                           : 'day_${day.dayNumber}';
                       final isFocused = _focusedMarkerId == markerId;
+                      final isLast = sIdx == day.stops.length - 1;
+                      final railColor = stop.category == 'stay'
+                          ? LakbayColors.cocoaOrange
+                          : LakbayColors.primary;
                       return Column(
                         key: ValueKey('day_${day.dayNumber}_stop_${sIdx}_${stop.title}'),
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2933,52 +2937,109 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                               stop.travelFromPrevMinutes != null &&
                               stop.travelFromPrevMinutes! > 0)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 8, left: 68),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    stop.isSeaCrossingFromPrev ||
-                                            stop.travelFromPrevMode ==
-                                                TransportMode.ferry
-                                        ? Icons.directions_boat_rounded
-                                        : Icons.directions_car_outlined,
-                                    size: 14,
-                                    color: LakbayColors.tealAccent,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '${stop.isSeaCrossingFromPrev ? 'Boat + drive' : 'Drive'}: ~${stop.travelFromPrevMinutes} min'
-                                    '${stop.travelFromPrevKm != null ? ' (${stop.travelFromPrevKm!.toStringAsFixed(1)} km)' : ''}',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: LakbayColors.tealAccent,
+                              padding: const EdgeInsets.only(bottom: 8, left: 32),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: LakbayColors.tealWash.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      stop.isSeaCrossingFromPrev ||
+                                              stop.travelFromPrevMode ==
+                                                  TransportMode.ferry
+                                          ? Icons.directions_boat_rounded
+                                          : Icons.directions_car_outlined,
+                                      size: 13.5,
+                                      color: LakbayColors.tealDeep,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${stop.isSeaCrossingFromPrev ? 'Boat + drive' : 'Drive'}: ~${stop.travelFromPrevMinutes} min'
+                                      '${stop.travelFromPrevKm != null ? ' (${stop.travelFromPrevKm!.toStringAsFixed(1)} km)' : ''}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: LakbayColors.tealDeep,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ItineraryStopCard(
-                            stop: stop,
-                            dragIndex: sIdx,
-                            isFocused: isFocused,
-                            stayLengthLabel: _stayLengthLabel(
-                              stop.stayDurationType,
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(
+                                  width: 26,
+                                  child: Column(
+                                    children: [
+                                      const SizedBox(height: 12),
+                                      Container(
+                                        width: 22,
+                                        height: 22,
+                                        decoration: BoxDecoration(
+                                          color: railColor,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          '${sIdx + 1}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                      if (!isLast)
+                                        Expanded(
+                                          child: Container(
+                                            width: 2,
+                                            margin: const EdgeInsets.symmetric(
+                                              vertical: 4,
+                                            ),
+                                            color: LakbayColors.cardBorder,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: ItineraryStopCard(
+                                    stop: stop,
+                                    dragIndex: sIdx,
+                                    isFocused: isFocused,
+                                    stayLengthLabel: _stayLengthLabel(
+                                      stop.stayDurationType,
+                                    ),
+                                    formattedCost: stop.costEstimateUsd > 0
+                                        ? widget.repo
+                                            .formatPrice(stop.costEstimateUsd)
+                                        : null,
+                                    onTapFocus: () => _focusOnMapStop(
+                                      dayIndex: index,
+                                      dayNumber: day.dayNumber,
+                                      markerId: markerId,
+                                      lat: stop.lat,
+                                      lng: stop.lng,
+                                    ),
+                                    onTogglePin: () =>
+                                        _toggleStopPin(index, sIdx),
+                                    onEdit: () => _editStop(index, sIdx),
+                                    onRemove: () => _removeStop(index, sIdx),
+                                  ),
+                                ),
+                              ],
                             ),
-                            formattedCost: stop.costEstimateUsd > 0
-                                ? widget.repo.formatPrice(stop.costEstimateUsd)
-                                : null,
-                            onTapFocus: () => _focusOnMapStop(
-                              dayIndex: index,
-                              dayNumber: day.dayNumber,
-                              markerId: markerId,
-                              lat: stop.lat,
-                              lng: stop.lng,
-                            ),
-                            onTogglePin: () => _toggleStopPin(index, sIdx),
-                            onEdit: () => _editStop(index, sIdx),
-                            onRemove: () => _removeStop(index, sIdx),
                           ),
                         ],
                       );

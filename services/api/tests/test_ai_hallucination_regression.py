@@ -349,3 +349,17 @@ def test_align_text_with_cards_replaces_no_data_answer_when_cards_present() -> N
     assert NO_DATA_ANSWER not in cleaned
     assert "Sky Deck Garden Cafe and Restaurant" in cleaned
     assert "Tagum Historical and Cultural Center" in cleaned
+
+
+def test_strip_missing_catalog_claims_prevents_sky_deck_auto_add_contradiction() -> None:
+    """Partial-name auto-add ('sky deck') must strip 'don't have a record' prose."""
+    from app.features.ai.grounding import strip_missing_catalog_claims
+
+    llm_reply = (
+        'I don\'t have a record for "Sky Deck" in the catalog, '
+        "but I can show you a few cafes and restaurants in the area.\n\n"
+        "How many people are joining?"
+    )
+    cleaned = strip_missing_catalog_claims(llm_reply)
+    assert "don't have a record" not in cleaned.lower()
+    assert "How many people are joining?" in cleaned

@@ -575,10 +575,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
 
-        final inspectIcons = find.byTooltip('See this day on the map');
-        expect(inspectIcons, findsNWidgets(2));
         await tester.drag(find.byType(ListView).first, const Offset(0, -260));
         await tester.pump();
+        final inspectIcons = find.byTooltip('See this day on the map');
+        expect(inspectIcons, findsNWidgets(2));
         await tester.tap(inspectIcons.at(1));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));

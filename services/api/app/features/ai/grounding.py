@@ -390,10 +390,23 @@ def ground_figures(
 _MISSING_CARD_CLAIM = re.compile(
     r"\b(?:couldn['’]?t|could not|can['’]?t|cannot|unable to|didn['’]?t|did not)\s+"
     r"(?:locate|find|add|see)\b|"
+    r"\b(?:don['’]?t|do not|doesn['’]?t|does not)\s+have\s+(?:a\s+)?(?:record|listing|info|information)\s+(?:for|of|on)\b|"
+    r"\bno\s+(?:record|listing)\s+(?:for|of)\b|"
     r"\b(?:not|isn['’]?t|is not|aren['’]?t|are not)\s+(?:in\s+(?:our|the)\s+catalog|listed)\b|"
     r"\bif\s+it['’]?s\s+listed\b",
     re.I,
 )
+
+
+def strip_missing_catalog_claims(reply: str) -> str:
+    """Remove contradictory 'not in catalog' sentences when a place was matched/added."""
+    if not reply.strip() or not _MISSING_CARD_CLAIM.search(reply):
+        return reply
+    text, _ = filter_sentences(
+        reply,
+        lambda s: bool(_MISSING_CARD_CLAIM.search(s)),
+    )
+    return text.strip()
 
 
 def align_text_with_cards(

@@ -381,15 +381,15 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       },
     );
 
-    return Column(
-      children: [
-        _buildFilterStrip(places.length),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth >= 960;
-              if (isDesktop) {
-                return Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 960;
+        if (isDesktop) {
+          return Column(
+            children: [
+              _buildFilterStrip(places.length),
+              Expanded(
+                child: Row(
                   children: [
                     SizedBox(
                       width: 380,
@@ -398,12 +398,107 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                     const VerticalDivider(width: 1),
                     Expanded(child: mapWidget),
                   ],
-                );
-              }
-              return Stack(
-                children: [
-                  Positioned.fill(child: mapWidget),
-                  if (_showMobileSheet)
+                ),
+              ),
+            ],
+          );
+        }
+        return Stack(
+          children: [
+            Positioned.fill(child: mapWidget),
+            if (!_showMobileSheet)
+              Positioned(
+                top: 10,
+                right: 12,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(18),
+                      elevation: 2,
+                      child: InkWell(
+                        onTap: _openMobileFiltersSheet,
+                        borderRadius: BorderRadius.circular(18),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.tune_rounded,
+                                size: 15,
+                                color: LakbayColors.tealDeep,
+                              ),
+                              if (_budgetFilter != 'All' ||
+                                  _districtFilter != 'All') ...[
+                                const SizedBox(width: 4),
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: const BoxDecoration(
+                                    color: LakbayColors.cocoaOrange,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(18),
+                      elevation: 2,
+                      child: InkWell(
+                        onTap: () => setState(() => _showMobileSheet = true),
+                        borderRadius: BorderRadius.circular(18),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 7,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.view_list_rounded,
+                                size: 15,
+                                color: LakbayColors.tealDeep,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'List (${places.length})',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: LakbayColors.tealDeep,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (_showMobileSheet)
+              Positioned(
+                top: 10,
+                right: 12,
+                child: FilledButton.tonalIcon(
+                  onPressed: () => setState(() => _showMobileSheet = false),
+                  icon: const Icon(Icons.map_outlined, size: 16),
+                  label: const Text('Cards', style: TextStyle(fontSize: 12)),
+                ),
+              ),
+            if (_showMobileSheet)
                     DraggableScrollableSheet(
                       initialChildSize: 0.48,
                       minChildSize: 0.22,
@@ -463,12 +558,90 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                         ),
                       ),
                     ),
-                ],
-              );
-            },
+          ],
+        );
+      },
+    );
+  }
+
+  void _openMobileFiltersSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Filter Map Places',
+                  style: TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: LakbayColors.tealDeep,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Budget',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: LakbayColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final b in const ['All', 'Free', 'Under ₱500', '₱500+'])
+                      ChoiceChip(
+                        label: Text(b),
+                        selected: _budgetFilter == b,
+                        onSelected: (_) {
+                          setState(() => _budgetFilter = b);
+                          setSheetState(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'District / Area',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: LakbayColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final d in _districts)
+                      ChoiceChip(
+                        label: Text(d),
+                        selected: _districtFilter == d,
+                        onSelected: (_) {
+                          setState(() => _districtFilter = d);
+                          setSheetState(() {});
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 

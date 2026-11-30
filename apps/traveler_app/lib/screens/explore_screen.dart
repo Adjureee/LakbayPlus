@@ -300,160 +300,219 @@ class _ExploreScreenState extends State<ExploreScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Header + Search Bar + Region Pills + Mapbox Toggle
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            // Header + Search Bar + Region Pills + Mapbox Toggle.
+            // In mobile Map View, collapse to a compact 2-row bar so the map
+            // keeps >=65-70% of the viewport.
+            Builder(
+              builder: (context) {
+                final compactMapHeader =
+                    _isMapView && MediaQuery.sizeOf(context).width < 960;
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    compactMapHeader ? 14 : 20,
+                    compactMapHeader ? 8 : 14,
+                    compactMapHeader ? 14 : 20,
+                    compactMapHeader ? 6 : 8,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Expanded(
-                        child: Text(
-                          'Discover',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w800,
-                            fontSize: 28,
-                            color: LakbayColors.tealDeep,
-                          ),
+                      if (!compactMapHeader) ...[
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Discover',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 28,
+                                  color: LakbayColors.tealDeep,
+                                ),
+                              ),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: () {
+                                setState(() {
+                                  _isMapView = !_isMapView;
+                                  if (_isMapView &&
+                                      _selectedMapTrip == null &&
+                                      !widget.repo.hasUserLocation) {
+                                    final list = _filteredMapTrips();
+                                    if (list.isNotEmpty) {
+                                      _selectedMapTrip = list.first;
+                                    }
+                                  }
+                                });
+                              },
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: _isMapView
+                                    ? LakbayColors.tealDeep
+                                    : LakbayColors.primaryLight,
+                                foregroundColor: _isMapView
+                                    ? Colors.white
+                                    : LakbayColors.primaryDark,
+                              ),
+                              icon: Icon(
+                                _isMapView
+                                    ? Icons.view_agenda_rounded
+                                    : Icons.map_rounded,
+                                size: 16,
+                              ),
+                              label: Text(
+                                _isMapView ? 'List View' : PlainWords.map,
+                                style: const TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Places across the Davao Region, with maps and local guides',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: LakbayColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.auto_graph_rounded,
+                                size: 15,
+                                color: LakbayColors.primary,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              label: const Text(
+                                'Top 5 for you',
+                                style: TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              onPressed: _openTopPlacesSheet,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              onChanged: (v) =>
+                                  setState(() => _searchQuery = v.trim()),
+                              decoration: InputDecoration(
+                                hintText: compactMapHeader
+                                    ? 'Search Davao places...'
+                                    : 'Search Samal, Mati, Buda, Tagum, Mt. Apo, or falls...',
+                                prefixIcon: const Icon(
+                                  Icons.search_rounded,
+                                  color: LakbayColors.primary,
+                                  size: 20,
+                                ),
+                                filled: true,
+                                fillColor: Colors.white,
+                                isDense: compactMapHeader,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: compactMapHeader ? 9 : 11,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: const BorderSide(
+                                    color: LakbayColors.cardBorder,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: const BorderSide(
+                                    color: LakbayColors.cardBorder,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (compactMapHeader) ...[
+                            const SizedBox(width: 8),
+                            FilledButton.tonalIcon(
+                              onPressed: () =>
+                                  setState(() => _isMapView = false),
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 8,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: LakbayColors.tealDeep,
+                                foregroundColor: Colors.white,
+                              ),
+                              icon: const Icon(
+                                Icons.view_agenda_rounded,
+                                size: 15,
+                              ),
+                              label: const Text(
+                                'List View',
+                                style: TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                      FilledButton.tonalIcon(
-                        onPressed: () {
-                          setState(() {
-                            _isMapView = !_isMapView;
-                            if (_isMapView &&
-                                _selectedMapTrip == null &&
-                                !widget.repo.hasUserLocation) {
-                              final list = _filteredMapTrips();
-                              if (list.isNotEmpty) {
-                                _selectedMapTrip = list.first;
-                              }
-                            }
-                          });
-                        },
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          backgroundColor: _isMapView
-                              ? LakbayColors.tealDeep
-                              : LakbayColors.primaryLight,
-                          foregroundColor: _isMapView
-                              ? Colors.white
-                              : LakbayColors.primaryDark,
-                        ),
-                        icon: Icon(
-                          _isMapView
-                              ? Icons.view_agenda_rounded
-                              : Icons.map_rounded,
-                          size: 16,
-                        ),
-                        label: Text(
-                          _isMapView ? 'List View' : PlainWords.map,
-                          style: const TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                          ),
+                      SizedBox(height: compactMapHeader ? 6 : 10),
+                      SizedBox(
+                        height: 36,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _filters.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) {
+                            final f = _filters[index];
+                            final selected = _selectedFilter == f;
+                            return ChoiceChip(
+                              label: Text(f),
+                              selected: selected,
+                              selectedColor: LakbayColors.primary,
+                              backgroundColor: Colors.white,
+                              labelStyle: TextStyle(
+                                color: selected
+                                    ? Colors.white
+                                    : LakbayColors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12.5,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              onSelected: (_) =>
+                                  setState(() => _selectedFilter = f),
+                            );
+                          },
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Places across the Davao Region, with maps and local guides',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: LakbayColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ActionChip(
-                        avatar: const Icon(
-                          Icons.auto_graph_rounded,
-                          size: 15,
-                          color: LakbayColors.primary,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        label: const Text(
-                          'Top 5 for you',
-                          style: TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                        ),
-                        onPressed: _openTopPlacesSheet,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    onChanged: (v) => setState(() => _searchQuery = v.trim()),
-                    decoration: InputDecoration(
-                      hintText:
-                          'Search Samal, Mati, Buda, Tagum, Mt. Apo, or falls...',
-                      prefixIcon: const Icon(Icons.search_rounded,
-                          color: LakbayColors.primary),
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 11),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide:
-                            const BorderSide(color: LakbayColors.cardBorder),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide:
-                            const BorderSide(color: LakbayColors.cardBorder),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _filters.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final f = _filters[index];
-                        final selected = _selectedFilter == f;
-                        return ChoiceChip(
-                          label: Text(f),
-                          selected: selected,
-                          selectedColor: LakbayColors.primary,
-                          backgroundColor: Colors.white,
-                          labelStyle: TextStyle(
-                            color: selected
-                                ? Colors.white
-                                : LakbayColors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          onSelected: (_) =>
-                              setState(() => _selectedFilter = f),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
 
             Expanded(
