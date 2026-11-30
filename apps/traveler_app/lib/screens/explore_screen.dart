@@ -113,6 +113,214 @@ class _ExploreScreenState extends State<ExploreScreen> {
     widget.repo.planInChat('Help me plan a trip to $cityOrQuery.');
   }
 
+  void _setMapView(bool value) {
+    setState(() {
+      _isMapView = value;
+      if (_isMapView &&
+          _selectedMapTrip == null &&
+          !widget.repo.hasUserLocation) {
+        final list = _filteredMapTrips();
+        if (list.isNotEmpty) _selectedMapTrip = list.first;
+      }
+    });
+  }
+
+  /// Row 1: the title and a List | Map toggle. Row 2: the search pill and one
+  /// Filters chip. Everything else lives in the "All Filters" sheet, so the map
+  /// keeps most of the screen.
+  Widget _buildMobileHeader() {
+    final filtered = _selectedFilter != 'All';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Discover',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 26,
+                    color: LakbayColors.tealDeep,
+                  ),
+                ),
+              ),
+              _ViewToggle(isMap: _isMapView, onChanged: _setMapView),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                  decoration: InputDecoration(
+                    hintText: 'Search Davao places...',
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: LakbayColors.primary,
+                      size: 20,
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: const BorderSide(color: LakbayColors.cardBorder),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: const BorderSide(color: LakbayColors.cardBorder),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ActionChip(
+                key: const ValueKey('filters-chip'),
+                avatar: Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: filtered ? Colors.white : LakbayColors.tealDeep,
+                ),
+                label: Text(
+                  filtered ? 'Filters · 1' : 'Filters',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                    color: filtered ? Colors.white : LakbayColors.tealDeep,
+                  ),
+                ),
+                backgroundColor: filtered ? LakbayColors.tealDeep : Colors.white,
+                side: const BorderSide(color: LakbayColors.cardBorder),
+                visualDensity: VisualDensity.compact,
+                onPressed: _openAllFiltersSheet,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The one place the region and collection filters live.
+  void _openAllFiltersSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'All Filters',
+                      style: TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                  ),
+                  if (_selectedFilter != 'All')
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _selectedFilter = 'All');
+                        Navigator.of(ctx).pop();
+                      },
+                      child: const Text('Clear'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final f in _filters)
+                    ChoiceChip(
+                      label: Text(f),
+                      selected: _selectedFilter == f,
+                      selectedColor: LakbayColors.primary,
+                      backgroundColor: Colors.white,
+                      labelStyle: TextStyle(
+                        color: _selectedFilter == f
+                            ? Colors.white
+                            : LakbayColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      onSelected: (_) {
+                        setState(() => _selectedFilter = f);
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The list view's intro line and the Top 5 shortcut, kept out of the header.
+  Widget _buildListIntro() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Places across the Davao Region, with maps and local guides',
+              style: TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
+            ),
+          ),
+          const SizedBox(width: 8),
+          ActionChip(
+            avatar: const Icon(
+              Icons.auto_graph_rounded,
+              size: 15,
+              color: LakbayColors.primary,
+            ),
+            visualDensity: VisualDensity.compact,
+            label: const Text(
+              'Top 5 for you',
+              style: TextStyle(
+                fontFamily: 'FigGrotesk',
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+            onPressed: _openTopPlacesSheet,
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openMultiStopBuilderSheet({String? aiFallbackPrompt}) {
     showModalBottomSheet<void>(
       context: context,
@@ -305,6 +513,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
             // keeps >=65-70% of the viewport.
             Builder(
               builder: (context) {
+                // Phones: one compact two-row header in both list and map views.
+                if (MediaQuery.sizeOf(context).width < 960) {
+                  return _buildMobileHeader();
+                }
                 final compactMapHeader =
                     _isMapView && MediaQuery.sizeOf(context).width < 960;
                 return Padding(
@@ -529,6 +741,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         parent: BouncingScrollPhysics(),
                       ),
                       slivers: [
+                        if (MediaQuery.sizeOf(context).width < 960)
+                          SliverToBoxAdapter(child: _buildListIntro()),
                         if (_searchQuery.isEmpty &&
                             _selectedFilter == 'All' &&
                             heroTrip != null)
@@ -2759,6 +2973,65 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// A two-part pill: List | Map.
+class _ViewToggle extends StatelessWidget {
+  final bool isMap;
+  final ValueChanged<bool> onChanged;
+
+  const _ViewToggle({required this.isMap, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget segment(String label, IconData icon, bool selected, bool toMap, Key key) {
+      return InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => onChanged(toMap),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? LakbayColors.tealDeep : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: selected ? Colors.white : LakbayColors.tealDeep),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                  color: selected ? Colors.white : LakbayColors.tealDeep,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(color: LakbayColors.cardBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          segment('List', Icons.view_agenda_rounded, !isMap, false, const ValueKey('view-toggle-list')),
+          segment(PlainWords.map, Icons.map_rounded, isMap, true, const ValueKey('view-toggle-map')),
+        ],
       ),
     );
   }

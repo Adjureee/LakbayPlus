@@ -208,6 +208,11 @@ void main() {
     });
 
     testWidgets('the Stays tab says when none are listed, and never shows invented ones', (tester) async {
+      // A tall screen: the header now holds the trip numbers, so a lazy list needs room.
+      tester.view.physicalSize = const Size(900, 4000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final repo = TravelRepository(apiCatalog: LakbayApiCatalogService(baseUrlOverride: ''));
       await tester.runAsync(() => repo.initialize());
       final trip = repo.generateCustomTrip(destination: 'Mati', daysCount: 2, vibe: 'Beach');
@@ -367,7 +372,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: TripDetailScreen(trip: trip, repo: repo)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Day-by-Day'));
+      await tester.tap(find.text('Day by day'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
@@ -386,7 +391,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: TripDetailScreen(trip: trip, repo: repo)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Day-by-Day'));
+      await tester.tap(find.text('Day by day'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 

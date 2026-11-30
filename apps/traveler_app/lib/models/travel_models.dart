@@ -826,6 +826,21 @@ class HotelOffer {
   double? nightlyUsd(double phpPerUsd) =>
       isPricedPerNight ? pricePhp! / phpPerUsd : null;
 
+  /// Lowest and highest catalog price per night across [hotels], counting only
+  /// stays the catalog prices per night. Null when none is, so no range is
+  /// ever implied from prices in other units or from stays with no price.
+  static ({double min, double max})? nightlyRangePhp(Iterable<HotelOffer> hotels) {
+    double? lo;
+    double? hi;
+    for (final h in hotels) {
+      if (!h.isPricedPerNight) continue;
+      final v = h.pricePhp!;
+      lo = lo == null || v < lo ? v : lo;
+      hi = hi == null || v > hi ? v : hi;
+    }
+    return lo == null ? null : (min: lo, max: hi!);
+  }
+
   /// The unit in words ("per room per night"), or null when not listed.
   String? get chargingUnitLabel => chargingUnit == null || chargingUnit!.isEmpty
       ? null

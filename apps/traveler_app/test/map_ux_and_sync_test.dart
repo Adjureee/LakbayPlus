@@ -557,6 +557,11 @@ void main() {
         // Desktop split view shows one Full Map button (right split pane only, no redundant Overview preview).
         expect(find.text('Full Map'), findsOneWidget);
 
+        // The trip opens on Day by day; the overview text lives on the Overview tab.
+        await tester.tap(find.text('Overview'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
         // Scroll down the Overview ListView to inspect overviewText -> must render only once.
         final overviewScrollable = find.byType(Scrollable).first;
         await tester.scrollUntilVisible(
@@ -571,7 +576,7 @@ void main() {
         expect(find.text(trip.overviewText), findsNothing);
 
         // Switch to Day-by-Day tab and tap Day 2's See this day on the map icon.
-        await tester.tap(find.text('Day-by-Day'));
+        await tester.tap(find.text('Day by day'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
 

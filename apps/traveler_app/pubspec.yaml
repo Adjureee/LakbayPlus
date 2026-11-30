@@ -46,7 +46,6 @@ flutter:
     - assets/brand/
     - assets/home_backdrops/
     - assets/data/
-    - assets/onboarding/
     - assets/chatbot/quick/
     - assets/videos/
     - assets/png/weather/

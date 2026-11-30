@@ -6540,6 +6540,10 @@ class TravelRepository extends ChangeNotifier {
     );
   }
 
+  /// The catalog place a stop of an itinerary refers to, matched by name, or
+  /// null when the stop is not a known place (a meal, a transfer, a stay).
+  ExploreTrip? catalogPlaceForStop(String title) => _matchCatalogPlaceByTitle(title);
+
   ExploreTrip? _matchCatalogPlaceByTitle(String title) {
     final norm = title
         .toLowerCase()

@@ -706,13 +706,16 @@ void main() {
         await tester.pumpWidget(wrapE2eApp(ExploreScreen(repo: repo)));
         await tester.pumpAndSettle();
 
+        // The header holds a List | Map toggle; only the list view has the Top 5 shortcut.
+        expect(find.text('Top 5 for you'), findsOneWidget);
         await tester.tap(find.text(PlainWords.map));
         await pumpBounded(tester);
-        expect(find.text('List View'), findsOneWidget);
+        expect(find.text('Top 5 for you'), findsNothing);
+        expect(find.byKey(const ValueKey('filters-chip')), findsOneWidget);
 
-        await tester.tap(find.text('List View'));
+        await tester.tap(find.text('List'));
         await tester.pumpAndSettle();
-        expect(find.text(PlainWords.map), findsOneWidget);
+        expect(find.text('Top 5 for you'), findsOneWidget);
       },
     );
 
