@@ -1,9 +1,13 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import distinct, func, or_, select, update
+from sqlalchemy import delete, distinct, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.auth.models import RefreshToken
+from app.features.expenses.models import TripExpense, TripExpenseSplit
+from app.features.memories.models import TripMemory
+from app.features.reviews.models import TripReview
+from app.features.trips.models import Trip, TripMember, TripTask
 from app.features.users.models import User
 from app.features.users.usernames import username_seed, with_suffix
 
@@ -185,4 +189,64 @@ class UserRepository:
             )
             has_active_session = (token_count or 0) > 0
         return user, has_active_session
+
+    async def delete_account(self, *, user: User) -> None:
+        """Delete a user account after clearing RESTRICT child references."""
+        user_id = user.user_id
+        member_ids = list(
+            (
+                await self.session.scalars(
+                    select(TripMember.trip_member_id).where(TripMember.user_id == user_id)
+                )
+            ).all()
+        )
+        expense_condition = TripExpense.created_by_user_id == user_id
+        if member_ids:
+            expense_condition = or_(
+                expense_condition,
+                TripExpense.paid_by_trip_member_id.in_(member_ids),
+            )
+        expense_ids = list(
+            (
+                await self.session.scalars(
+                    select(TripExpense.trip_expense_id).where(expense_condition)
+                )
+            ).all()
+        )
+        if member_ids or expense_ids:
+            split_conditions = []
+            if member_ids:
+                split_conditions.append(TripExpenseSplit.trip_member_id.in_(member_ids))
+            if expense_ids:
+                split_conditions.append(TripExpenseSplit.trip_expense_id.in_(expense_ids))
+            await self.session.execute(
+                delete(TripExpenseSplit).where(or_(*split_conditions))
+            )
+        if expense_ids:
+            await self.session.execute(
+                delete(TripExpense).where(TripExpense.trip_expense_id.in_(expense_ids))
+            )
+
+        memory_condition = TripMemory.uploaded_by_user_id == user_id
+        if member_ids:
+            memory_condition = or_(
+                memory_condition,
+                TripMemory.uploaded_by_trip_member_id.in_(member_ids),
+            )
+        await self.session.execute(delete(TripMemory).where(memory_condition))
+
+        review_condition = TripReview.user_id == user_id
+        if member_ids:
+            review_condition = or_(
+                review_condition,
+                TripReview.trip_member_id.in_(member_ids),
+            )
+        await self.session.execute(delete(TripReview).where(review_condition))
+
+        await self.session.execute(
+            delete(TripTask).where(TripTask.created_by_user_id == user_id)
+        )
+        await self.session.execute(delete(Trip).where(Trip.owner_user_id == user_id))
+        await self.session.delete(user)
+        await self.session.flush()
 

@@ -567,6 +567,10 @@ class ApiService {
     ),
   );
 
+  Future<void> deleteAdminUser(int userId) async {
+    await _request('DELETE', '/admin/users/$userId');
+  }
+
   Future<Map<String, dynamic>> getAdminTrips({
     String query = '',
     String? status,

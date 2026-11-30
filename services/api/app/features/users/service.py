@@ -94,6 +94,23 @@ class UserService:
             has_active_session=has_session,
         )
 
+    async def delete_user(self, *, admin: User, target_user_id: int) -> None:
+        if admin.user_id == target_user_id:
+            raise LakbayAPIError(
+                "You cannot delete your own administrator account.",
+                code="cannot_delete_self",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        target = await self.users.get_by_id(target_user_id)
+        if target is None:
+            raise LakbayAPIError(
+                "User account was not found.",
+                code="user_not_found",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        await self.users.delete_account(user=target)
+        await self.session.commit()
+
     async def search(self, *, user: User, query: str) -> list[UserSearchItem]:
         """Travelers to invite, found by username or name (never by email)."""
         cleaned = query.strip().removeprefix("@").strip()

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import require_admin
@@ -42,4 +42,17 @@ async def update_admin_user_status(
         target_user_id=user_id,
         data=data,
     )
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_admin_user(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    admin: Annotated[User, Depends(require_admin)],
+    user_id: int = Path(ge=1),
+) -> Response:
+    await UserService(session).delete_user(
+        admin=admin,
+        target_user_id=user_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 

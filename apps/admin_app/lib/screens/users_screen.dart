@@ -18,6 +18,7 @@ class _UsersScreenState extends State<UsersScreen> {
   String _query = '';
   int _offset = 0;
   static const int _pageSize = 20;
+  int? _currentAdminId;
   int? _updatingUserId;
   String? _actionError;
 
@@ -27,7 +28,10 @@ class _UsersScreenState extends State<UsersScreen> {
   @override
   void initState() {
     super.initState();
-    _profileFuture = _api.getCurrentUser();
+    _profileFuture = _api.getCurrentUser().then((profile) {
+      _currentAdminId = profile['user_id'] as int?;
+      return profile;
+    });
     _directoryFuture = _loadDirectory();
   }
 
@@ -40,7 +44,10 @@ class _UsersScreenState extends State<UsersScreen> {
   void _reload() {
     setState(() {
       _actionError = null;
-      _profileFuture = _api.getCurrentUser();
+      _profileFuture = _api.getCurrentUser().then((profile) {
+        _currentAdminId = profile['user_id'] as int?;
+        return profile;
+      });
       _directoryFuture = _loadDirectory();
     });
   }
@@ -76,6 +83,60 @@ class _UsersScreenState extends State<UsersScreen> {
                 : 'Account deactivated and active sessions revoked.',
           ),
         ),
+      );
+      setState(() {
+        _updatingUserId = null;
+        _directoryFuture = _loadDirectory();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _updatingUserId = null;
+        _actionError = error.toString();
+      });
+    }
+  }
+
+  Future<void> _deleteUser(Map<String, dynamic> item) async {
+    final userId = item['user_id'] as int?;
+    if (userId == null || _updatingUserId != null) return;
+    final name = (item['full_name'] ?? '').toString();
+    final email = (item['email'] ?? '').toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete user account?'),
+        content: Text(
+          'Permanently delete ${name.isEmpty ? email : '$name ($email)'}? '
+          'This removes their account, trips, and sessions and cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _updatingUserId = userId;
+      _actionError = null;
+    });
+    try {
+      await _api.deleteAdminUser(userId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Deleted account for ${name.isEmpty ? email : name}.')),
       );
       setState(() {
         _updatingUserId = null;
@@ -276,8 +337,10 @@ class _UsersScreenState extends State<UsersScreen> {
                             if (raw is Map<String, dynamic>) ...[
                               _AccountRow(
                                 item: raw,
+                                isSelf: raw['user_id'] == _currentAdminId,
                                 busy: _updatingUserId == raw['user_id'],
                                 onToggleActive: () => _toggleActive(raw),
+                                onDelete: () => _deleteUser(raw),
                               ),
                               const Divider(height: 20),
                             ],
@@ -325,13 +388,17 @@ class _UsersScreenState extends State<UsersScreen> {
 class _AccountRow extends StatelessWidget {
   const _AccountRow({
     required this.item,
+    required this.isSelf,
     required this.busy,
     required this.onToggleActive,
+    required this.onDelete,
   });
 
   final Map<String, dynamic> item;
+  final bool isSelf;
   final bool busy;
   final VoidCallback onToggleActive;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -377,13 +444,28 @@ class _AccountRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        OutlinedButton(
-          onPressed: busy ? null : onToggleActive,
-          child: Text(
-            busy
-                ? 'Updating…'
-                : (isActive ? 'Deactivate' : 'Reactivate'),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton(
+              onPressed: busy || isSelf ? null : onToggleActive,
+              child: Text(
+                busy
+                    ? 'Updating…'
+                    : (isActive ? 'Deactivate' : 'Reactivate'),
+              ),
+            ),
+            IconButton(
+              tooltip: isSelf
+                  ? 'You cannot delete your own account'
+                  : 'Delete user',
+              onPressed: busy || isSelf ? null : onDelete,
+              color: theme.colorScheme.error,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
         ),
       ],
     );
