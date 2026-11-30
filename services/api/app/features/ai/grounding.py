@@ -456,6 +456,12 @@ def align_text_with_cards(
         return not_davao and bool(_FROM_DAVAO.search(sentence))
 
     text, removed = filter_sentences(reply, drop)
+    if cards and (reply.strip() == NO_DATA_ANSWER or text.strip() == NO_DATA_ANSWER):
+        names = [name.strip() for _, name in cards]
+        shown = ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else names[0]
+        if len(names) == 1:
+            return f"Here is {shown} from our catalog — tap + Add on the card below to include it in your plan."
+        return f"Here are {len(names)} places in Lakbay's Davao Region catalog you can explore: {shown}."
     if not removed:
         return reply
     if cards:

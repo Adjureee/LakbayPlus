@@ -329,3 +329,23 @@ def test_align_text_with_cards_blocks_sky_deck_contradiction() -> None:
     assert "if it's listed" not in cleaned.lower()
     assert "Sky Deck Garden Cafe and Restaurant" in cleaned
     assert "tap + add" in cleaned.lower()
+
+
+def test_align_text_with_cards_replaces_no_data_answer_when_cards_present() -> None:
+    """When nearby catalog cards are attached, never reply with NO_DATA_ANSWER refusal."""
+    from app.features.ai.grounding import NO_DATA_ANSWER, align_text_with_cards
+
+    cards = [
+        (42, "Sky Deck Garden Cafe and Restaurant"),
+        (43, "Tagum Historical and Cultural Center"),
+    ]
+    cleaned = align_text_with_cards(
+        NO_DATA_ANSWER,
+        cards=cards,
+        allowed_ids={42, 43},
+        catalog=cards,
+        origin_label="Panabo",
+    )
+    assert NO_DATA_ANSWER not in cleaned
+    assert "Sky Deck Garden Cafe and Restaurant" in cleaned
+    assert "Tagum Historical and Cultural Center" in cleaned

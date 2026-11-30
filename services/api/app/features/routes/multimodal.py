@@ -310,18 +310,12 @@ async def build_multimodal_response(
             expanded_runs.append(run)
             expanded_parts.append(("run", len(expanded_runs) - 1))
             continue
-        if travel_mode == "public_transport":
-            expanded_runs.append(
-                _Run(stops=run.stops, leg_index=run.leg_index, estimated=True),
-            )
-            expanded_parts.append(("run", len(expanded_runs) - 1))
-            continue
-
+        road_mode = "driving" if travel_mode == "public_transport" else travel_mode
         windows = chunk_stops(run.stops, max_coords=max_chunk_coordinates)
         if len(windows) == 1:
             sub_runs = await _split_failed_run(
                 road_client,
-                travel_mode=travel_mode,
+                travel_mode=road_mode,
                 run=run,
                 use_live_traffic=use_live_traffic,
             )
@@ -334,7 +328,7 @@ async def build_multimodal_response(
                 sub_runs.extend(
                     await _split_failed_run(
                         road_client,
-                        travel_mode=travel_mode,
+                        travel_mode=road_mode,
                         run=_Run(stops=window, leg_index=leg_slice),
                         use_live_traffic=use_live_traffic,
                     )

@@ -841,7 +841,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                 14,
                 4,
                 14,
-                dockToBottom ? 10 : 70,
+                dockToBottom ? 8 : 6,
               ),
               child: child,
             );
@@ -922,7 +922,14 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                       fontSize: 13.5,
                       color: LakbayColors.textMuted,
                     ),
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 10,
+                    ),
                     isDense: true,
                   ),
                 ),

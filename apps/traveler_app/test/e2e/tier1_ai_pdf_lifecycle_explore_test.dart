@@ -384,9 +384,9 @@ void main() {
         expect(inspected.text, contains('Lakbay+'));
         expect(inspected.text, contains('Page 1 of ${inspected.pageCount}'));
         expect(inspected.text, contains('₱50'));
-        expect(inspected.text, contains('[Confirmed]'));
-        expect(inspected.text, contains('[Estimated]'));
-        expect(inspected.text, contains('[Provisional]'));
+        expect(inspected.text, contains('Works'));
+        expect(inspected.text, contains('Day-by-Day Schedule'));
+        expect(inspected.text, contains('Budget Breakdown'));
       },
     );
 

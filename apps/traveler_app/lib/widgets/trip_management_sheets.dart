@@ -20,7 +20,12 @@ Future<void> showTripCollaborationSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => _TripCollaborationSheet(repo: repo, trip: trip),
+    builder: (sheetCtx) => AnimatedPadding(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom),
+      child: _TripCollaborationSheet(repo: repo, trip: trip),
+    ),
   );
 }
 
@@ -36,7 +41,12 @@ Future<void> showTripBudgetAndPdfSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => _TripBudgetAndPdfSheet(repo: repo, trip: trip),
+    builder: (sheetCtx) => AnimatedPadding(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom),
+      child: _TripBudgetAndPdfSheet(repo: repo, trip: trip),
+    ),
   );
 }
 
@@ -52,7 +62,12 @@ Future<void> showTripReviewAndAssessmentSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => _TripReviewAndAssessmentSheet(repo: repo, trip: trip),
+    builder: (sheetCtx) => AnimatedPadding(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom),
+      child: _TripReviewAndAssessmentSheet(repo: repo, trip: trip),
+    ),
   );
 }
 

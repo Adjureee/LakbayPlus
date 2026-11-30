@@ -64,28 +64,6 @@ class TimelinePdfBuilder {
     };
   }
 
-  static ({PdfColor bg, PdfColor fg, PdfColor border}) _checkStyle(
-    String status,
-  ) {
-    return switch (status) {
-      'passed' => (
-        bg: LakbayPdfTokens.successSoft,
-        fg: LakbayPdfTokens.successGreen,
-        border: LakbayPdfTokens.successBorder,
-      ),
-      'failed' => (
-        bg: LakbayPdfTokens.errorSoft,
-        fg: LakbayPdfTokens.error,
-        border: LakbayPdfTokens.errorBorder,
-      ),
-      _ => (
-        bg: LakbayPdfTokens.cocoaSoft,
-        fg: LakbayPdfTokens.cocoaOrange,
-        border: LakbayPdfTokens.cocoaBorder,
-      ),
-    };
-  }
-
   static Future<Uint8List> build(
     TimelineData timeline, {
     String title = 'Your itinerary',
@@ -175,81 +153,7 @@ class TimelinePdfBuilder {
     );
     widgets.add(pw.SizedBox(height: LakbayPdfTokens.spaceSm));
 
-    // 3. Honesty & Feasibility Strip
-    widgets.add(
-      pw.Container(
-        width: double.infinity,
-        padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceMd),
-        decoration: pw.BoxDecoration(
-          color: timeline.feasible
-              ? LakbayPdfTokens.successSoft
-              : LakbayPdfTokens.warningSoft,
-          borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusTile),
-          border: pw.Border.all(
-            color: timeline.feasible
-                ? LakbayPdfTokens.successBorder
-                : LakbayPdfTokens.warningBorder,
-            width: 0.8,
-          ),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              theme.clean(
-                timeline.feasible
-                    ? 'Nothing we can check conflicts with your places.'
-                    : 'Some places do not fit yet: see "Places that do not fit" below.',
-              ),
-              style: theme.styleBody(
-                color: timeline.feasible
-                    ? LakbayPdfTokens.successGreen
-                    : LakbayPdfTokens.warning,
-                bold: true,
-              ),
-            ),
-            if (cannot > 0) ...[
-              pw.SizedBox(height: LakbayPdfTokens.spaceXs),
-              pw.Text(
-                theme.clean(
-                  '$cannot ${cannot == 1 ? 'detail' : 'details'} could not be confirmed, so '
-                  'the times that depend on them are provisional.',
-                ),
-                style: theme.styleCaption(color: LakbayPdfTokens.textPrimary),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-
-    // 4. Trust-Basis Legend Card
-    widgets.add(theme.sectionHeader('How to Read the Times'));
-    widgets.add(
-      pw.Container(
-        width: double.infinity,
-        padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceMd),
-        decoration: pw.BoxDecoration(
-          color: LakbayPdfTokens.surfaceWhite,
-          borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusCard),
-          border: pw.Border.all(color: LakbayPdfTokens.cardBorder, width: 0.8),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < timelineBasisLabels.entries.length; i++) ...[
-              if (i > 0) pw.SizedBox(height: LakbayPdfTokens.spaceXs + 2),
-              _buildLegendRow(
-                theme,
-                timelineBasisLabels.entries.elementAt(i),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-
-    // 5. Conflicts Card (only when conflicts exist)
+    // 3. Conflicts Card (only when conflicts exist)
     if (timeline.conflicts.isNotEmpty) {
       widgets.add(
         theme.sectionHeader(
@@ -349,63 +253,33 @@ class TimelinePdfBuilder {
       }
     }
 
-    // 7. Verification Checks
-    widgets.add(theme.sectionHeader('Verification Checks'));
-    widgets.add(
-      pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: LakbayPdfTokens.spaceSm),
-        child: pw.Text(
-          theme.clean(
-            'A check we cannot confirm is never counted as passed.',
-          ),
-          style: theme.styleCaption(color: LakbayPdfTokens.textSecondary),
-        ),
-      ),
-    );
-    for (final check in timeline.checks) {
-      final style = _checkStyle(check.status);
-      final titleText = timelineCheckTitles[check.id] ?? check.id;
-      final statusText = timelineStatusText(check.status);
-      widgets.add(
-        pw.Container(
-          width: double.infinity,
-          margin: const pw.EdgeInsets.only(bottom: LakbayPdfTokens.spaceXs + 2),
-          padding: const pw.EdgeInsets.symmetric(
-            horizontal: LakbayPdfTokens.spaceMd,
-            vertical: LakbayPdfTokens.spaceSm,
-          ),
-          decoration: pw.BoxDecoration(
-            color: LakbayPdfTokens.surfaceWhite,
-            borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusTile),
-            border: pw.Border.all(
-              color: LakbayPdfTokens.cardBorder,
-              width: 0.8,
+    // 5. Budget Breakdown
+    widgets.addAll(_buildBudgetSection(theme, budget));
+
+    // 6. Calm Footnote for Genuinely Unconfirmed / Attention Items Only
+    final attentionChecks = timeline.checks
+        .where((c) => c.status != 'passed')
+        .toList();
+    if (attentionChecks.isNotEmpty) {
+      widgets.add(theme.sectionHeader('Notes Before You Go'));
+      for (final check in attentionChecks) {
+        final titleText = timelineCheckTitles[check.id] ?? check.id;
+        final statusText = timelineStatusText(check.status);
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 4),
+            child: pw.Text(
+              theme.clean('• $titleText: $statusText. ${check.message}'),
+              style: theme.styleCaption(
+                color: check.status == 'failed'
+                    ? LakbayPdfTokens.error
+                    : LakbayPdfTokens.textSecondary,
+              ),
             ),
           ),
-          child: pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.center,
-            children: [
-              theme.statusBadge(
-                statusText,
-                background: style.bg,
-                foreground: style.fg,
-                borderColor: style.border,
-              ),
-              pw.SizedBox(width: LakbayPdfTokens.spaceSm),
-              pw.Expanded(
-                child: pw.Text(
-                  theme.clean('$titleText: $statusText. ${check.message}'),
-                  style: theme.styleBody(fontSize: 9.2),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+        );
+      }
     }
-
-    // 8. Budget Breakdown
-    widgets.addAll(_buildBudgetSection(theme, budget));
 
     // 9. Planning Defaults
     if (timeline.assumptions.isNotEmpty) {
@@ -465,32 +339,6 @@ class TimelinePdfBuilder {
       ),
     );
     return doc.save();
-  }
-
-  static pw.Widget _buildLegendRow(
-    LakbayPdfTheme theme,
-    MapEntry<String, String> entry,
-  ) {
-    final style = _basisStyle(entry.key);
-    final meaning = timelineBasisMeanings[entry.key] ?? '';
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        theme.statusBadge(
-          entry.value,
-          background: style.bg,
-          foreground: style.fg,
-          borderColor: style.border,
-        ),
-        pw.SizedBox(width: LakbayPdfTokens.spaceSm),
-        pw.Expanded(
-          child: pw.Text(
-            theme.clean('${entry.value}: $meaning'),
-            style: theme.styleCaption(color: LakbayPdfTokens.textPrimary),
-          ),
-        ),
-      ],
-    );
   }
 
   static pw.Widget _buildTimelineItemCard(
@@ -564,14 +412,16 @@ class TimelinePdfBuilder {
                             : theme.styleBody(bold: false),
                       ),
                     ),
-                    pw.SizedBox(width: LakbayPdfTokens.spaceXs),
-                    pw.Text(
-                      theme.clean('[$basis]'),
-                      style: theme.styleMicro(
-                        color: basisStyle.fg,
-                        bold: true,
+                    if (item.timeBasis == 'unknown') ...[
+                      pw.SizedBox(width: LakbayPdfTokens.spaceXs),
+                      pw.Text(
+                        theme.clean('[$basis]'),
+                        style: theme.styleMicro(
+                          color: basisStyle.fg,
+                          bold: true,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
                 if (leg != null) ...[
@@ -646,7 +496,9 @@ class TimelinePdfBuilder {
                     ),
                   ),
                 ],
-                for (final note in item.notes) ...[
+                for (final note in item.notes.where(
+                  (n) => !n.toLowerCase().contains('planning default'),
+                )) ...[
                   pw.SizedBox(height: LakbayPdfTokens.spaceXs),
                   pw.Text(
                     theme.clean('Note: $note'),

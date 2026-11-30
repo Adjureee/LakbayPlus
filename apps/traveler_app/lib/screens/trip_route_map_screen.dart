@@ -2559,45 +2559,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                       ),
                     ],
                   ],
-                  const SizedBox(width: 6),
-                  InkWell(
-                    key: const ValueKey('toggle-hud-btn'),
-                    onTap: () => setState(() => _hudHidden = true),
-                    borderRadius: BorderRadius.circular(18),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.24),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.fullscreen_rounded,
-                            size: 15,
-                            color: Colors.white,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'Full Map',
-                            style: TextStyle(
-                              fontFamily: 'FigGrotesk',
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                   if (_travelMode == 'public_transport') ...[
                     const SizedBox(width: 8),
                     Container(
@@ -2627,6 +2588,17 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            key: const ValueKey('toggle-hud-btn'),
+            tooltip: _hudHidden ? 'Show map controls' : 'Full map',
+            onPressed: () => setState(() => _hudHidden = !_hudHidden),
+            icon: Icon(
+              _hudHidden
+                  ? Icons.fullscreen_exit_rounded
+                  : Icons.fullscreen_rounded,
+              color: Colors.white,
+            ),
+          ),
           IconButton(
             tooltip: 'Map layers & tools',
             onPressed: () => _showMapToolsSheet(trip, nearby),
@@ -2852,25 +2824,41 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       ),
       child: SingleChildScrollView(
         controller: scrollController,
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+        physics: const ClampingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: LakbayColors.cardBorder,
-                  borderRadius: BorderRadius.circular(4),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (!_sheetController.isAttached) return;
+              final target = isExpanded ? sheetPeek : 0.72;
+              _sheetController.animateTo(
+                target,
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 4.5,
+                  decoration: BoxDecoration(
+                    color: LakbayColors.cardBorder,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
               ),
             ),
-            if (activeCalloutWidget != null) ...[
-              const SizedBox(height: 8),
-              activeCalloutWidget,
-            ],
-            const SizedBox(height: 6),
+          ),
+          if (activeCalloutWidget != null) ...[
+            const SizedBox(height: 4),
+            activeCalloutWidget,
+          ],
+          const SizedBox(height: 4),
             Row(
               children: [
                 _buildTrafficToggleChip(),

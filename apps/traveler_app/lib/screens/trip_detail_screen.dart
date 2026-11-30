@@ -16,6 +16,7 @@ import '../widgets/planner/stop_editor_sheet.dart';
 import '../widgets/planner/trip_timeline_drawer.dart';
 import '../widgets/weather_forecast_card.dart';
 import '../widgets/route_trail.dart';
+import '../widgets/trip/commuter_route_guide_card.dart';
 import '../widgets/trip_management_sheets.dart';
 import 'trip_route_map_screen.dart';
 import '../services/access_notices.dart';
@@ -2209,6 +2210,27 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        _buildTravelDatesControl(trip),
+        const SizedBox(height: 16),
+        CommuterRouteGuideCard(
+          trip: trip,
+          repo: widget.repo,
+          onOpenFullDirections: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => CommuteDirectionsScreen(
+                trip: trip,
+                repo: widget.repo,
+                stops: _commuteStops(),
+              ),
+            ),
+          ),
+          onAddExpense: () => showTripBudgetAndPdfSheet(
+            context,
+            repo: widget.repo,
+            trip: trip,
+          ),
+        ),
         const SizedBox(height: 18),
         _buildTripMemoriesSection(trip),
         if (trip.effectiveBackendDestinationIds.isNotEmpty) ...[
@@ -2228,6 +2250,109 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildTravelDatesControl(ItineraryTrip trip) {
+    final start = trip.startDate;
+    final end = trip.endDate;
+    final dateText = start != null
+        ? (end != null && end != start
+            ? '${DayLabels.startsLabel(start).replaceFirst('Starts ', '')} – ${DayLabels.startsLabel(end).replaceFirst('Starts ', '')}'
+            : DayLabels.startsLabel(start))
+        : 'Choose your travel dates';
+
+    return InkWell(
+      key: const ValueKey('trip-travel-dates-btn'),
+      onTap: () async {
+        final now = DateTime.now();
+        final initialStart = start ?? now;
+        final initialEnd = end ??
+            initialStart.add(Duration(days: (trip.daysCount - 1).clamp(0, 14)));
+        final picked = await showDateRangePicker(
+          context: context,
+          firstDate: now.subtract(const Duration(days: 1)),
+          lastDate: now.add(const Duration(days: 730)),
+          initialDateRange: DateTimeRange(
+            start: initialStart,
+            end: initialEnd.isBefore(initialStart) ? initialStart : initialEnd,
+          ),
+        );
+        if (picked == null || !mounted) return;
+        final updated = await widget.repo.setTripStartDate(
+          _activeTrip,
+          picked.start,
+        );
+        if (mounted) {
+          setState(() => _liveTrip = updated.copyWith(endDate: picked.end));
+        }
+      },
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: LakbayColors.cardBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: LakbayColors.primarySoft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.date_range_rounded,
+                size: 19,
+                color: LakbayColors.primary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Travel Dates',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: LakbayColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    dateText,
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Text(
+              'Edit',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: LakbayColors.primary,
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: LakbayColors.primary,
+            ),
+          ],
+        ),
+      ),
     );
   }
 

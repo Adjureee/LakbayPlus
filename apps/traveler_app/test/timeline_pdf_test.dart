@@ -304,16 +304,13 @@ void main() {
     expect(inspected.unmappedCids, 0);
     expect(text, contains('Hagimit weekend'));
     expect(text, contains('Starting from: Davao City'));
-    // The legend and the trust label on every time.
-    expect(text, contains('Provisional: depends on a planning default'));
+    // Clean editorial schedule without raw QA legend clutter.
+    expect(text, isNot(contains('How to Read the Times')));
     expect(text, contains('Hagimit Falls'));
-    expect(text, contains('[Estimated]'));
     expect(text, contains('3 h 30 min'));
     expect(text, contains('Travel to Hagimit Falls'));
-    expect(text, contains('[Provisional]'));
     expect(text, contains('travel time unknown'));
     expect(text, contains('Leave Davao City'));
-    expect(text, contains('[Confirmed]'));
     // Unknown stays unknown, and Inter renders ₱ cleanly.
     expect(text, contains('Cost — Zipline: unknown'));
     expect(text, contains('Cost — Entrance: ₱100 per person'));
@@ -330,9 +327,9 @@ void main() {
     expect(text, contains('Places that do not fit'));
     expect(text, contains('does not fit its opening hours that day'));
     expect(text, contains('Nothing has been removed.'));
+    expect(text, contains('Notes Before You Go'));
     expect(text, contains("Travel times: Can't verify. 1 travel leg has no travel time."));
     expect(text, contains('Opening hours: Failed.'));
-    expect(text, contains('never counted as passed'));
     expect(text, contains('Unknown costs (not in the subtotal):'));
     expect(text, contains('Zipline (Hagimit Falls)'));
     expect(text, contains('Estimates with no recorded basis'));
@@ -351,7 +348,7 @@ void main() {
       await TimelinePdfBuilder.build(_timeline(conflict: false), compress: false),
     );
     expect(text, isNot(contains('Places that do not fit')));
-    expect(text, contains('Nothing we can check conflicts with your places.'));
+    expect(text, contains('Works'));
   });
 
   test('preserves Unicode typography and Filipino diacritics while stripping unsupported emoji', () async {

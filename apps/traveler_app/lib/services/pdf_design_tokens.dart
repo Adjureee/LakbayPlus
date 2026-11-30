@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart' show Color, ColorScheme;
 import 'package:flutter/services.dart' show ByteData, rootBundle;
@@ -15,12 +16,14 @@ class _CachedPdfAssets {
     required this.boldFontBytes,
     required this.supportedRunes,
     required this.markSvg,
+    required this.logoPngBytes,
   });
 
   final ByteData regularFontBytes;
   final ByteData boldFontBytes;
   final Set<int> supportedRunes;
   final String? markSvg;
+  final Uint8List? logoPngBytes;
 }
 
 /// Canonical Lakbay+ design tokens for exported PDF dossiers.
@@ -119,12 +122,12 @@ class LakbayPdfTokens {
     28,
   );
 
-  // Corner Radii Scale (7, 12, 14, 18, 20)
-  static const double radiusTag = 7.0;
-  static const double radiusTile = 12.0;
-  static const double radiusCard = 14.0;
-  static const double radiusBanner = 18.0;
-  static const double radiusPill = 20.0;
+  // Corner Radii Scale (safe for pdf package Bezier renderer: never > height/2)
+  static const double radiusTag = 4.0;
+  static const double radiusTile = 6.0;
+  static const double radiusCard = 8.0;
+  static const double radiusBanner = 8.0;
+  static const double radiusPill = 4.0;
 
   // Typography Sizes (harmonized with AppTheme.textTheme for A4 print)
   static const double fontHero = 20.0;
@@ -137,6 +140,7 @@ class LakbayPdfTokens {
   static const String _interRegularAsset = 'assets/fonts/Inter-Regular.ttf';
   static const String _interBoldAsset = 'assets/fonts/Inter-Bold.ttf';
   static const String _markSvgAsset = 'assets/brand/lakbay_mark.svg';
+  static const String _logoPngAsset = 'assets/brand/lakbay_logo.png';
 
   static Future<_CachedPdfAssets>? _cached;
 
@@ -154,6 +158,16 @@ class LakbayPdfTokens {
     } catch (_) {
       markSvg = null;
     }
+    Uint8List? logoPngBytes;
+    try {
+      final raw = await rootBundle.load(_logoPngAsset);
+      logoPngBytes = raw.buffer.asUint8List(
+        raw.offsetInBytes,
+        raw.lengthInBytes,
+      );
+    } catch (_) {
+      logoPngBytes = null;
+    }
 
     final regularRunes = TtfParser(
       regularBytes,
@@ -166,6 +180,7 @@ class LakbayPdfTokens {
       boldFontBytes: boldBytes,
       supportedRunes: supported,
       markSvg: markSvg,
+      logoPngBytes: logoPngBytes,
     );
   }
 
@@ -180,6 +195,7 @@ class LakbayPdfTokens {
       boldFont: bold,
       supportedRunes: cached.supportedRunes,
       markSvg: cached.markSvg,
+      logoPngBytes: cached.logoPngBytes,
     );
   }
 
@@ -206,6 +222,7 @@ class LakbayPdfTheme {
     required this.boldFont,
     required this.supportedRunes,
     required this.markSvg,
+    required this.logoPngBytes,
   }) : themeData = pw.ThemeData.withFont(
          base: regularFont,
          bold: boldFont,
@@ -218,6 +235,7 @@ class LakbayPdfTheme {
   final pw.Font boldFont;
   final Set<int> supportedRunes;
   final String? markSvg;
+  final Uint8List? logoPngBytes;
   final pw.ThemeData themeData;
 
   /// Strips control characters and glyphs unsupported by Inter (such as color
@@ -317,6 +335,13 @@ class LakbayPdfTheme {
   );
 
   pw.Widget brandWordmark({double fontSize = 14, bool lightText = false}) {
+    if (logoPngBytes != null && !lightText) {
+      return pw.Image(
+        pw.MemoryImage(logoPngBytes!),
+        height: fontSize * 2.1,
+        fit: pw.BoxFit.contain,
+      );
+    }
     final baseColor = lightText
         ? LakbayPdfTokens.white
         : LakbayPdfTokens.primaryDark;
