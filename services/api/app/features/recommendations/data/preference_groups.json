@@ -81,11 +81,18 @@
       "label": "Resorts & leisure",
       "description": "Resorts, hotels, and water parks for a relaxed stay.",
       "weight_profile": "default",
-      "aliases": ["resort", "resorts", "leisure", "staycation", "hotel", "hotels", "accommodation", "stay"],
+      "aliases": ["resort", "resorts", "leisure", "staycation", "accommodation", "stay"],
       "categories": ["resort", "water park", "hotel"],
       "exclude_categories": [],
       "include_destination_ids": [],
-      "exclude_destination_ids": []
+      "exclude_destination_ids": [],
+      "subtypes": {
+        "hotels": {
+          "label": "Hotels",
+          "categories": ["hotel"],
+          "aliases": ["hotel", "hotels"]
+        }
+      }
     },
     "parks_recreation": {
       "label": "Parks & recreation",

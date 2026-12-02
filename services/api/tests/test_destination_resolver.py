@@ -1,7 +1,11 @@
 import pytest
 
-from app.features.ai.destination_resolver import match_destinations, pick_single_destination
-from app.features.ai.service import _restore_line_breaks
+from app.features.ai.destination_resolver import (
+    match_destinations,
+    pick_named_destinations,
+    pick_single_destination,
+)
+from app.features.ai.service import _restore_line_breaks, _sanitize_chat_response
 
 CATALOG = [
     (1, "Bemwa Farm"),
@@ -120,3 +124,35 @@ def test_a_name_with_a_common_word_matches_when_typed_whole(message):
 )
 def test_scattered_words_of_a_common_word_name_never_match(message):
     assert match_destinations(message, _PEOPLES_PARK) == []
+
+
+def test_pick_named_destinations_resolves_multiple_named_places():
+    catalog = [
+        (1, "Eden Nature Park"),
+        (2, "Museo Dabawenyo"),
+        (3, "Monfort Bat Sanctuary"),
+        (4, "Museo Panabo"),
+    ]
+    msg = (
+        "Plan a 3-day trip for 2 adults with 7000 PHP budget visiting "
+        "Eden Nature Park, Museo Dabawenyo and Monfort Bat Sanctuary"
+    )
+    picks = pick_named_destinations(msg, catalog)
+    assert {m.destination_id for m in picks} == {1, 2, 3}
+
+
+def test_pick_named_destinations_respects_ambiguous_names():
+    picks = pick_named_destinations("I want to see Uraya and Mount Apo", CATALOG)
+    assert [m.destination_id for m in picks] == [4]
+
+
+def test_sanitize_chat_response_normalizes_hyphens_and_strips_catalog_id_leaks():
+    raw = (
+        "Covered in a 3\u2011day, 2\u2011adult trip starting 2026\u201112\u201103 "
+        "(about 1\u202fh away). I don't have their exact catalog IDs yet—confirm?"
+    )
+    cleaned = _sanitize_chat_response(raw)
+    assert "\u2011" not in cleaned
+    assert "\u202f" not in cleaned
+    assert "3-day, 2-adult trip starting 2026-12-03" in cleaned
+    assert "catalog ID" not in cleaned

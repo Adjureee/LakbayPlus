@@ -198,3 +198,32 @@ def pick_single_destination(
     if any(m is not winner and m.matched & winner.matched for m in matches):
         return None
     return winner
+
+
+def pick_named_destinations(
+    message: str,
+    catalog: list[tuple[int, str]],
+) -> list[DestinationMatch]:
+    """All unambiguously named destinations in one message, in catalog/match order.
+
+    Returns every `full` match plus any `strong` match whose matched words do not
+    collide with any other candidate match. Preserves negation safety from
+    `match_destinations`.
+    """
+    matches = match_destinations(message, catalog)
+    picked: list[DestinationMatch] = []
+    seen_ids: set[int] = set()
+    for match in matches:
+        if match.destination_id in seen_ids:
+            continue
+        if match.full:
+            picked.append(match)
+            seen_ids.add(match.destination_id)
+            continue
+        if match.strong and not any(
+            other is not match and (other.matched & match.matched)
+            for other in matches
+        ):
+            picked.append(match)
+            seen_ids.add(match.destination_id)
+    return picked

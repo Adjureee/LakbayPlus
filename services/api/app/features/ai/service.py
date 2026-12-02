@@ -38,6 +38,7 @@ from app.features.ai.destination_resolver import (
     _distinctive,
     _tokens,
     match_destinations,
+    pick_named_destinations,
     pick_single_destination,
 )
 from app.features.ai.geo_context import (
@@ -1370,6 +1371,28 @@ UNMATCHED_DESTINATION_NOTE = (
 _ADD_WORDS = re.compile(
     r"\b(add|include|put|insert|idagdag|dugang|dagdag)\b", re.IGNORECASE,
 )
+_AFFIRMATION_CONFIRM = re.compile(
+    r"^\s*(?:yes|yeah|yep|sure|ok|okay|confirm|yes,?\s*add\s*them|add\s*them|"
+    r"proceed(?:\s+to\s+plan)?|go\s+ahead|do\s+it)[\s.!]*$",
+    re.IGNORECASE,
+)
+_CATALOG_ID_LEAK = re.compile(r"\bcatalog\s+ids?\b", re.IGNORECASE)
+
+
+def _sanitize_chat_response(text: str) -> str:
+    """Normalize non-breaking punctuation and remove internal catalog-ID leaks."""
+    if not text:
+        return text
+    cleaned = text.replace("\u2011", "-").replace("\u202f", " ")
+    if _CATALOG_ID_LEAK.search(cleaned):
+        kept: list[str] = []
+        for sentence in re.split(r"(?<=[.!?])\s+", cleaned):
+            s = sentence.strip()
+            if not s or _CATALOG_ID_LEAK.search(s):
+                continue
+            kept.append(s)
+        cleaned = " ".join(kept).strip()
+    return cleaned
 
 
 def _asks_to_add(message: str) -> bool:
@@ -1455,8 +1478,13 @@ async def _named_place_cards(
     ]
 
 
-async def _add_confirmation(session: AsyncSession, destination_ids: list[int]) -> str:
-    """Server-written reply after a place the traveler named was added."""
+async def _add_confirmation(
+    session: AsyncSession,
+    destination_ids: list[int],
+    *,
+    newly_added_count: int = 1,
+) -> str:
+    """Server-written reply after a place (or places) the traveler named was added."""
     found = await AIItineraryRepository(session).list_active_destinations_by_ids(
         list(destination_ids),
     )
@@ -1464,7 +1492,8 @@ async def _add_confirmation(session: AsyncSession, destination_ids: list[int]) -
     names = [names_by_id[i] for i in destination_ids if i in names_by_id]
     if not names:
         return "Added to your plan. Want to add more or start planning?"
-    added = names[-1]
+    added_slice = names[-newly_added_count:] if newly_added_count > 1 else [names[-1]]
+    added = ", ".join(added_slice)
     count = len(names)
     stops = "stop" if count == 1 else "stops"
     return (
@@ -1684,25 +1713,65 @@ async def _build_planning_chat_result(
     named_card_ids: list[int] = []
     named_add_done = False
     output_intent_early = output.intent if output is not None else None
-    if catalog and current_state.destination_ids:
+
+    if auto_added is None and catalog and not current_state.destination_ids and not asking:
+        named_picks = pick_named_destinations(data.message, catalog)
+        if not named_picks and _AFFIRMATION_CONFIRM.fullmatch(data.message):
+            for hist_msg in reversed(data.history[-4:]):
+                hist_picks = pick_named_destinations(hist_msg.content, catalog)
+                if hist_picks:
+                    named_picks = hist_picks
+                    break
+        if named_picks:
+            picked_ids = [m.destination_id for m in named_picks]
+            try:
+                next_state = _state_with_destinations(next_state, picked_ids)
+                changes_json["destination_ids"] = list(picked_ids)
+                update_status = "applied"
+                named_add_done = True
+                confirm = await _add_confirmation(
+                    session,
+                    picked_ids,
+                    newly_added_count=len(picked_ids),
+                )
+                next_q = compute_stage(next_state).next_question
+                chat_response = f"{confirm} {next_q}" if next_q else confirm
+                resolver_matches = []
+            except ValidationError:
+                named_card_ids = picked_ids[:MORE_WITH_PICKS]
+
+    if catalog and current_state.destination_ids and not named_add_done:
         # What the traveler had before this message: the model's own proposals (which
         # can name the wrong place) do not count as picks.
         already_picked = set(current_state.destination_ids)
         unpicked = [(i, n) for i, n in catalog if i not in already_picked]
         named_matches = match_destinations(data.message, unpicked)
-        single = pick_single_destination(data.message, unpicked)
-        if single is not None and _asks_to_add(data.message):
-            new_ids = [*current_state.destination_ids, single.destination_id]
+        named_picks = pick_named_destinations(data.message, unpicked)
+        should_add_named = bool(named_picks) and (
+            _asks_to_add(data.message)
+            or (
+                output_intent_early in {"plan_trip", "modify_trip"}
+                and len(named_picks) >= 1
+                and not asking
+            )
+        )
+        if should_add_named:
+            added_ids = [m.destination_id for m in named_picks]
+            new_ids = [*current_state.destination_ids, *added_ids]
             try:
                 next_state = _state_with_destinations(next_state, new_ids)
                 changes_json["destination_ids"] = list(new_ids)
                 update_status = "applied"
                 named_add_done = True
-                # The traveler named one place: add exactly that and write the
-                # confirmation here, so the text can never disagree with the plan.
-                chat_response = await _add_confirmation(session, new_ids)
+                # The traveler named place(s): add them deterministically and write the
+                # confirmation here so the text can never disagree with the plan.
+                chat_response = await _add_confirmation(
+                    session,
+                    new_ids,
+                    newly_added_count=len(added_ids),
+                )
             except ValidationError:
-                named_card_ids = [single.destination_id]
+                named_card_ids = added_ids[:MORE_WITH_PICKS]
         elif named_matches and output_intent_early not in {
             "question", "logistics", "smalltalk",
         }:
@@ -2003,6 +2072,31 @@ async def _build_planning_chat_result(
             by_place[item.destination_id] = (
                 f"{by_place.get(item.destination_id, '')} {card_figures(item)}"
             )
+        if origin_coord is not None:
+            from app.features.routes.snap_policy import haversine_meters
+
+            check_ids = (
+                set(next_state.destination_ids)
+                | {m.destination_id for m in match_destinations(data.message, catalog or [])}
+            ) - {item.destination_id for item in recommendations}
+            if check_ids:
+                dest_rows = await AIItineraryRepository(session).list_active_destinations_by_ids(
+                    list(check_ids),
+                )
+                for dest in dest_rows:
+                    if dest.lat is None or dest.lng is None:
+                        continue
+                    dist_km = (
+                        haversine_meters(
+                            (origin_coord.lat, origin_coord.lng),
+                            (float(dest.lat), float(dest.lng)),
+                        )
+                        / 1000.0
+                    )
+                    est_mins = max(1, round((dist_km / 35.0) * 60))
+                    by_place[dest.destination_id] = (
+                        f"{by_place.get(dest.destination_id, '')} {est_mins} minutes {round(dist_km, 1)} km"
+                    )
         chat_response, _ = ground_figures(
             chat_response,
             f"{support_text} {card_figures_text(recommendations)}",
@@ -2021,6 +2115,11 @@ async def _build_planning_chat_result(
             extra_support=general_text or "",
             log=_log_claims,
         )
+    chat_response = _sanitize_chat_response(chat_response) or (
+        "I added those places to your plan. Want to add more or start planning?"
+        if named_add_done
+        else fallback_response
+    )
     return (
         chat_response,
         AIPlanningChatResult(
