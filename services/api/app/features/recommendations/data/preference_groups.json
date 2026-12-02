@@ -64,7 +64,7 @@
       "description": "Museums, churches and heritage sites.",
       "weight_profile": "default",
       "aliases": ["culture", "cultural", "heritage", "history", "historical", "church", "churches"],
-      "categories": ["museum", "church", "religious", "heritage", "cathedral", "historic"],
+      "categories": ["museum", "church", "religious", "heritage", "cathedral", "historic", "landmark"],
       "exclude_categories": [],
       "include_destination_ids": [],
       "exclude_destination_ids": [],
@@ -79,21 +79,31 @@
     },
     "resorts_leisure": {
       "label": "Resorts & leisure",
-      "description": "Resorts and water parks for a relaxed stay.",
+      "description": "Resorts, hotels, and water parks for a relaxed stay.",
       "weight_profile": "default",
-      "aliases": ["resort", "resorts", "leisure", "staycation"],
-      "categories": ["resort", "water park"],
+      "aliases": ["resort", "resorts", "leisure", "staycation", "hotel", "hotels", "accommodation", "stay"],
+      "categories": ["resort", "water park", "hotel"],
       "exclude_categories": [],
       "include_destination_ids": [],
       "exclude_destination_ids": []
     },
     "parks_recreation": {
       "label": "Parks & recreation",
-      "description": "City parks, public plazas and community recreation spots.",
+      "description": "City parks, public plazas, sports complexes and community recreation spots.",
       "weight_profile": "default",
-      "aliases": ["park", "parks", "city park", "plaza", "public plaza", "recreation", "playground"],
-      "categories": ["park", "city park", "public plaza", "plaza", "recreation"],
+      "aliases": ["park", "parks", "city park", "plaza", "public plaza", "recreation", "playground", "sports complex"],
+      "categories": ["park", "city park", "public plaza", "plaza", "recreation", "sports complex"],
       "exclude_categories": ["nature park", "water park", "lake park"],
+      "include_destination_ids": [],
+      "exclude_destination_ids": []
+    },
+    "food_markets": {
+      "label": "Food, cafes & markets",
+      "description": "Local restaurants, coffee shops, public markets and shopping spots.",
+      "weight_profile": "default",
+      "aliases": ["food", "dining", "restaurant", "restaurants", "cafe", "market", "shopping"],
+      "categories": ["restaurant", "cafe", "market", "shopping"],
+      "exclude_categories": [],
       "include_destination_ids": [],
       "exclude_destination_ids": []
     }

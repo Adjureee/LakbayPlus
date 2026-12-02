@@ -266,3 +266,68 @@ def test_apply_flow_get_before_put_preservation_and_idempotency(
     assert res2["counts"]["images_planned_or_applied"] == 0
     assert "super-secret-value-never-logged" not in json.dumps(res1)
     assert "super-secret-value-never-logged" not in json.dumps(res2)
+
+
+def test_accommodations_get_before_post_idempotency(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAKBAY_ADMIN_EMAIL", "admin@lakbay.test")
+    monkeypatch.setenv("LAKBAY_ADMIN_PASSWORD", "super-secret-value-never-logged")
+
+    state = {
+        62: {
+            "destination_id": 62,
+            "name": "Discovery Samal",
+            "district": "Davao Del Norte",
+            "category": "Beach Resort",
+            "budget_class": "0",
+            "operating_hours": None,
+            "operating_status": None,
+            "image_url": None,
+        }
+    }
+    accommodations_db: dict[int, list[dict[str, Any]]] = {62: []}
+    subresources: dict[int, dict[str, Any]] = {}
+    calls: list[tuple[str, str]] = []
+
+    def api_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        calls.append((request.method, path))
+        if path.endswith("/auth/login"):
+            return httpx.Response(200, json={"tokens": {"access_token": "tok-123"}})
+        if path.endswith("/destinations"):
+            return httpx.Response(200, json=[state[62]])
+        parts = path.removeprefix("/api/v1/destinations/").split("/")
+        dest_id = int(parts[0])
+        if len(parts) == 1 and request.method == "PATCH":
+            state[dest_id].update(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json=state[dest_id])
+        if len(parts) == 2 and parts[1] == "hours":
+            if request.method == "GET":
+                return httpx.Response(200, json=subresources.get(dest_id, {}).get("hours", {}))
+            if request.method == "PUT":
+                body = json.loads(request.content.decode("utf-8"))
+                subresources.setdefault(dest_id, {})["hours"] = body
+                return httpx.Response(200, json=body)
+        if len(parts) == 2 and parts[1] == "accommodations":
+            if request.method == "GET":
+                return httpx.Response(200, json=accommodations_db.get(dest_id, []))
+            if request.method == "POST":
+                body = json.loads(request.content.decode("utf-8"))
+                created = {"accommodation_id": len(accommodations_db[dest_id]) + 1, "destination_id": dest_id, **body}
+                accommodations_db[dest_id].append(created)
+                return httpx.Response(201, json=created)
+        return httpx.Response(404, json={"detail": "not found"})
+
+    api_client = httpx.Client(
+        base_url="https://mock.lakbay.local/api/v1",
+        transport=httpx.MockTransport(api_handler),
+    )
+
+    res1 = mod.run_enrichment(apply=True, only_ids={62}, api_client=api_client)
+    assert res1["counts"]["accommodations_planned_or_applied"] == 1
+    assert ("POST", "/api/v1/destinations/62/accommodations") in calls
+    assert len(accommodations_db[62]) == 1
+
+    calls.clear()
+    res2 = mod.run_enrichment(apply=True, only_ids={62}, api_client=api_client)
+    assert res2["counts"]["accommodations_planned_or_applied"] == 0
+    assert ("POST", "/api/v1/destinations/62/accommodations") not in calls

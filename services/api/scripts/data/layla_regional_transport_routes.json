@@ -1,0 +1,70 @@
+[
+  {
+    "route": "Davao City <-> Samal Island",
+    "origin": "Sasa Wharf (Davao City)",
+    "destination": "Babak Port (Samal)",
+    "mode": "DavSam Car Ferry",
+    "schedule": "24/7 continuous runs",
+    "fare_php": {
+      "passenger": 20,
+      "motorcycle": 120,
+      "car": 320
+    },
+    "travel_time": "10-15 minutes"
+  },
+  {
+    "route": "Davao City <-> Mati City",
+    "origin": "Ecoland Bus Terminal (Davao City)",
+    "destination": "Mati Bus Terminal (Davao Oriental)",
+    "mode": "Bachelor Express Bus / UV Express Van",
+    "fare_php": {
+      "min": 250,
+      "max": 350
+    },
+    "travel_time": "4-4.5 hours"
+  },
+  {
+    "route": "Davao City <-> Tagum City",
+    "origin": "Ecoland Bus Terminal (Davao City)",
+    "destination": "Tagum Terminal (Davao del Norte)",
+    "mode": "Aircon Bus / Van",
+    "fare_php": {
+      "min": 100,
+      "max": 150
+    },
+    "travel_time": "1.5-2 hours"
+  },
+  {
+    "route": "Davao City <-> Digos City",
+    "origin": "Ecoland Bus Terminal (Davao City)",
+    "destination": "Digos Grand Terminal (Davao del Sur)",
+    "mode": "Yellow Bus / Mindanao Star / Van",
+    "fare_php": {
+      "min": 120,
+      "max": 180
+    },
+    "travel_time": "1.5-2 hours"
+  },
+  {
+    "route": "Davao City <-> Nabunturan / Maragusan",
+    "origin": "Ecoland Bus Terminal (Davao City)",
+    "destination": "Nabunturan Terminal (Davao de Oro)",
+    "mode": "Bachelor Express Bus / UV Express Van",
+    "fare_php": {
+      "min": 200,
+      "max": 300
+    },
+    "travel_time": "2.5-3.5 hours"
+  },
+  {
+    "route": "Davao City / GenSan <-> Balut Island",
+    "origin": "General Santos Fish Port / Malita Port",
+    "destination": "Sarangani Port (Davao Occidental)",
+    "mode": "Passenger Motorized Outrigger (Banca) / Ferry",
+    "fare_php": {
+      "min": 350,
+      "max": 500
+    },
+    "travel_time": "4-6 hours (weather dependent)"
+  }
+]

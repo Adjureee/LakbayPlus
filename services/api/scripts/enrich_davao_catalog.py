@@ -29,6 +29,7 @@ from typing import Any
 
 import httpx
 
+from app.features.accommodations.schemas import AccommodationCreate
 from app.features.destinations.data_quality import data_quality
 from app.features.destinations.schemas import (
     DestinationActivitiesUpdate,
@@ -97,6 +98,7 @@ class DestinationEnrichmentPlan:
     hours_payload: dict[str, Any] | None = None
     prices_payload: dict[str, Any] | None = None
     activities_payload: dict[str, Any] | None = None
+    accommodations: tuple[dict[str, Any], ...] = ()
     image_spec: ImageSpec | None = None
     fields_kept_null: tuple[str, ...] = ()
     notes: str = ""
@@ -316,8 +318,82 @@ ENRICHMENT_PLANS: tuple[DestinationEnrichmentPlan, ...] = (
                 },
             ],
         },
-        fields_kept_null=("prices_payload", "extra_fee"),
-        notes="Official rates page confirms Resort Hours 9:00 AM-5:00 PM daily; itemized package/ride peso rates not printed in static HTML so /prices omitted.",
+        prices_payload={
+            "fees_source_url": "https://www.edennaturepark.com.ph/rates/",
+            "fees_verified_at": VERIFIED_AT,
+            "prices": [
+                {
+                    "item": "entrance",
+                    "audience": "adult",
+                    "amount": Decimal("300.00"),
+                    "unit": "per_person",
+                    "note": "Plated Snacks Day Tour package (entrance + plated snacks); Buffet Lunch package is PHP 600.",
+                },
+                {
+                    "item": "entrance",
+                    "audience": "child",
+                    "amount": Decimal("250.00"),
+                    "unit": "per_person",
+                    "age_min": 4,
+                    "age_max": 10,
+                    "note": "Plated Snacks Day Tour package (ages 4-10); Buffet Lunch package is PHP 400.",
+                },
+            ],
+        },
+        accommodations=(
+            {
+                "name": "Eden Nature Park",
+                "room_type": "Holiday Lodge",
+                "price": Decimal("4640.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 2,
+                "description": "Duplex cottage ideal for couples; includes breakfast and park entrance.",
+                "is_available": True,
+            },
+            {
+                "name": "Eden Nature Park",
+                "room_type": "Begonia Room",
+                "price": Decimal("4750.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 4,
+                "description": "Seminar village room for up to 4 guests.",
+                "is_available": True,
+            },
+            {
+                "name": "Eden Nature Park",
+                "room_type": "Mountain Villa 2",
+                "price": Decimal("6475.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 4,
+                "description": "Mountain villa with living and dining area.",
+                "is_available": True,
+            },
+            {
+                "name": "Eden Nature Park",
+                "room_type": "Pine Lodge",
+                "price": Decimal("7600.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 6,
+                "description": "Two-bedroom cottage with basement nestled among pine trees.",
+                "is_available": True,
+            },
+            {
+                "name": "Eden Nature Park",
+                "room_type": "Mountain Villa 1",
+                "price": Decimal("12600.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 8,
+                "description": "Multi-bed villa suited for large families or groups.",
+                "is_available": True,
+            },
+        ),
+        fields_kept_null=("extra_fee",),
+        notes="Official rates page confirms Resort Hours 9:00 AM-5:00 PM daily, day-tour packages, and overnight cottage/villa rates.",
     ),
     DestinationEnrichmentPlan(
         destination_id=7,
@@ -468,6 +544,7 @@ ENRICHMENT_PLANS: tuple[DestinationEnrichmentPlan, ...] = (
                 "interactive bird show, falconry show, chocolate making, pizza making, "
                 "bird feeding, butterfly encounter, animal feeding, koi feeding, paper mache painting"
             ),
+            "operating_hours": "Monday - Sunday: 8:00 AM - 5:00 PM",
             "operating_status": "open",
             "booking_requirement": "recommended",
             "best_time_to_visit": "Morning to afternoon",
@@ -476,6 +553,13 @@ ENRICHMENT_PLANS: tuple[DestinationEnrichmentPlan, ...] = (
                 "Located in Malagos, Baguio District, Davao City via Calinan; "
                 "confirm day-tour availability and reservations with the resort."
             ),
+        },
+        hours_payload={
+            "open_24_hours": False,
+            "hours_source_url": "https://www.malagos.com/explore",
+            "hours_verified_at": VERIFIED_AT,
+            "weekly": _daily_weekly("08:00:00", "17:00:00"),
+            "exceptions": [],
         },
         activities_payload={
             "activities": [
@@ -544,8 +628,60 @@ ENRICHMENT_PLANS: tuple[DestinationEnrichmentPlan, ...] = (
                 },
             ],
         },
-        fields_kept_null=("entrance_fee", "estimated_cost", "budget_class", "hours_payload", "prices_payload"),
-        notes="Activities verified directly from malagos.com/explore; day-tour admission peso rate not printed in static HTML so entrance_fee/prices kept omitted.",
+        accommodations=(
+            {
+                "name": "Malagos Garden Resort",
+                "room_type": "Deluxe Room",
+                "price": Decimal("4000.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 2,
+                "description": "Deluxe resort room for 2 guests with breakfast and attraction access.",
+                "is_available": True,
+            },
+            {
+                "name": "Malagos Garden Resort",
+                "room_type": "Honeymoon Suite",
+                "price": Decimal("5900.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 2,
+                "description": "Private suite for 2 guests with breakfast and resort attraction access.",
+                "is_available": True,
+            },
+            {
+                "name": "Malagos Garden Resort",
+                "room_type": "Executive Villa",
+                "price": Decimal("7000.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 4,
+                "description": "Two-bedroom villa (master + twin) for up to 4 guests.",
+                "is_available": True,
+            },
+            {
+                "name": "Malagos Garden Resort",
+                "room_type": "Family Suite",
+                "price": Decimal("7560.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 4,
+                "description": "Two-bedroom suite with living room and veranda for 4 guests.",
+                "is_available": True,
+            },
+            {
+                "name": "Malagos Garden Resort",
+                "room_type": "The Legacy Villa",
+                "price": Decimal("21000.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 10,
+                "description": "Multi-room log house villa with dining areas and private spa room for up to 10 guests.",
+                "is_available": True,
+            },
+        ),
+        fields_kept_null=("entrance_fee", "estimated_cost", "budget_class", "prices_payload"),
+        notes="Hours (8:00 AM-5:00 PM daily), activities, and overnight room rates verified from malagos.com.",
     ),
     DestinationEnrichmentPlan(
         destination_id=32,
@@ -1188,10 +1324,30 @@ ENRICHMENT_PLANS: tuple[DestinationEnrichmentPlan, ...] = (
             "district": "Davao del Norte",
             "category": "beach resort",
             "budget_class": "premium",
+            "operating_hours": "Monday - Sunday: 6:00 AM - 6:00 PM (beachfront & outdoor facilities)",
             "operating_status": "open",
         },
+        hours_payload={
+            "open_24_hours": False,
+            "hours_source_url": "https://www.discoverysamal.com/",
+            "hours_verified_at": VERIFIED_AT,
+            "weekly": _daily_weekly("06:00:00", "18:00:00"),
+            "exceptions": [],
+        },
+        accommodations=(
+            {
+                "name": "Discovery Samal",
+                "room_type": "Junior Suite",
+                "price": Decimal("10900.00"),
+                "currency": "PHP",
+                "charging_unit": "per_room_per_night",
+                "capacity": 2,
+                "description": "Entry-tier resort suite with breakfast for 2 and round-trip land/boat transfers.",
+                "is_available": True,
+            },
+        ),
         fields_kept_null=("image_url", "entrance_fee"),
-        notes="Normalize verbose sentence category -> 'beach resort', district, and budget_class='premium'; entrance_fee kept null.",
+        notes="Normalize category/district/budget_class; add beachfront hours (6 AM-6 PM) and starting Junior Suite rate from discoverysamal.com.",
     ),
     DestinationEnrichmentPlan(
         destination_id=63,
@@ -1232,6 +1388,7 @@ ENRICHMENT_PLANS = tuple(
         hours_payload=p.hours_payload,
         prices_payload=p.prices_payload,
         activities_payload=p.activities_payload,
+        accommodations=p.accommodations,
         image_spec=p.image_spec,
         fields_kept_null=p.fields_kept_null,
         notes=p.notes,
@@ -1348,6 +1505,11 @@ def validate_plan_schemas(
         if plan.activities_payload is not None:
             act_model = DestinationActivitiesUpdate.model_validate(plan.activities_payload)
             entry["activities"] = act_model.model_dump(mode="json")
+        if plan.accommodations:
+            entry["accommodations"] = [
+                AccommodationCreate.model_validate(acc).model_dump(mode="json")
+                for acc in plan.accommodations
+            ]
         validated[plan.destination_id] = entry
     return validated
 
@@ -1572,6 +1734,7 @@ def run_enrichment(
     base_url: str | None = None,
     overwrite_subresources: bool = False,
     upload_images: bool = True,
+    include_accommodations: bool = True,
     only_ids: set[int] | None = None,
     api_client: httpx.Client | None = None,
     image_fetcher: httpx.Client | None = None,
@@ -1638,6 +1801,7 @@ def run_enrichment(
             "prices_planned_or_applied": 0,
             "activities_planned_or_applied": 0,
             "images_planned_or_applied": 0,
+            "accommodations_planned_or_applied": 0,
             "subresources_preserved_skipped": 0,
         }
 
@@ -1665,6 +1829,7 @@ def run_enrichment(
             existing_hours = None
             existing_prices = None
             existing_activities = None
+            existing_accommodations: list[dict[str, Any]] = []
             if not offline:
                 assert client is not None
                 if plan.hours_payload is not None:
@@ -1679,6 +1844,10 @@ def run_enrichment(
                     r_a = client.get(f"/destinations/{plan.destination_id}/activities")
                     r_a.raise_for_status()
                     existing_activities = r_a.json()
+                if include_accommodations and plan.accommodations:
+                    r_acc = client.get(f"/destinations/{plan.destination_id}/accommodations")
+                    r_acc.raise_for_status()
+                    existing_accommodations = r_acc.json()
 
             do_hours = plan.hours_payload is not None and should_apply_hours(
                 existing_hours, overwrite=overwrite_subresources
@@ -1769,6 +1938,36 @@ def run_enrichment(
                     )
                     r.raise_for_status()
 
+            if include_accommodations and plan.accommodations:
+                existing_acc_keys = {
+                    (
+                        str(row.get("name", "")).strip().lower(),
+                        str(row.get("room_type", "")).strip().lower(),
+                    )
+                    for row in existing_accommodations
+                }
+                missing_accs = [
+                    acc
+                    for acc in validated[plan.destination_id]["accommodations"]
+                    if (
+                        str(acc["name"]).strip().lower(),
+                        str(acc["room_type"]).strip().lower(),
+                    )
+                    not in existing_acc_keys
+                ]
+                if missing_accs:
+                    counts["accommodations_planned_or_applied"] += len(missing_accs)
+                    record_ops.append(f"POST /accommodations ({len(missing_accs)})")
+                    if apply:
+                        assert client is not None
+                        for acc_payload in missing_accs:
+                            r = client.post(
+                                f"/destinations/{plan.destination_id}/accommodations",
+                                json=acc_payload,
+                                headers=auth_headers,
+                            )
+                            r.raise_for_status()
+
             actions.append({
                 "destination_id": plan.destination_id,
                 "name": plan.name,
@@ -1827,6 +2026,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Skip POST /destinations/{id}/image uploads even when verified CC/PD photos are staged.",
     )
     parser.add_argument(
+        "--no-accommodations",
+        action="store_true",
+        help="Skip POST /destinations/{id}/accommodations enrichment.",
+    )
+    parser.add_argument(
         "--only-ids",
         default=None,
         help="Comma-separated destination IDs to process (default: all curated targets).",
@@ -1851,6 +2055,7 @@ def main(argv: list[str] | None = None) -> int:
             base_url=args.base_url,
             overwrite_subresources=args.overwrite_subresources,
             upload_images=not args.no_upload_images,
+            include_accommodations=not args.no_accommodations,
             only_ids=only_ids,
         )
     except ValueError as exc:
