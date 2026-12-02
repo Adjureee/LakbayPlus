@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/travel_models.dart';
+import '../services/app_update_service.dart';
 import '../services/location_service.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
@@ -70,7 +71,7 @@ class SettingsScreen extends StatelessWidget {
 
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                     children: [
                       const _SectionHeader('TRAVEL & MAP'),
                       _SettingsItemCard(
@@ -241,6 +242,11 @@ class SettingsScreen extends StatelessWidget {
                         icon: Icons.description_outlined,
                         title: 'Imprint',
                         onTap: () => _showImprintDialog(context),
+                      ),
+                      _SettingsItemCard(
+                        icon: Icons.system_update_rounded,
+                        title: 'Check for updates',
+                        onTap: () => _checkForUpdates(context),
                       ),
                       _SettingsItemCard(
                         icon: Icons.logout_rounded,
@@ -956,6 +962,48 @@ class SettingsScreen extends StatelessWidget {
               backgroundColor: LakbayColors.tealDeep,
             ),
             child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _checkForUpdates(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Checking for updates...'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+    final updater = AppUpdateService();
+    final update = await updater.checkForUpdate();
+    if (!context.mounted) return;
+    messenger.hideCurrentSnackBar();
+    if (update == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Lakbay+ is up to date.')),
+      );
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Update available'),
+        content: Text(
+          'A newer Lakbay+ build (${update.version}) is ready to download.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              updater.openUpdateUrl(update.apkUrl);
+            },
+            child: const Text('Download APK'),
           ),
         ],
       ),
