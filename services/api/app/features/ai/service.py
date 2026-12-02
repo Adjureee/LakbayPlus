@@ -1376,6 +1376,9 @@ _AFFIRMATION_CONFIRM = re.compile(
     r"proceed(?:\s+to\s+plan)?|go\s+ahead|do\s+it)[\s.!]*$",
     re.IGNORECASE,
 )
+_PLAN_REQUEST_WORDS = re.compile(
+    r"\b(plan|trip|itinerary|include|add|visit|stay)\b", re.IGNORECASE,
+)
 _CATALOG_ID_LEAK = re.compile(r"\bcatalog\s+ids?\b", re.IGNORECASE)
 
 
@@ -1683,7 +1686,9 @@ async def _build_planning_chat_result(
     # A question about a place ("What time does Museo Panabo open?") is not a request
     # to add it.
     asking = _looks_like_question(data.message) or (
-        output is not None and output.intent in {"question", "logistics", "smalltalk"}
+        output is not None
+        and output.intent in {"question", "logistics", "smalltalk"}
+        and not _PLAN_REQUEST_WORDS.search(data.message)
     )
     auto_added = (
         pick_single_destination(data.message, catalog)
@@ -1716,8 +1721,13 @@ async def _build_planning_chat_result(
 
     if auto_added is None and catalog and not current_state.destination_ids and not asking:
         named_picks = pick_named_destinations(data.message, catalog)
-        if not named_picks and _AFFIRMATION_CONFIRM.fullmatch(data.message):
+        if not named_picks and (
+            _AFFIRMATION_CONFIRM.fullmatch(data.message)
+            or output_intent_early in {"plan_trip", "modify_trip"}
+        ):
             for hist_msg in reversed(data.history[-4:]):
+                if getattr(hist_msg, "role", None) != "user":
+                    continue
                 hist_picks = pick_named_destinations(hist_msg.content, catalog)
                 if hist_picks:
                     named_picks = hist_picks
