@@ -285,7 +285,7 @@ class PlanningActivityOption(BaseModel):
     label: str
     charge_type: Literal["unknown"] = "unknown"
     price: None = None
-    price_basis: Literal["per_room_per_night", "per_room_per_stay"] | None = None
+    price_basis: None = None
     duration_minutes: None = None
     source: Literal["destination.activities"] = "destination.activities"
     missing_information: list[str] = Field(default_factory=lambda: ["activity_fee", "duration"])
@@ -299,7 +299,7 @@ class PlanningAccommodationOption(BaseModel):
     room_type: str
     capacity: int
     listed_price: Decimal
-    price_basis: None = None
+    price_basis: Literal["per_room_per_night", "per_room_per_stay"] | None = None
     selected: bool = False
 
 
