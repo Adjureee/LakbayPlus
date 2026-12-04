@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.dependencies import require_admin
 from app.db.session import get_db_session
 from app.features.catalog_sync.schemas import (
+    CatalogSyncAnomalyResolveRequest,
     CatalogSyncPolicyUpdate,
     CatalogSyncRunRequest,
     CatalogSyncRunResult,
@@ -62,5 +63,24 @@ async def trigger_catalog_sync(
         force=data.force,
         source=data.source,
         max_calls=data.max_calls,
+        admin_user_id=admin.user_id,
+    )
+
+
+@admin_router.post(
+    "/anomalies/{destination_id}",
+    response_model=CatalogSyncStatusResponse,
+    summary="Apply (or dismiss) a flagged catalog price anomaly for a destination",
+)
+async def resolve_catalog_sync_anomaly(
+    destination_id: int,
+    data: CatalogSyncAnomalyResolveRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    admin: Annotated[User, Depends(require_admin)],
+) -> CatalogSyncStatusResponse:
+    return await CatalogSyncService(session).resolve_anomaly(
+        destination_id,
+        action=data.action,
+        override_price=data.override_price,
         admin_user_id=admin.user_id,
     )

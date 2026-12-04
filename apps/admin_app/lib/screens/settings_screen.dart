@@ -22,6 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _loadingSync = true;
   bool _savingPolicy = false;
   bool _runningSync = false;
+  int? _resolvingAnomalyId;
 
   int _intervalDays = 30;
   bool _serpapiEnabled = true;
@@ -141,6 +142,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() => _runningSync = false);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content: Text('Sync failed: $e')),
+      );
+    }
+  }
+
+  Future<void> _resolveAnomaly(
+    Map<dynamic, dynamic> anomaly, {
+    required String action,
+    double? overridePrice,
+  }) async {
+    final destId = (anomaly['destination_id'] as num?)?.toInt();
+    if (destId == null) return;
+    final name = anomaly['name']?.toString() ?? 'Destination';
+    final effectivePrice =
+        overridePrice ?? double.tryParse(anomaly['new_price']?.toString() ?? '');
+
+    setState(() => _resolvingAnomalyId = destId);
+    try {
+      final updated = await _api.resolveCatalogSyncAnomaly(
+        destId,
+        action: action,
+        overridePrice: action == 'apply' ? effectivePrice : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _syncStatus = updated;
+        _resolvingAnomalyId = null;
+        if (_lastRunResult != null) {
+          final nextRun = Map<String, dynamic>.from(_lastRunResult!);
+          final existing =
+              (nextRun['flagged_anomalies'] as List<dynamic>? ?? const [])
+                  .whereType<Map>()
+                  .where((row) => (row['destination_id'] as num?)?.toInt() != destId)
+                  .toList();
+          nextRun['flagged_anomalies'] = existing;
+          _lastRunResult = nextRun;
+        }
+      });
+      final feedback = action == 'apply'
+          ? 'Updated $name to ₱${effectivePrice?.toStringAsFixed(2) ?? anomaly['new_price']} across destinations & stays.'
+          : 'Dismissed anomaly for $name.';
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(feedback)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _resolvingAnomalyId = null);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not update anomaly: $e')),
+      );
+    }
+  }
+
+  Future<void> _showEditAnomalyDialog(Map<dynamic, dynamic> anomaly) async {
+    final name = anomaly['name']?.toString() ?? 'Destination';
+    final customPrice = await showDialog<double>(
+      context: context,
+      builder: (_) => _AnomalyPriceDialog(
+        name: name,
+        oldPrice: anomaly['old_price']?.toString() ?? '?',
+        newPrice: anomaly['new_price']?.toString() ?? '',
+      ),
+    );
+    if (customPrice != null && mounted) {
+      await _resolveAnomaly(
+        anomaly,
+        action: 'apply',
+        overridePrice: customPrice,
       );
     }
   }
@@ -405,18 +473,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: 4),
                     Text(lastSummary['message']?.toString() ?? ''),
                     if (anomalies.isNotEmpty) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
                       Text(
-                        'Flagged anomalies (${anomalies.length}):',
+                        'Flagged anomalies (${anomalies.length}) — review before saving:',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: theme.colorScheme.error,
                         ),
                       ),
+                      const SizedBox(height: 8),
                       for (final a in anomalies)
-                        Text(
-                          '• ${a['name']}: ₱${a['old_price'] ?? '?'} -> ₱${a['new_price']} (${a['delta_pct']}%)',
-                        ),
+                        _buildAnomalyReviewCard(theme, a),
                     ],
                   ],
                 ),
@@ -427,4 +494,170 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+
+  Widget _buildAnomalyReviewCard(
+    ThemeData theme,
+    Map<dynamic, dynamic> anomaly,
+  ) {
+    final destId = (anomaly['destination_id'] as num?)?.toInt();
+    final busy = destId != null && _resolvingAnomalyId == destId;
+    final name = anomaly['name']?.toString() ?? 'Destination';
+    final oldPrice = anomaly['old_price']?.toString() ?? '?';
+    final newPrice = anomaly['new_price']?.toString() ?? '-';
+    final deltaPct = anomaly['delta_pct']?.toString();
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      elevation: 0,
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: theme.colorScheme.error.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (deltaPct != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$deltaPct%',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onErrorContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Current: ₱$oldPrice  →  Found: ₱$newPrice',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  key: destId != null
+                      ? ValueKey('apply_anomaly_$destId')
+                      : null,
+                  onPressed: busy || destId == null
+                      ? null
+                      : () => _resolveAnomaly(anomaly, action: 'apply'),
+                  icon: const Icon(Icons.check_rounded, size: 16),
+                  label: Text(busy ? 'Saving...' : 'Apply ₱$newPrice'),
+                ),
+                OutlinedButton.icon(
+                  key: destId != null
+                      ? ValueKey('edit_anomaly_$destId')
+                      : null,
+                  onPressed: busy || destId == null
+                      ? null
+                      : () => _showEditAnomalyDialog(anomaly),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Edit Price'),
+                ),
+                TextButton(
+                  key: destId != null
+                      ? ValueKey('dismiss_anomaly_$destId')
+                      : null,
+                  onPressed: busy || destId == null
+                      ? null
+                      : () => _resolveAnomaly(anomaly, action: 'dismiss'),
+                  child: const Text('Dismiss'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnomalyPriceDialog extends StatefulWidget {
+  final String name;
+  final String oldPrice;
+  final String newPrice;
+
+  const _AnomalyPriceDialog({
+    required this.name,
+    required this.oldPrice,
+    required this.newPrice,
+  });
+
+  @override
+  State<_AnomalyPriceDialog> createState() => _AnomalyPriceDialogState();
+}
+
+class _AnomalyPriceDialogState extends State<_AnomalyPriceDialog> {
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.newPrice,
+  );
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Set nightly rate for ${widget.name}'),
+    content: TextField(
+      key: const ValueKey('anomaly_custom_price_input'),
+      controller: _ctrl,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: 'Nightly PHP price',
+        prefixText: '₱',
+        helperText:
+            'Old: ₱${widget.oldPrice} · SerpApi found: ₱${widget.newPrice}',
+        errorText: _errorText,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const ValueKey('save_custom_anomaly_price_btn'),
+        onPressed: () {
+          final parsed = double.tryParse(_ctrl.text.trim());
+          if (parsed == null || parsed <= 0) {
+            setState(() => _errorText = 'Enter a valid peso amount > 0.');
+            return;
+          }
+          Navigator.pop(context, parsed);
+        },
+        child: const Text('Save Price'),
+      ),
+    ],
+  );
 }

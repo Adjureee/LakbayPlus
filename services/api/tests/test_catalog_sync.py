@@ -204,6 +204,24 @@ def test_catalog_sync_service_enforces_delta_guard_cooldown_and_osm_fill(client,
     park_detail = client.get(f"/api/v1/destinations/{park['destination_id']}").json()
     assert park_detail["operating_hours"] == "Mo-Su 06:00-18:00"
     assert park_detail["entrance_fee"] == "Free admission"
+
+    # Admin can approve and override/apply the flagged anomaly in one call.
+    anomaly_resp = client.post(
+        f"/api/v1/admin/catalog-sync/anomalies/{stay_spike['destination_id']}",
+        headers=admin,
+        json={"action": "apply", "override_price": 4500.00},
+    )
+    assert anomaly_resp.status_code == 200, anomaly_resp.text
+    updated_spike = client.get(f"/api/v1/destinations/{stay_spike['destination_id']}").json()
+    assert Decimal(str(updated_spike["estimated_cost"])) == Decimal("4500.00")
+    assert "4,500.00" in updated_spike["overnight_fee"]
+    # Non-admins cannot apply anomalies.
+    non_admin_resp = client.post(
+        f"/api/v1/admin/catalog-sync/anomalies/{stay_spike['destination_id']}",
+        headers=user_headers(client),
+        json={"action": "dismiss"},
+    )
+    assert non_admin_resp.status_code == 403
     get_settings.cache_clear()
 
 

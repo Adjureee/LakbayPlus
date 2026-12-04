@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -26,6 +27,11 @@ class CatalogSyncAnomaly(BaseModel):
     new_price: str
     delta_pct: float | None = None
     reason: str
+
+
+class CatalogSyncAnomalyResolveRequest(BaseModel):
+    action: Literal["apply", "dismiss"] = "apply"
+    override_price: Decimal | None = Field(default=None, gt=0, le=1000000)
 
 
 class CatalogSyncRunResult(BaseModel):

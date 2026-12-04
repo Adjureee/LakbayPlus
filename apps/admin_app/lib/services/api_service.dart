@@ -792,6 +792,21 @@ class ApiService {
     ),
   );
 
+  Future<Map<String, dynamic>> resolveCatalogSyncAnomaly(
+    int destinationId, {
+    String action = 'apply',
+    double? overridePrice,
+  }) async => _object(
+    await _request(
+      'POST',
+      '/admin/catalog-sync/anomalies/$destinationId',
+      data: <String, dynamic>{
+        'action': action,
+        if (overridePrice != null) 'override_price': overridePrice,
+      },
+    ),
+  );
+
   void close() => _client.close();
 }
 

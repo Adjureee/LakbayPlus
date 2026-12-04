@@ -57,6 +57,30 @@ def _format_osm_fee(tags: dict[str, Any]) -> str | None:
     return None
 
 
+def _apply_stay_rate(
+    stay: Destination,
+    acc: Accommodation | None,
+    new_rate: Decimal,
+    *,
+    now: datetime,
+    check_in_time: str | None = None,
+    check_out_time: str | None = None,
+    source_link: str | None = None,
+) -> None:
+    """Apply a verified nightly PHP rate across Destination and its primary room."""
+    normalized = new_rate.quantize(Decimal("0.01"))
+    if acc is not None:
+        acc.price = normalized
+    stay.estimated_cost = normalized
+    stay.overnight_fee = f"From PHP {float(normalized):,.2f} / night"
+    if not (stay.operating_hours and stay.operating_hours.strip()) and check_in_time:
+        checkout = f", Check-out: {check_out_time}" if check_out_time else ""
+        stay.operating_hours = f"Check-in: {check_in_time}{checkout}"[:250]
+    if source_link and not (stay.fees_source_url and stay.fees_source_url.strip()):
+        stay.fees_source_url = source_link[:2048]
+    stay.fees_verified_at = now
+
+
 class CatalogSyncService:
     """Central DB-cached price and hours refresh coordinator ($0/mo free tiers only)."""
 
@@ -299,16 +323,15 @@ class CatalogSyncService:
                     "new_price": str(new_rate),
                 })
                 if not dry_run:
-                    if acc is not None:
-                        acc.price = new_rate
-                    stay.estimated_cost = new_rate
-                    stay.overnight_fee = f"From PHP {float(new_rate):,.2f} / night"
-                    if not (stay.operating_hours and stay.operating_hours.strip()) and match.check_in_time:
-                        checkout = f", Check-out: {match.check_out_time}" if match.check_out_time else ""
-                        stay.operating_hours = f"Check-in: {match.check_in_time}{checkout}"[:250]
-                    if match.source_link and not (stay.fees_source_url and stay.fees_source_url.strip()):
-                        stay.fees_source_url = match.source_link[:2048]
-                    stay.fees_verified_at = now
+                    _apply_stay_rate(
+                        stay,
+                        acc,
+                        new_rate,
+                        now=now,
+                        check_in_time=match.check_in_time,
+                        check_out_time=match.check_out_time,
+                        source_link=match.source_link,
+                    )
 
         if source in {"all", "osm"} and policy.osm_enabled:
             attractions_to_check = [
@@ -402,3 +425,96 @@ class CatalogSyncService:
             await self.session.commit()
 
         return result_obj
+
+    async def resolve_anomaly(
+        self,
+        destination_id: int,
+        *,
+        action: Literal["apply", "dismiss"],
+        override_price: Decimal | None = None,
+        admin_user_id: int | None = None,
+    ) -> CatalogSyncStatusResponse:
+        policy = await self.get_or_create_policy()
+        now = _utcnow()
+        summary = (
+            dict(policy.last_run_summary)
+            if isinstance(policy.last_run_summary, dict)
+            else None
+        )
+        flagged = (
+            [dict(row) for row in summary.get("flagged_anomalies", []) if isinstance(row, dict)]
+            if summary is not None
+            else []
+        )
+        matching = next(
+            (row for row in flagged if row.get("destination_id") == destination_id),
+            None,
+        )
+
+        if action == "apply":
+            stay = await self.session.get(Destination, destination_id)
+            if stay is None:
+                raise LakbayAPIError(
+                    "Destination not found.",
+                    code="destination_not_found",
+                    status_code=404,
+                )
+
+            target_rate = override_price
+            if target_rate is None and matching is not None and matching.get("new_price") is not None:
+                try:
+                    target_rate = Decimal(str(matching["new_price"]))
+                except Exception:
+                    target_rate = None
+            if target_rate is None or target_rate <= 0:
+                raise LakbayAPIError(
+                    "A positive price or flagged anomaly suggestion is required to apply.",
+                    code="invalid_anomaly_price",
+                    status_code=422,
+                )
+
+            acc_res = await self.session.execute(
+                select(Accommodation)
+                .where(
+                    Accommodation.destination_id == destination_id,
+                    Accommodation.is_available.is_(True),
+                )
+                .order_by(Accommodation.price.asc(), Accommodation.accommodation_id.asc())
+                .limit(1)
+            )
+            acc = acc_res.scalar_one_or_none()
+            old_rate = (
+                acc.price
+                if acc is not None and acc.price > 0
+                else stay.estimated_cost
+            )
+            _apply_stay_rate(stay, acc, target_rate, now=now)
+
+            if summary is not None:
+                updated_items = [
+                    dict(item)
+                    for item in summary.get("updated_items", [])
+                    if isinstance(item, dict)
+                ]
+                updated_items.append({
+                    "destination_id": stay.destination_id,
+                    "name": stay.name,
+                    "source": "admin_anomaly_override",
+                    "old_price": str(old_rate) if old_rate is not None else None,
+                    "new_price": str(target_rate.quantize(Decimal("0.01"))),
+                })
+                summary["updated_items"] = updated_items
+                summary["stays_updated"] = int(summary.get("stays_updated") or 0) + 1
+
+        if summary is not None:
+            summary["flagged_anomalies"] = [
+                row for row in flagged if row.get("destination_id") != destination_id
+            ]
+            policy.last_run_summary = summary
+
+        if admin_user_id is not None:
+            policy.updated_by = admin_user_id
+
+        await self.session.commit()
+        await self.session.refresh(policy)
+        return self._status_payload(policy)
