@@ -5276,12 +5276,17 @@ class TravelRepository extends ChangeNotifier {
 
     // Offline / server-down catalog builder from cached or bundled catalog.
     final matched = <ExploreTrip>[];
+    final seenMatchedIds = <String>{};
     final idSet = destinationIds.toSet();
-    for (final place in _allTrips) {
+    for (final place in [..._allTrips, ..._tripBuilderStops]) {
       if (place.apiDestinationId != null &&
-          idSet.contains(place.apiDestinationId)) {
+          idSet.contains(place.apiDestinationId) &&
+          seenMatchedIds.add(place.id)) {
         matched.add(place);
       }
+    }
+    if (matched.isEmpty && destinationIds.isEmpty) {
+      matched.addAll(_tripBuilderStops);
     }
     if (matched.isEmpty && (city != null || query != null)) {
       final needle = (city ?? query ?? '').trim().toLowerCase();
@@ -5884,6 +5889,55 @@ class TravelRepository extends ChangeNotifier {
         'Something went wrong while building your itinerary. Please try again.',
         errorCode: 'network_error',
       );
+    }
+  }
+
+  /// Explicitly builds a route from the traveler's picked catalog stops when
+  /// requested by the traveler (for example from an error bubble during 429).
+  Future<void> buildCatalogRouteFromCurrentPicks() async {
+    if (_isAiTyping || _tripBuilderStops.isEmpty) return;
+    final targetDestIds = [
+      for (final stop in _tripBuilderStops)
+        if (stop.apiDestinationId != null) stop.apiDestinationId!,
+    ];
+    final state = _planningState;
+    final daysCount = ((state?['day_count'] as num?)?.toInt() ??
+            suggestedTripBuilderDays(pace: _builderPace))
+        .clamp(1, 30);
+    final travelerCount =
+        ((state?['traveler_count'] as num?)?.toInt() ?? 1).clamp(1, 50);
+    final budgetPhp = computeWholeTripBudgetPhp(state);
+
+    _isAiTyping = true;
+    _aiTypingStatus = 'Building route from your picks...';
+    notifyListeners();
+    try {
+      final fallbackOptions = await _buildCatalogDraftOptionsForPicks(
+        destinationIds: targetDestIds,
+        dayCount: daysCount,
+        travelerCount: travelerCount,
+        budgetPhp: budgetPhp,
+      );
+      if (fallbackOptions.isNotEmpty) {
+        final attached = fallbackOptions.first.trip;
+        _chatMessages.add(
+          ChatMessage(
+            id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+            isUser: false,
+            text:
+                "Built from Lakbay's catalog routes (without AI) — you can regenerate with AI anytime.",
+            timestamp: DateTime.now(),
+            attachedTrip: fallbackOptions.length <= 1 ? attached : null,
+            aiOptions: fallbackOptions,
+          ),
+        );
+        _syncActiveSession(titleHint: attached.title, hasTrip: true);
+        _scheduleSaveState();
+      }
+    } finally {
+      _aiTypingStatus = null;
+      _isAiTyping = false;
+      notifyListeners();
     }
   }
 

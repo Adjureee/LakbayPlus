@@ -338,3 +338,90 @@ def test_chat_prefers_fallback_llm_when_enabled(client, monkeypatch):
     assert [(c["model"], c["provider"]) for c in fake.calls] == [
         ("gemini-flash", "fallback_llm"),
     ]
+
+
+def test_fast_path_greeting_and_short_answer_use_zero_llm_calls(client, monkeypatch):
+    from tests.test_phase5_ai_itineraries import FakeGroqClient
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "true")
+    get_settings.cache_clear()
+    fake = FakeGroqClient([])
+    client.app.dependency_overrides[get_groq_client] = lambda: fake
+
+    greet = client.post(
+        "/api/v1/ai/chat/guest",
+        json={"message": "hi", "history": [], "planning_state": {}},
+    )
+    assert greet.status_code == 200
+    greet_body = greet.json()
+    assert greet_body["model_id"] == "lakbay-fastpath"
+    assert isinstance(greet_body["ai_generation_run_id"], int)
+    assert greet_body["planning"]["recommendations"] == []
+    assert greet_body["planning"]["conversation"]["ask_next"] is not None
+    assert fake.calls == []
+
+    slot = client.post(
+        "/api/v1/ai/chat/guest",
+        json={
+            "message": "2 days",
+            "history": [],
+            "planning_state": {
+                "origin": {"label": "Davao City"},
+                "interests": ["Beaches"],
+                "traveler_count": 2,
+            },
+        },
+    )
+    assert slot.status_code == 200
+    slot_body = slot.json()
+    assert slot_body["model_id"] == "lakbay-fastpath"
+    assert slot_body["planning"]["state_updates"]["day_count"] == 2
+    assert "budget" in (slot_body["planning"]["conversation"]["ask_next"] or "").lower()
+    assert fake.calls == []
+
+
+def test_chat_429_rescues_valid_short_answer_during_planning(client, monkeypatch):
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "false")
+    get_settings.cache_clear()
+    fake = RateLimitedThenOkClient(fallback_fails=True)
+    client.app.dependency_overrides[get_groq_client] = lambda: fake
+
+    response = client.post(
+        "/api/v1/ai/chat",
+        headers=user_headers(client),
+        json={
+            "message": "2 days",
+            "history": [],
+            "use_rag": False,
+            "planning_state": {"origin": {"label": "Davao City"}, "traveler_count": 2},
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["model_id"] == "lakbay-fastpath"
+    assert body["planning"]["state_updates"]["day_count"] == 2
+
+
+def test_stateless_rag_chat_uses_ttl_cache_on_repeat(client, monkeypatch):
+    from tests.test_phase5_ai_itineraries import FakeGroqClient
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "false")
+    get_settings.cache_clear()
+    fake = FakeGroqClient(["Samal Island has great beaches.", "Should not be called."])
+    client.app.dependency_overrides[get_groq_client] = lambda: fake
+
+    first = client.post(
+        "/api/v1/ai/chat/guest",
+        json={"message": "Best beaches in Samal?", "history": [], "use_rag": True},
+    )
+    second = client.post(
+        "/api/v1/ai/chat/guest",
+        json={"message": "  best   beaches in samal? ", "history": [], "use_rag": True},
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["chat_response"] == second.json()["chat_response"]
+    assert len(fake.calls) == 1

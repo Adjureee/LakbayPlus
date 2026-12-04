@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import get_settings
-from app.features.ai.service import _ai_user_limiter
+from app.features.ai.service import _ai_user_limiter, clear_chat_cache
 from app.features.destinations.service import clear_facets_cache
 from app.features.users.service import _user_search_limiter
 from app.features.planning.dependencies import _route_limiter as _planning_route_limiter
@@ -42,6 +42,7 @@ def clear_settings_cache() -> None:
     _user_search_limiter.clear()
     _osm_cache.clear()
     clear_facets_cache()
+    clear_chat_cache()
     yield
     get_settings.cache_clear()
     _ai_user_limiter.clear()
@@ -52,6 +53,7 @@ def clear_settings_cache() -> None:
     _user_search_limiter.clear()
     _osm_cache.clear()
     clear_facets_cache()
+    clear_chat_cache()
 
 
 @pytest.fixture

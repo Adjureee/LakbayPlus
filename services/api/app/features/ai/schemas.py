@@ -164,7 +164,7 @@ class AIChatRequest(BaseModel):
     model_role: ModelRole = "default"
     allow_fallback: bool = True
     use_rag: bool = True
-    rag_limit: int = Field(default=6, ge=0, le=12)
+    rag_limit: int = Field(default=4, ge=0, le=12)
     is_onboarding: bool = False
 
 

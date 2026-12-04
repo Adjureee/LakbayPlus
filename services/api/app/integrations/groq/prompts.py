@@ -292,6 +292,7 @@ def build_geo_analytics_context(
 
 
 CHAT_HISTORY_MESSAGES = 12
+PLANNING_CHAT_HISTORY_MESSAGES = 6
 CHAT_HISTORY_MESSAGE_CHARS = 800
 
 
@@ -561,8 +562,14 @@ def build_chat_messages(
     messages = [{"role": "system", "content": system_prompt}]
 
     # Only the recent turns matter for the reply; fewer tokens also stretch the
-    # provider's per-minute and per-day token quotas.
-    for item in request.history[-CHAT_HISTORY_MESSAGES:]:
+    # provider's per-minute and per-day token quotas. When planning_state already
+    # carries the structured trip slots, 6 history messages (3 turns) suffice.
+    history_limit = (
+        PLANNING_CHAT_HISTORY_MESSAGES
+        if request.planning_state is not None
+        else CHAT_HISTORY_MESSAGES
+    )
+    for item in request.history[-history_limit:]:
         messages.append(
             {"role": item.role, "content": item.content[:CHAT_HISTORY_MESSAGE_CHARS]}
         )

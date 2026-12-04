@@ -574,4 +574,20 @@ void main() {
     expect(repo.chatMessages.last.text, contains('29s'));
     expect(repo.chatMessages.last.text, isNot(contains('Check your connection')));
   });
+
+  test('explicit catalog route build from picks attaches trip without calling AI', () async {
+    final server = _Server((path, body) => null);
+    final repo = _repo(server);
+    await repo.initialize();
+
+    final stop = repo.resolveExploreTripForRecommendation(
+      TopPlaceRecommendation.fromJson(_falls),
+    );
+    repo.toggleChatPick(stop);
+    expect(repo.chatPickCount, 1);
+
+    await repo.buildCatalogRouteFromCurrentPicks();
+    expect(repo.chatMessages.last.isError, isFalse);
+    expect(repo.chatMessages.last.attachedTrip, isNotNull);
+  });
 }

@@ -3,7 +3,7 @@ import logging
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from time import perf_counter
+from time import monotonic, perf_counter
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -139,6 +139,50 @@ GUEST_TRIP_DRAFT_REQUEST_PURPOSE = "guest_trip_draft"
 TRIP_DRAFT_CATALOG_LIMIT = 80
 _ai_user_limiter = ProviderLimiter()
 _timing_log = logging.getLogger("app.ai.timing")
+_CHAT_CACHE_MAXSIZE = 256
+_CHAT_CACHE_TTL_SECONDS = 900.0
+_stateless_chat_cache: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
+_FAST_GREETING_RE = re.compile(
+    r"^\s*(?:hi+|hello+|hey+|good\s+(?:morning|afternoon|evening)|kumusta|musta|thanks|thank\s+you|ty|salamat)[!.,\s]*$",
+    re.IGNORECASE,
+)
+
+
+def clear_chat_cache() -> None:
+    """Clear cached stateless rag_chat replies."""
+    _stateless_chat_cache.clear()
+
+
+def _stateless_cache_key(data: AIChatRequest) -> tuple[str, str, str] | None:
+    if (
+        data.planning_state is not None
+        or data.history
+        or data.is_onboarding
+        or data.context is not None
+        or not data.use_rag
+    ):
+        return None
+    normalized = re.sub(r"\s+", " ", data.message.strip().lower())
+    if len(normalized) < 8:
+        return None
+    return (normalized, data.model_role, data.language)
+
+
+def _get_cached_chat_payload(key: tuple[str, str, str]) -> dict[str, Any] | None:
+    entry = _stateless_chat_cache.get(key)
+    if entry is None:
+        return None
+    stored_at, payload = entry
+    if monotonic() - stored_at > _CHAT_CACHE_TTL_SECONDS:
+        _stateless_chat_cache.pop(key, None)
+        return None
+    return payload
+
+
+def _store_cached_chat_payload(key: tuple[str, str, str], payload: dict[str, Any]) -> None:
+    if key not in _stateless_chat_cache and len(_stateless_chat_cache) >= _CHAT_CACHE_MAXSIZE:
+        _stateless_chat_cache.pop(next(iter(_stateless_chat_cache)))
+    _stateless_chat_cache[key] = (monotonic(), payload)
 
 
 def _log_timing(stage: str, started_at: float, **extra: object) -> None:
@@ -438,6 +482,151 @@ class AIItineraryService:
             geo_analytics_context=geo_analytics_context,
         )
 
+    async def _respond_synthetic_chat(
+        self,
+        *,
+        user: User | None,
+        guest_key: str | None,
+        data: AIChatRequest,
+        chat_started: float,
+        model_role: str,
+        model_id: str,
+        chat_response: str,
+        mode: str = "chat",
+        retrieved_context_raw: list[dict] | None = None,
+        rag_matches: list[Any] | None = None,
+        retrieval_coverage: dict[str, Any] | None = None,
+        planning_content: str | None = None,
+        catalog: list[tuple[int, str]] | None = None,
+    ) -> AIChatResponse:
+        run = await self.ai.create_generation_run(
+            user_id=user.user_id if user is not None else None,
+            request_purpose=(
+                CHAT_REQUEST_PURPOSE if user is not None else GUEST_CHAT_REQUEST_PURPOSE
+            ),
+            model_role=model_role,
+            model_id=model_id,
+            prompt_version=(
+                ONBOARDING_CHAT_PROMPT_VERSION
+                if data.is_onboarding
+                else CHAT_PROMPT_VERSION
+            ),
+            input_summary=_build_chat_input_summary(data),
+            fallback_used=False,
+        )
+        await self.session.commit()
+        await self.session.refresh(run)
+
+        matches = rag_matches or []
+        coverage = retrieval_coverage or {"status": "disabled", "destinations": [], "truncated": False}
+        context_for_prompt = [m.to_prompt_dict() for m in matches]
+        planning_result: AIPlanningChatResult | None = None
+        validation_status = "not_run"
+        final_response = chat_response
+        if data.planning_state is not None and planning_content is not None:
+            (
+                final_response,
+                planning_result,
+                validation_status,
+            ) = await _build_planning_chat_result(
+                content=planning_content,
+                data=data,
+                session=self.session,
+                route_service=self.route_service,
+                retrieved_destination_ids={
+                    match.source_id for match in matches if match.source == "destination"
+                },
+                named_destination_ids=[
+                    match.source_id for match in matches if match.source == "destination"
+                ],
+                requested_locations=list(coverage.get("requested_locations") or []),
+                retrieval_interest=coverage.get("interest"),
+                catalog=catalog,
+                support_text=_support_text(data, context_for_prompt),
+                general_text=_general_text(data),
+                support_by_place=facts_by_destination(context_for_prompt),
+            )
+            mode = "rag_chat" if context_for_prompt else "chat"
+
+        response_context = (
+            retrieved_context_raw
+            if retrieved_context_raw is not None
+            else [match.to_response_dict() for match in matches]
+        )
+        updated_run = await self.ai.update_generation_run(
+            run,
+            status="succeeded",
+            validation_status=validation_status,
+            response_time_ms=_elapsed_ms(chat_started),
+            prompt_tokens=0,
+            completion_tokens=0,
+            total_tokens=0,
+            output_summary={
+                "response_length": len(final_response),
+                "retrieved_context_count": len(response_context),
+                "planning_update_status": (
+                    planning_result.update_status if planning_result else None
+                ),
+                "planning_input_revision": (
+                    planning_result.input_revision if planning_result else None
+                ),
+                "fast_path": True,
+            },
+        )
+        await self.session.commit()
+        await self.session.refresh(updated_run)
+        _log_timing("chat_total", chat_started, fast_path=True)
+        return AIChatResponse(
+            chat_response=final_response,
+            mode=mode,
+            model_role=updated_run.model_role,
+            model_id=updated_run.model_id,
+            ai_generation_run_id=updated_run.ai_generation_run_id,
+            retrieved_context=response_context,
+            planning=planning_result,
+            response_time_ms=updated_run.response_time_ms,
+            prompt_tokens=updated_run.prompt_tokens,
+            completion_tokens=updated_run.completion_tokens,
+            total_tokens=updated_run.total_tokens,
+        )
+
+    def _try_short_answer_fast_path_content(
+        self,
+        data: AIChatRequest,
+        last_assistant: str | None,
+        catalog: list[tuple[int, str]],
+    ) -> str | None:
+        if (
+            data.planning_state is None
+            or len(data.message.strip()) > 60
+            or "?" in data.message
+            or match_destinations(data.message, catalog)
+        ):
+            return None
+        answered = {
+            field: value
+            for field, value in interpret_short_answer(
+                data.message,
+                data.planning_state,
+                _local_today(),
+                last_assistant=last_assistant,
+            ).items()
+            if getattr(data.planning_state, field) != value
+        }
+        if not answered:
+            return None
+        try:
+            next_state, _ = _merge_and_reconcile_planning_state(
+                data.planning_state, answered,
+            )
+        except ValidationError:
+            return None
+        next_q = compute_stage(next_state).next_question
+        if next_q is None:
+            return None
+        reply = f"Got it: {describe(answered)}. {next_q}"
+        return json.dumps({"chat_response": reply, "intent": "modify_trip"})
+
     async def chat(
         self,
         *,
@@ -450,6 +639,90 @@ class AIItineraryService:
             raise ValueError("Guest chat needs a guest_key.")
         chat_started = perf_counter()
         settings = get_settings()
+        last_assistant = (
+            data.history[-1].content
+            if data.history and data.history[-1].role == "assistant"
+            else None
+        )
+        cache_key = _stateless_cache_key(data)
+        if cache_key is not None:
+            cached_payload = _get_cached_chat_payload(cache_key)
+            if cached_payload is not None:
+                return await self._respond_synthetic_chat(
+                    user=user,
+                    guest_key=guest_key,
+                    data=data,
+                    chat_started=chat_started,
+                    model_role=cached_payload["model_role"],
+                    model_id=cached_payload["model_id"],
+                    chat_response=cached_payload["chat_response"],
+                    mode=cached_payload["mode"],
+                    retrieved_context_raw=cached_payload["retrieved_context"],
+                )
+
+        if settings.ai_fast_path_enabled:
+            if _FAST_GREETING_RE.fullmatch(data.message) and (
+                data.planning_state is None
+                or (
+                    not data.history
+                    and not data.planning_state.interests
+                    and not data.planning_state.destination_ids
+                )
+            ):
+                if data.planning_state is None:
+                    return await self._respond_synthetic_chat(
+                        user=user,
+                        guest_key=guest_key,
+                        data=data,
+                        chat_started=chat_started,
+                        model_role="fastpath",
+                        model_id="lakbay-fastpath",
+                        chat_response=(
+                            "Hey there! I'm Lakbay AI — ask me about Davao Region "
+                            "beaches, food, resorts, or tell me your days, party size, "
+                            "and budget to plan a trip."
+                        ),
+                    )
+                next_q = compute_stage(data.planning_state).next_question
+                greeting = (
+                    f"Hey there! Ready to plan your Davao Region trip. {next_q}"
+                    if next_q
+                    else "Hey there! Tell me what you'd like to explore in the Davao Region."
+                )
+                return await self._respond_synthetic_chat(
+                    user=user,
+                    guest_key=guest_key,
+                    data=data,
+                    chat_started=chat_started,
+                    model_role="fastpath",
+                    model_id="lakbay-fastpath",
+                    chat_response=greeting,
+                    planning_content=json.dumps({"chat_response": greeting, "intent": "smalltalk"}),
+                    catalog=[],
+                )
+
+            if (
+                data.planning_state is not None
+                and len(data.message.strip()) <= 60
+                and "?" not in data.message
+            ):
+                catalog_fast = await self.ai.list_active_destination_names()
+                short_content = self._try_short_answer_fast_path_content(
+                    data, last_assistant, catalog_fast,
+                )
+                if short_content is not None:
+                    return await self._respond_synthetic_chat(
+                        user=user,
+                        guest_key=guest_key,
+                        data=data,
+                        chat_started=chat_started,
+                        model_role="fastpath",
+                        model_id="lakbay-fastpath",
+                        chat_response="",
+                        planning_content=short_content,
+                        catalog=catalog_fast,
+                    )
+
         selections = self._select_chat_models(
             settings=settings,
             model_role=data.model_role,
@@ -457,7 +730,22 @@ class AIItineraryService:
         )
         rag_matches = []
         retrieval_coverage = {"status": "disabled", "destinations": [], "truncated": False}
-        if data.use_rag and data.rag_limit > 0:
+        skip_rag_for_picked_answer = (
+            data.planning_state is not None
+            and bool(data.planning_state.destination_ids)
+            and "?" not in data.message
+            and not _asks_to_add(data.message)
+            and not _looks_like_browse(data.message)
+            and bool(
+                interpret_short_answer(
+                    data.message,
+                    data.planning_state,
+                    _local_today(),
+                    last_assistant=last_assistant,
+                )
+            )
+        )
+        if data.use_rag and data.rag_limit > 0 and not skip_rag_for_picked_answer:
             retriever = VectorRAGRetriever(self.session)
             rag_matches = await retriever.retrieve(
                 data.message,
@@ -709,15 +997,32 @@ class AIItineraryService:
                 await self.session.refresh(updated_run)
 
                 _log_timing("chat_total", chat_started)
+                response_context = [
+                    match.to_response_dict() for match in rag_matches
+                ]
+                mode = "rag_chat" if retrieved_context else "chat"
+                if (
+                    cache_key is not None
+                    and data.planning_state is None
+                    and chat_response != NO_DATA_ANSWER
+                ):
+                    _store_cached_chat_payload(
+                        cache_key,
+                        {
+                            "chat_response": chat_response,
+                            "mode": mode,
+                            "model_role": updated_run.model_role,
+                            "model_id": updated_run.model_id,
+                            "retrieved_context": response_context,
+                        },
+                    )
                 return AIChatResponse(
                     chat_response=chat_response,
-                    mode="rag_chat" if retrieved_context else "chat",
+                    mode=mode,
                     model_role=updated_run.model_role,
                     model_id=updated_run.model_id,
                     ai_generation_run_id=updated_run.ai_generation_run_id,
-                    retrieved_context=[
-                        match.to_response_dict() for match in rag_matches
-                    ],
+                    retrieved_context=response_context,
                     planning=planning_result,
                     response_time_ms=updated_run.response_time_ms,
                     prompt_tokens=updated_run.prompt_tokens,
@@ -747,6 +1052,25 @@ class AIItineraryService:
                 )
 
         if rate_limit_error is not None:
+            if data.planning_state is not None:
+                catalog_rescue = await self.ai.list_active_destination_names()
+                rescue_content = self._try_short_answer_fast_path_content(
+                    data, last_assistant, catalog_rescue,
+                )
+                if rescue_content is not None:
+                    return await self._respond_synthetic_chat(
+                        user=user,
+                        guest_key=guest_key,
+                        data=data,
+                        chat_started=chat_started,
+                        model_role="fastpath",
+                        model_id="lakbay-fastpath",
+                        chat_response="",
+                        rag_matches=rag_matches,
+                        retrieval_coverage=retrieval_coverage,
+                        planning_content=rescue_content,
+                        catalog=catalog_rescue,
+                    )
             raise _groq_rate_limit_response(rate_limit_error) from rate_limit_error
 
         raise LakbayAPIError(
@@ -954,6 +1278,25 @@ class AIItineraryService:
                 )
 
         if rate_limit_error is not None:
+            if data.planning_state is not None:
+                catalog_rescue = await self.ai.list_active_destination_names()
+                rescue_content = self._try_short_answer_fast_path_content(
+                    data, last_assistant, catalog_rescue,
+                )
+                if rescue_content is not None:
+                    return await self._respond_synthetic_chat(
+                        user=user,
+                        guest_key=guest_key,
+                        data=data,
+                        chat_started=chat_started,
+                        model_role="fastpath",
+                        model_id="lakbay-fastpath",
+                        chat_response="",
+                        rag_matches=rag_matches,
+                        retrieval_coverage=retrieval_coverage,
+                        planning_content=rescue_content,
+                        catalog=catalog_rescue,
+                    )
             raise _groq_rate_limit_response(rate_limit_error) from rate_limit_error
         raise LakbayAPIError(
             "AI trip draft failed.",

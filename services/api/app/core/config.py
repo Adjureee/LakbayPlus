@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     groq_fallback_for_itineraries: bool = False
     fallback_llm_primary_for_itineraries: bool = False
     fallback_llm_primary_for_chat: bool = False
+    ai_fast_path_enabled: bool = False
 
     ai_itinerary_option_count: int = Field(default=2, ge=1, le=10)
     ai_model_comparison_enabled: bool = False

@@ -1566,6 +1566,18 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                 onPressed: () =>
                                     widget.repo.retryUpdate(msg.id),
                               ),
+                            if (isLatestMessage &&
+                                widget.repo.chatPickCount > 0 &&
+                                msg.errorCode != 'planning_over_budget')
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.route_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Build from picks (offline route)'),
+                                onPressed: () => widget.repo
+                                    .buildCatalogRouteFromCurrentPicks(),
+                              ),
                           ],
                         ),
                       ],
