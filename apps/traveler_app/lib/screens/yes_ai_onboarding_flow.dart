@@ -4,6 +4,7 @@ import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import '../core/lakbay_motion.dart';
 import '../widgets/lakbay_image.dart';
+import '../widgets/chat/lakbay_generating_card.dart';
 import '../widgets/onboarding/first_plan_loading_view.dart';
 import '../widgets/origin_picker_sheet.dart';
 import 'auth_screen.dart';
@@ -570,38 +571,10 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
   Widget _buildThinkingRow() {
     final statusText = widget.repo.aiTypingStatus ?? 'Lakbay+ is planning...';
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: const BoxDecoration(
-              color: LakbayColors.tealDeep,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: const Text(
-              'L✦',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              statusText,
-              style: const TextStyle(
-                color: LakbayColors.textSecondary,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LakbayGeneratingCard(
+        compact: true,
+        statusText: statusText,
       ),
     );
   }
@@ -1092,17 +1065,34 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                             foregroundColor: isAdded
                                 ? LakbayColors.tealDeep
                                 : Colors.white,
+                            elevation: 0,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 4,
                             ),
-                            minimumSize: Size.zero,
+                            minimumSize: const Size(0, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          child: Text(
-                            isAdded ? 'Added' : '+ Add',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11.5),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (isAdded) ...[
+                                const Icon(Icons.check_rounded, size: 13),
+                                const SizedBox(width: 3),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  isAdded ? 'Added' : '+ Add',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),

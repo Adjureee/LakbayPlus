@@ -8,6 +8,7 @@ import 'package:lakbay_travel/screens/home_chat_screen.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
 import 'package:lakbay_travel/theme/lakbay_theme.dart';
+import 'package:lakbay_travel/widgets/chat/lakbay_generating_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 TopPlaceRecommendation _place(String name, {List<String>? reasons}) =>
@@ -178,4 +179,80 @@ void main() {
     expect(find.text('Recommended places'), findsOneWidget);
     expect(find.text('Pujada Bay Cove'), findsOneWidget);
   });
+
+  testWidgets(
+    'chosen place Added pill retains full readable width at 360px phone width',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = await _chatRepo(tester);
+      for (final r in [
+        _place('Paradise Island Park & Beach Resort', reasons: [
+          'Matches beach resort.',
+          'About 30 min by ferry.',
+          'About ₱1,500 per person.',
+        ]),
+        _place('Maria Clara Resort'),
+        _place('Hagimit Falls'),
+      ]) {
+        final stop = repo.resolveExploreTripForRecommendation(r);
+        if (!repo.isInTripBuilder(stop.id)) {
+          repo.toggleChatPick(stop);
+        }
+      }
+
+      await tester.pumpWidget(MaterialApp(home: HomeChatScreen(repo: repo)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Chosen place'), findsOneWidget);
+      final addedFinder = find.text('Added').first;
+      expect(addedFinder, findsOneWidget);
+      expect(tester.getSize(addedFinder).width, greaterThanOrEqualTo(30));
+      expect(tester.getSize(find.text('View').first).width, greaterThanOrEqualTo(20));
+    },
+  );
+
+  testWidgets(
+    'LakbayGeneratingCard animates cleanly in standard, compact, and reduced-motion modes',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LakbayGeneratingCard(statusText: 'Checking Davao routes'),
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('lakbay-generating-card')), findsOneWidget);
+      expect(find.text('Checking Davao routes'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 2100));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: LakbayGeneratingCard(
+                compact: true,
+                statusText: 'Building itinerary',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Building itinerary'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Clean dispose leaves no active timers or tickers.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
 }

@@ -570,3 +570,114 @@ def test_chat_429_rescues_rag_factual_question_and_preserves_unrescued_429(clien
     )
     assert hi_res.status_code == 429
 
+
+def test_picked_planning_turn_ignores_stale_history_place_and_rescues_with_chosen_places(
+    client, monkeypatch,
+):
+    from tests.test_phase5_ai_itineraries import admin_headers, create_destination
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "false")
+    get_settings.cache_clear()
+
+    admin = admin_headers(client)
+    create_destination(
+        client,
+        headers=admin,
+        name="Eden Nature Park",
+        category="nature resort",
+        district="Davao City",
+        location="Toril, Davao City",
+    )
+    paradise = create_destination(
+        client,
+        headers=admin,
+        name="Paradise Island Resort",
+        category="beach resort",
+        district="Davao del Norte",
+        location="Samal",
+    )
+    maria = create_destination(
+        client,
+        headers=admin,
+        name="Maria Clara Resort",
+        category="beach resort",
+        district="Davao del Norte",
+        location="Samal",
+    )
+    hagimit = create_destination(
+        client,
+        headers=admin,
+        name="Hagimit Falls",
+        category="waterfall",
+        district="Davao del Norte",
+        location="Samal",
+    )
+
+    client.app.dependency_overrides[get_groq_client] = lambda: _AlwaysRateLimitedClient()
+    headers = user_headers(client)
+    state = {
+        "destination_ids": [
+            paradise["destination_id"],
+            maria["destination_id"],
+            hagimit["destination_id"],
+        ],
+        "interests": ["nature"],
+        "traveler_count": 2,
+        "day_count": 2,
+        "total_budget": 10000,
+        "activity_level": "easy",
+    }
+
+    for prompt in ("Plan a trip with my 3 picks.", "let's continue"):
+        res = client.post(
+            "/api/v1/ai/chat",
+            headers=headers,
+            json={
+                "message": prompt,
+                "history": [{"role": "user", "content": "Tell me about Eden Nature Park"}],
+                "planning_state": state,
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["model_id"] == "lakbay-fastpath"
+        assert "Eden Nature Park" not in body["chat_response"]
+        assert "Paradise Island Resort" in body["chat_response"]
+        assert "Maria Clara Resort" in body["chat_response"]
+        assert "Hagimit Falls" in body["chat_response"]
+        assert body["retrieved_context"] == []
+
+
+def test_rag_rescue_formats_deduped_location_and_peso(client, monkeypatch):
+    from tests.test_phase5_ai_itineraries import admin_headers, create_destination
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "false")
+    get_settings.cache_clear()
+
+    admin = admin_headers(client)
+    create_destination(
+        client,
+        headers=admin,
+        name="Eden Nature Park",
+        category="nature resort",
+        district="Davao City",
+        location="Toril, Davao City",
+        estimated_cost=4200,
+    )
+
+    client.app.dependency_overrides[get_groq_client] = lambda: _AlwaysRateLimitedClient()
+    res = client.post(
+        "/api/v1/ai/chat",
+        headers=user_headers(client),
+        json={"message": "What is the estimated cost of Eden Nature Park?", "history": []},
+    )
+    assert res.status_code == 200
+    reply = res.json()["chat_response"]
+    assert "Davao City, Davao City" not in reply
+    assert "Toril, Davao City" in reply
+    assert "₱4,200" in reply
+    assert "Lakbay's Davao guide" in reply
+
+

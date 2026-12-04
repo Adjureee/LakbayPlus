@@ -148,3 +148,45 @@ class _FadeThroughIndexedStackState extends State<FadeThroughIndexedStack>
     );
   }
 }
+
+/// Subtle tactile scale feedback for cards and chips using a passive [Listener]
+/// so child buttons, ink ripples, and horizontal scrolling never conflict.
+class LakbayTapScale extends StatefulWidget {
+  final Widget child;
+  final double pressedScale;
+
+  const LakbayTapScale({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.97,
+  });
+
+  @override
+  State<LakbayTapScale> createState() => _LakbayTapScaleState();
+}
+
+class _LakbayTapScaleState extends State<LakbayTapScale> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value || !mounted) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = LakbayMotion.reduced(context);
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: AnimatedScale(
+        scale: (_pressed && !reduced) ? widget.pressedScale : 1.0,
+        duration: reduced ? Duration.zero : LakbayMotion.quick,
+        curve: LakbayMotion.enter,
+        child: widget.child,
+      ),
+    );
+  }
+}

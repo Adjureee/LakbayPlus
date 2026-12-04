@@ -63,7 +63,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     if (pos.maxScrollExtent <= pos.pixels + 8) return;
     _scrollController.animateTo(
       pos.maxScrollExtent,
-      duration: const Duration(milliseconds: 280),
+      duration: LakbayMotion.of(context, LakbayMotion.quick),
       curve: Curves.easeOutCubic,
     );
   }
@@ -883,12 +883,16 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               if (index == messages.length && widget.repo.isAiTyping) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    children: [
-                      LakbayGeneratingCard(
+                  child: AnimatedSwitcher(
+                    duration: LakbayMotion.of(context, LakbayMotion.standard),
+                    switchInCurve: LakbayMotion.enter,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: LakbayGeneratingCard(
+                        key: ValueKey(widget.repo.aiTypingStatus ?? 'typing'),
                         statusText: widget.repo.aiTypingStatus,
                       ),
-                    ],
+                    ),
                   ),
                 );
               }
@@ -1564,32 +1568,42 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(15),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.94),
+                    color: Colors.white.withValues(alpha: 0.97),
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(6),
                       topRight: Radius.circular(20),
                       bottomLeft: Radius.circular(20),
                       bottomRight: Radius.circular(20),
                     ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: LakbayColors.tealDeep.withValues(alpha: 0.14),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        msg.text
-                            .replaceAll('\u2011', '-')
-                            .replaceAll('\u202f', ' ')
-                            .replaceAll('**', ''),
-                        style: const TextStyle(
-                          color: LakbayColors.textPrimary,
-                          fontSize: 14,
-                          height: 1.45,
+                        Text(
+                          msg.text
+                              .replaceAll('\u2011', '-')
+                              .replaceAll('\u202f', ' ')
+                              .replaceAll('**', ''),
+                          style: const TextStyle(
+                            color: LakbayColors.textPrimary,
+                            fontSize: 14,
+                            height: 1.48,
+                          ),
                         ),
-                      ),
                       if (showChosenPlaces) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
                         _buildChosenPlacesSection(context, chosenPlaces),
                       ],
                       if (showRecommendations) ...[
@@ -1754,30 +1768,41 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
           if ((msg.askNext != null || showPriorities) &&
               !widget.repo.isAiTyping &&
               isLatestMessage) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Padding(
-              padding: const EdgeInsets.only(left: 30),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_askNextPromptLabel(msg.askNext, showPriorities)
-                      case final promptLabel?) ...[
-                    Text(
-                      promptLabel,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: _buildAnswerChips(context, msg),
+              padding: const EdgeInsets.only(left: 42, right: 6),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                decoration: BoxDecoration(
+                  color: LakbayColors.tealDeep.withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.20),
                   ),
-                ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_askNextPromptLabel(msg.askNext, showPriorities)
+                        case final promptLabel?) ...[
+                      Text(
+                        promptLabel,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.1,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: _buildAnswerChips(context, msg),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -2253,13 +2278,6 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       for (final stop in chosenPlaces)
         (stop: stop, rec: _findMatchedRecForStop(stop)),
     ];
-    final hasExtraInfo = pairs.any(
-      (p) =>
-          (p.rec != null &&
-              (_priceLine(p.rec!.reasons) != null ||
-                  p.rec!.reasons.isNotEmpty)) ||
-          _explorePriceLine(p.stop) != null,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2269,7 +2287,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
-            runSpacing: 4,
+            runSpacing: 6,
             children: [
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -2300,9 +2318,10 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                     TextButton(
                       onPressed: () => _showMorePlacesCategorySheet(context),
                       style: TextButton.styleFrom(
+                        foregroundColor: LakbayColors.primaryDark,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                          horizontal: 8,
+                          vertical: 4,
                         ),
                         minimumSize: const Size(0, 28),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2317,24 +2336,30 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  FilledButton(
-                    onPressed:
-                        widget.repo.isAiTyping ? null : widget.repo.planWithPicks,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: LakbayColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
+                  LakbayTapScale(
+                    child: FilledButton(
+                      onPressed: widget.repo.isAiTyping
+                          ? null
+                          : widget.repo.planWithPicks,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: LakbayColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        minimumSize: const Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                      minimumSize: const Size(0, 28),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      child: Text('Plan (${chosenPlaces.length})'),
                     ),
-                    child: Text('Plan (${chosenPlaces.length})'),
                   ),
                 ],
               ),
@@ -2346,18 +2371,18 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
           builder: (context, constraints) {
             final cardWidth = pairs.length == 1
                 ? constraints.maxWidth
-                : (constraints.maxWidth * 0.86).clamp(220.0, 290.0);
+                : (constraints.maxWidth * 0.90).clamp(254.0, 316.0);
             final textScale =
                 MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
-            final baseHeight = hasExtraInfo ? 114.0 : 96.0;
+            const baseHeight = 122.0;
             return SizedBox(
-              height: baseHeight + (textScale - 1.0) * 64,
+              height: baseHeight + (textScale - 1.0) * 76,
               child: ListView.separated(
                 key: const ValueKey('chosen-place-carousel'),
                 scrollDirection: Axis.horizontal,
                 physics: pairs.length == 1
                     ? const NeverScrollableScrollPhysics()
-                    : null,
+                    : const BouncingScrollPhysics(),
                 itemCount: pairs.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (context, index) => _buildCompactChosenPlaceCard(
@@ -2413,7 +2438,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       closedColor: Colors.transparent,
       middleColor: LakbayColors.canvasBg,
       closedShape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(14)),
+        borderRadius: BorderRadius.all(Radius.circular(16)),
       ),
       openBuilder: (context, _) => TripDetailScreen(
         trip: widget.repo.buildDetailedItineraryFromExplore(resolved),
@@ -2421,170 +2446,216 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       ),
       closedBuilder: (context, openContainer) {
         openCard = openContainer;
-        return Container(
-          key: ValueKey('chosen-place-card-$placeName'),
-          width: width,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: LakbayColors.canvasBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: LakbayColors.primary, width: 1.5),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 66,
-                  child: Stack(
-                    fit: StackFit.expand,
+        return LakbayTapScale(
+          pressedScale: 0.985,
+          child: Container(
+            key: ValueKey('chosen-place-card-$placeName'),
+            width: width,
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 7),
+            decoration: BoxDecoration(
+              color: LakbayColors.primarySoft.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: LakbayColors.primary.withValues(alpha: 0.45),
+                width: 1.2,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      LakbayNetworkOrAssetImage(
-                        networkUrl: networkImg,
-                        assetPath: resolved.localAssetPath,
-                        category: resolved.tag,
-                      ),
-                      if (categoryLabel != null && categoryLabel.isNotEmpty)
-                        Positioned(
-                          left: 4,
-                          right: 4,
-                          bottom: 4,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: LakbayColors.tealDeep.withValues(alpha: 0.88),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              categoryLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 62,
+                          height: 62,
+                          child: LakbayNetworkOrAssetImage(
+                            networkUrl: networkImg,
+                            assetPath: resolved.localAssetPath,
+                            category: resolved.tag,
                           ),
                         ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              placeName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'FigGrotesk',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.8,
+                                height: 1.2,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                            if (infoLine.isNotEmpty ||
+                                (categoryLabel != null &&
+                                    categoryLabel.isNotEmpty)) ...[
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  if (categoryLabel != null &&
+                                      categoryLabel.isNotEmpty) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: LakbayColors.primaryLight,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        categoryLabel,
+                                        style: const TextStyle(
+                                          color: LakbayColors.tealDeep,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    if (infoLine.isNotEmpty)
+                                      const SizedBox(width: 5),
+                                  ],
+                                  if (infoLine.isNotEmpty)
+                                    Expanded(
+                                      child: Text(
+                                        infoLine,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: LakbayColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            if (price != null) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                price,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: LakbayColors.tealDeep,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Divider(
+                  height: 7,
+                  thickness: 1,
+                  color: LakbayColors.cardBorder.withValues(alpha: 0.55),
+                ),
+                Row(
                   children: [
-                    Text(
-                      placeName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'FigGrotesk',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: LakbayColors.tealDeep,
-                      ),
-                    ),
-                    if (infoLine.isNotEmpty) ...[
-                      const SizedBox(height: 1),
-                      Text(
-                        infoLine,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: LakbayColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                    if (price != null) ...[
-                      const SizedBox(height: 1),
-                      Text(
-                        price,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: LakbayColors.tealDeep,
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                    Row(
-                      children: [
-                        if (recommendation != null &&
-                            recommendation.reasons.isNotEmpty) ...[
-                          TextButton(
-                            key: ValueKey('why-$placeName'),
-                            onPressed: () =>
-                                _showWhyThisSheet(context, recommendation),
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 2,
-                              ),
-                              minimumSize: const Size(0, 28),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'Why?',
-                              style: TextStyle(fontSize: 11.5),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        OutlinedButton(
-                          onPressed: () => openCard?.call(),
-                          style: OutlinedButton.styleFrom(
+                    if (recommendation != null &&
+                        recommendation.reasons.isNotEmpty)
+                      Flexible(
+                        child: TextButton(
+                          key: ValueKey('why-$placeName'),
+                          onPressed: () =>
+                              _showWhyThisSheet(context, recommendation),
+                          style: TextButton.styleFrom(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
+                              horizontal: 4,
+                              vertical: 2,
                             ),
-                            minimumSize: const Size(0, 30),
+                            minimumSize: const Size(0, 28),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           child: const Text(
-                            'View',
-                            style: TextStyle(fontSize: 11.5),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () =>
-                                widget.repo.toggleChatPick(resolved),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: LakbayColors.primaryLight,
-                              foregroundColor: LakbayColors.tealDeep,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              minimumSize: const Size(0, 30),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'Added',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 11.5),
+                            'Why?',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                      ],
+                      ),
+                    const Spacer(),
+                    OutlinedButton(
+                      onPressed: () => openCard?.call(),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        minimumSize: const Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        side: BorderSide(
+                          color: LakbayColors.primary.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: const Text(
+                        'View',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () => widget.repo.toggleChatPick(resolved),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: LakbayColors.primaryLight,
+                        foregroundColor: LakbayColors.tealDeep,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        minimumSize: const Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          side: BorderSide(
+                            color: LakbayColors.primary.withValues(alpha: 0.35),
+                          ),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_rounded, size: 13.5),
+                          SizedBox(width: 4),
+                          Text(
+                            'Added',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

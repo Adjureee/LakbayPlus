@@ -81,36 +81,42 @@ class _FirstPlanLoadingViewState extends State<FirstPlanLoadingView>
         children: [
           AnimatedBuilder(
             animation: _controller,
-            builder: (_, _) => SizedBox(
-              width: 112,
-              height: 112,
-              child: CustomPaint(
-                painter: _CompassRoutePainter(progress: _controller.value),
-              ),
+            builder: (_, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 112,
+                  height: 112,
+                  child: CustomPaint(
+                    painter: _CompassRoutePainter(progress: _controller.value),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  widget.routeSummary,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: LakbayColors.tealDeep,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                for (var i = 0; i < stages.length; i++) ...[
+                  _StageRow(
+                    label: stages[i],
+                    isDone: i < activeIdx,
+                    isActive: i == activeIdx,
+                    pulse: 0.5 + 0.5 * math.sin(_controller.value * math.pi * 2),
+                  ),
+                  if (i < stages.length - 1) const SizedBox(height: 10),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          Text(
-            widget.routeSummary,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'FigGrotesk',
-              fontSize: 16.5,
-              fontWeight: FontWeight.w700,
-              color: LakbayColors.tealDeep,
-            ),
-          ),
-          const SizedBox(height: 16),
-          for (var i = 0; i < stages.length; i++) ...[
-            _StageRow(
-              label: stages[i],
-              isDone: i < activeIdx,
-              isActive: i == activeIdx,
-            ),
-            if (i < stages.length - 1) const SizedBox(height: 10),
-          ],
         ],
       ),
     );
@@ -121,11 +127,13 @@ class _StageRow extends StatelessWidget {
   final String label;
   final bool isDone;
   final bool isActive;
+  final double pulse;
 
   const _StageRow({
     required this.label,
     required this.isDone,
     required this.isActive,
+    this.pulse = 0.5,
   });
 
   @override
@@ -134,42 +142,58 @@ class _StageRow extends StatelessWidget {
         ? LakbayColors.successGreen
         : (isActive ? LakbayColors.cocoaOrange : LakbayColors.textMuted);
 
-    return Row(
-      children: [
-        AnimatedContainer(
-          duration: LakbayMotion.standard,
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            color: isDone
-                ? LakbayColors.successGreen.withValues(alpha: 0.12)
-                : (isActive
-                    ? LakbayColors.cocoaOrange.withValues(alpha: 0.12)
-                    : LakbayColors.canvasBg),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            isDone
-                ? Icons.check_rounded
-                : (isActive ? Icons.explore_rounded : Icons.circle_outlined),
-            size: 14,
-            color: iconColor,
-          ),
+    return AnimatedContainer(
+      duration: LakbayMotion.standard,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: isActive
+            ? LakbayColors.primarySoft.withValues(alpha: 0.85)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isActive
+              ? LakbayColors.primary.withValues(alpha: 0.2 + 0.25 * pulse)
+              : Colors.transparent,
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: isActive || isDone ? FontWeight.w600 : FontWeight.w500,
-              color: isActive || isDone
-                  ? LakbayColors.tealDeep
-                  : LakbayColors.textSecondary,
+      ),
+      child: Row(
+        children: [
+          AnimatedContainer(
+            duration: LakbayMotion.standard,
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              color: isDone
+                  ? LakbayColors.successGreen.withValues(alpha: 0.14)
+                  : (isActive
+                      ? LakbayColors.cocoaOrange
+                          .withValues(alpha: 0.12 + 0.1 * pulse)
+                      : LakbayColors.canvasBg),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isDone
+                  ? Icons.check_rounded
+                  : (isActive ? Icons.explore_rounded : Icons.circle_outlined),
+              size: 14,
+              color: iconColor,
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: isActive || isDone ? FontWeight.w600 : FontWeight.w500,
+                color: isActive || isDone
+                    ? LakbayColors.tealDeep
+                    : LakbayColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -184,6 +208,17 @@ class _CompassRoutePainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final outerRadius = size.width * 0.44;
     final innerRadius = size.width * 0.30;
+    final pulse = 0.5 + 0.5 * math.sin(progress * math.pi * 2);
+
+    // Breathing ripple halo around outer ring
+    canvas.drawCircle(
+      center,
+      outerRadius + (4.5 * pulse),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..color = LakbayColors.primary.withValues(alpha: 0.22 * (1.0 - pulse)),
+    );
 
     // Outer subtle compass ring
     canvas.drawCircle(
@@ -195,7 +230,7 @@ class _CompassRoutePainter extends CustomPainter {
         ..color = LakbayColors.cardBorder,
     );
 
-    // Sweeping Teal progress arc
+    // Sweeping Teal progress arc + secondary warm counter-arc
     final sweepRect = Rect.fromCircle(center: center, radius: outerRadius);
     final startAngle = -math.pi / 2 + (progress * math.pi * 2);
     canvas.drawArc(
@@ -205,9 +240,20 @@ class _CompassRoutePainter extends CustomPainter {
       false,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.0
+        ..strokeWidth = 3.2
         ..strokeCap = StrokeCap.round
         ..color = LakbayColors.primary,
+    );
+    canvas.drawArc(
+      sweepRect,
+      startAngle + math.pi * 1.25,
+      math.pi * 0.35,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..color = LakbayColors.cocoaOrange.withValues(alpha: 0.72),
     );
 
     // Inner dashed route ring

@@ -728,11 +728,31 @@ class AIItineraryService:
             model_role=data.model_role,
             allow_fallback=data.allow_fallback,
         )
+        picked_places: list[dict] = []
+        picked_names: list[str] = []
+        picked_ids: set[int] = set()
+        if data.planning_state is not None and data.planning_state.destination_ids:
+            picked = await self.ai.list_active_destinations_by_ids(
+                list(data.planning_state.destination_ids),
+            )
+            by_id = {item.destination_id: item for item in picked}
+            for destination_id in data.planning_state.destination_ids:
+                if destination_id in by_id:
+                    dest = by_id[destination_id]
+                    picked_ids.add(destination_id)
+                    picked_names.append(dest.name)
+                    picked_places.append({
+                        "destination_id": destination_id,
+                        "name": dest.name,
+                        "district": dest.district,
+                        "category": dest.category,
+                    })
+
         rag_matches = []
         retrieval_coverage = {"status": "disabled", "destinations": [], "truncated": False}
-        skip_rag_for_picked_answer = (
+        is_picked_short_answer = (
             data.planning_state is not None
-            and bool(data.planning_state.destination_ids)
+            and bool(picked_ids)
             and "?" not in data.message
             and not _asks_to_add(data.message)
             and not _looks_like_browse(data.message)
@@ -745,12 +765,31 @@ class AIItineraryService:
                 )
             )
         )
-        if data.use_rag and data.rag_limit > 0 and not skip_rag_for_picked_answer:
+        is_picked_plan_command = (
+            data.planning_state is not None
+            and bool(picked_ids)
+            and not _looks_like_question(data.message)
+            and not _looks_like_browse(data.message)
+            and not _asks_to_add(data.message)
+            and bool(_PICKED_PLAN_COMMAND_RX.search(data.message))
+        )
+        if (
+            data.use_rag
+            and data.rag_limit > 0
+            and not is_picked_short_answer
+            and not is_picked_plan_command
+        ):
             retriever = VectorRAGRetriever(self.session)
+            # Once places are picked, avoid carrying stale earlier destinations from history.
+            rag_history = (
+                []
+                if picked_ids
+                else [item.content for item in data.history if item.role == "user"]
+            )
             rag_matches = await retriever.retrieve(
                 data.message,
                 limit=data.rag_limit,
-                history=[item.content for item in data.history if item.role == "user"],
+                history=rag_history,
                 context=data.context,
             )
             retrieval_coverage = retriever.coverage
@@ -758,22 +797,6 @@ class AIItineraryService:
 
         retrieved_context = [match.to_prompt_dict() for match in rag_matches]
         support_text = _support_text(data, retrieved_context)
-        picked_places: list[dict] = []
-        if data.planning_state is not None and data.planning_state.destination_ids:
-            picked = await self.ai.list_active_destinations_by_ids(
-                list(data.planning_state.destination_ids),
-            )
-            by_id = {item.destination_id: item for item in picked}
-            picked_places = [
-                {
-                    "destination_id": destination_id,
-                    "name": by_id[destination_id].name,
-                    "district": by_id[destination_id].district,
-                    "category": by_id[destination_id].category,
-                }
-                for destination_id in data.planning_state.destination_ids
-                if destination_id in by_id
-            ]
         available_categories = (
             [
                 item.model_dump(include={"key", "label", "count", "examples"})
@@ -1062,6 +1085,8 @@ class AIItineraryService:
                 last_assistant=last_assistant,
                 rag_matches=rag_matches,
                 retrieval_coverage=retrieval_coverage,
+                picked_names=picked_names,
+                picked_ids=picked_ids,
             )
             if rescued is not None:
                 return rescued
@@ -1084,9 +1109,24 @@ class AIItineraryService:
         last_assistant: str,
         rag_matches: list[Any],
         retrieval_coverage: dict[str, Any],
+        picked_names: list[str] | None = None,
+        picked_ids: set[int] | None = None,
     ) -> AIChatResponse | None:
         catalog = await self.ai.list_active_destination_names()
         planning_state = data.planning_state
+        resolved_picked_ids = (
+            set(picked_ids)
+            if picked_ids is not None
+            else (set(planning_state.destination_ids) if planning_state else set())
+        )
+        resolved_picked_names = list(picked_names or [])
+        if planning_state is not None and planning_state.destination_ids and not resolved_picked_names:
+            id_to_name = dict(catalog)
+            resolved_picked_names = [
+                id_to_name[did]
+                for did in planning_state.destination_ids
+                if did in id_to_name
+            ]
 
         if planning_state is not None:
             rescue_content = self._try_short_answer_fast_path_content(
@@ -1136,11 +1176,16 @@ class AIItineraryService:
                 or bool(retrieval_interest)
                 or any(kw in msg_lower for kw in ("show ", "suggest", "recommend"))
             )
-            specific_rag_question = is_question and not explicit_browse and bool(rag_matches)
+            specific_rag_question = (
+                (is_question or bool(_INFO_QUERY_RX.search(data.message)))
+                and not explicit_browse
+                and bool(rag_matches)
+                and _message_mentions_rag_match(data.message, rag_matches, resolved_picked_ids)
+            )
             if not specific_rag_question and (
                 explicit_browse
                 or bool(requested_locations)
-                or (planning_state.interests and not rag_matches)
+                or (planning_state.interests and not resolved_picked_ids and not rag_matches)
             ):
                 categories = (
                     [str(retrieval_interest)]
@@ -1170,7 +1215,46 @@ class AIItineraryService:
                     catalog=catalog,
                 )
 
-        if rag_matches:
+            if specific_rag_question:
+                rag_reply = _format_rag_rescue_reply(rag_matches)
+                if rag_reply:
+                    return await self._respond_synthetic_chat(
+                        user=user,
+                        guest_key=guest_key,
+                        data=data,
+                        chat_started=chat_started,
+                        model_role="fastpath",
+                        model_id="lakbay-fastpath",
+                        chat_response="",
+                        rag_matches=rag_matches,
+                        retrieval_coverage=retrieval_coverage,
+                        planning_content=json.dumps({"chat_response": rag_reply, "intent": "question"}),
+                        catalog=catalog,
+                    )
+
+            if resolved_picked_names:
+                names_summary = _format_picked_names(resolved_picked_names)
+                next_q = compute_stage(planning_state).next_question
+                reply = (
+                    f"You have {names_summary} in your plan. {next_q}"
+                    if next_q
+                    else f"Your plan with {names_summary} is ready — tap Plan ({len(resolved_picked_names)}) or Build itinerary now to view your routes."
+                )
+                return await self._respond_synthetic_chat(
+                    user=user,
+                    guest_key=guest_key,
+                    data=data,
+                    chat_started=chat_started,
+                    model_role="fastpath",
+                    model_id="lakbay-fastpath",
+                    chat_response="",
+                    rag_matches=[],
+                    retrieval_coverage={"status": "disabled", "destinations": [], "truncated": False},
+                    planning_content=json.dumps({"chat_response": reply, "intent": "plan_trip"}),
+                    catalog=catalog,
+                )
+
+        if planning_state is None and rag_matches:
             rag_reply = _format_rag_rescue_reply(rag_matches)
             if rag_reply:
                 return await self._respond_synthetic_chat(
@@ -1180,14 +1264,10 @@ class AIItineraryService:
                     chat_started=chat_started,
                     model_role="fastpath",
                     model_id="lakbay-fastpath",
-                    chat_response=rag_reply if planning_state is None else "",
+                    chat_response=rag_reply,
                     rag_matches=rag_matches,
                     retrieval_coverage=retrieval_coverage,
-                    planning_content=(
-                        json.dumps({"chat_response": rag_reply, "intent": "question"})
-                        if planning_state is not None
-                        else None
-                    ),
+                    planning_content=None,
                     catalog=catalog,
                 )
 
@@ -1392,17 +1472,6 @@ class AIItineraryService:
                 )
 
         if rate_limit_error is not None:
-            rescued = await self._try_deterministic_429_rescue(
-                user=user,
-                guest_key=guest_key,
-                data=data,
-                chat_started=chat_started,
-                last_assistant=last_assistant,
-                rag_matches=rag_matches,
-                retrieval_coverage=retrieval_coverage,
-            )
-            if rescued is not None:
-                return rescued
             raise _groq_rate_limit_response(rate_limit_error) from rate_limit_error
         raise LakbayAPIError(
             "AI trip draft failed.",
@@ -3143,6 +3212,76 @@ def _looks_like_browse(message: str) -> bool:
     return any(pattern.search(message) for pattern in _BROWSE_PATTERNS)
 
 
+_PICKED_PLAN_COMMAND_RX = re.compile(
+    r"\b(?:plan\s+(?:a\s+trip|my\s+trip|with\s+my)|build\s+(?:my\s+)?(?:itinerary|route|plan)|"
+    r"go\s+ahead|start\s+planning|use\s+(?:my|these)\s+picks?|continue|proceed)\b",
+    re.IGNORECASE,
+)
+_INFO_QUERY_RX = re.compile(
+    r"\b(?:how\s+much|entrance|fee|price|rate|cost|hours?|open|closing|where\s+is|"
+    r"how\s+to\s+get|tell\s+me\s+about|details?\s+(?:for|about|of))\b",
+    re.IGNORECASE,
+)
+
+
+def _format_peso(raw: object) -> str | None:
+    try:
+        amount = Decimal(str(raw).replace(",", "").strip())
+    except Exception:
+        return None
+    if amount == amount.to_integral_value():
+        return f"₱{int(amount):,}"
+    return f"₱{amount:,.2f}".rstrip("0").rstrip(".")
+
+
+def _dedupe_location_parts(location: object, district: object) -> str | None:
+    parts: list[str] = []
+    for raw in (location, district):
+        if not isinstance(raw, str):
+            continue
+        text = raw.strip()
+        if not text:
+            continue
+        text_l = text.lower()
+        if any(text_l in existing.lower() for existing in parts):
+            continue
+        parts.append(text)
+    return ", ".join(parts) if parts else None
+
+
+def _message_mentions_rag_match(
+    message: str,
+    rag_matches: list[Any],
+    picked_ids: set[int],
+) -> bool:
+    msg_words = " ".join(re.findall(r"[a-z0-9]+", message.lower()))
+    if not msg_words:
+        return False
+    for match in rag_matches:
+        payload = getattr(match, "payload", None) or {}
+        if getattr(match, "source", "") == "destination" and getattr(match, "source_id", None) in picked_ids:
+            return True
+        if isinstance(dest_id := payload.get("destination_id"), int) and dest_id in picked_ids:
+            return True
+        for candidate in (payload.get("name"), payload.get("destination_name"), getattr(match, "title", "")):
+            if not isinstance(candidate, str):
+                continue
+            cand_words = " ".join(re.findall(r"[a-z0-9]+", candidate.lower()))
+            if len(cand_words) >= 4 and cand_words in msg_words:
+                return True
+    return False
+
+
+def _format_picked_names(names: list[str]) -> str:
+    if not names:
+        return "your picks"
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return ", ".join(names[:-1]) + f", and {names[-1]}"
+
+
 def _format_rag_rescue_reply(rag_matches: list[Any]) -> str | None:
     """Format verified catalog records from RAG matches when all live LLMs hit 429."""
     lines: list[str] = []
@@ -3156,22 +3295,17 @@ def _format_rag_rescue_reply(rag_matches: list[Any]) -> str | None:
             continue
         if source == "destination":
             details: list[str] = []
-            loc_parts = [
-                str(part).strip()
-                for part in (payload.get("location"), payload.get("district"))
-                if isinstance(part, str) and part.strip()
-            ]
-            if loc_parts:
-                details.append(", ".join(dict.fromkeys(loc_parts)))
+            if loc := _dedupe_location_parts(payload.get("location"), payload.get("district")):
+                details.append(loc)
             if isinstance(cat := payload.get("category"), str) and cat.strip():
                 details.append(cat.strip())
             if isinstance(hours := payload.get("operating_hours"), str) and hours.strip():
-                details.append(f"hours: {hours.strip()}")
+                details.append(f"Hours: {hours.strip()}")
             if isinstance(fee := payload.get("entrance_fee"), str) and fee.strip():
-                details.append(f"entrance: {fee.strip()}")
-            elif (cost := payload.get("estimated_cost")) is not None:
-                details.append(f"est. cost: PHP {cost}")
-            lines.append(f"- {title}" + (f" ({'; '.join(details)})" if details else ""))
+                details.append(f"Entrance: {fee.strip()}")
+            elif (cost := _format_peso(payload.get("estimated_cost"))) is not None:
+                details.append(f"Est. cost: {cost}")
+            lines.append(f"- {title}" + (f" ({' · '.join(details)})" if details else ""))
         elif source == "accommodation":
             dest = str(payload.get("destination_name") or "").strip()
             parts = [
@@ -3179,22 +3313,22 @@ def _format_rag_rescue_reply(rag_matches: list[Any]) -> str | None:
                 for p in (payload.get("room_type"),)
                 if isinstance(p, str) and p.strip()
             ]
-            if (price := payload.get("price")) is not None:
-                parts.append(f"PHP {price}")
-            suffix = f" at {dest}" if dest else ""
-            lines.append(f"- {title}{suffix}" + (f" ({'; '.join(parts)})" if parts else ""))
+            if (price := _format_peso(payload.get("price"))) is not None:
+                parts.append(price)
+            suffix = f" at {dest}" if dest and dest.lower() not in title.lower() else ""
+            lines.append(f"- {title}{suffix}" + (f" ({' · '.join(parts)})" if parts else ""))
         elif source == "transportation":
             dest = str(payload.get("destination_name") or "").strip()
             parts: list[str] = []
-            if (price := payload.get("price")) is not None:
-                parts.append(f"PHP {price}")
+            if (price := _format_peso(payload.get("price"))) is not None:
+                parts.append(price)
             if isinstance(dur := payload.get("duration_text"), str) and dur.strip():
                 parts.append(dur.strip())
-            suffix = f" for {dest}" if dest else ""
-            lines.append(f"- {title}{suffix}" + (f" ({'; '.join(parts)})" if parts else ""))
+            suffix = f" for {dest}" if dest and dest.lower() not in title.lower() else ""
+            lines.append(f"- {title}{suffix}" + (f" ({' · '.join(parts)})" if parts else ""))
     if not lines:
         return None
-    return "Here is what I found in Lakbay's verified catalog:\n" + "\n".join(lines)
+    return "Here is what Lakbay's Davao guide has for that:\n" + "\n".join(lines)
 
 
 _CLAIMS_A_CHANGE = re.compile(
