@@ -190,7 +190,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               child: Row(
                 children: [
                   IconButton(
+                    tooltip: 'Back',
                     onPressed: _prevStep,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     icon: const Icon(
                       Icons.chevron_left_rounded,
                       size: 28,
@@ -199,15 +203,19 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: _stepIndex / (_totalSteps - 1),
-                        minHeight: 6,
-                        backgroundColor:
-                            LakbayColors.primaryLight.withValues(alpha: 0.45),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          LakbayColors.primary,
+                    child: Semantics(
+                      label: 'Step $_stepIndex of ${_totalSteps - 1}',
+                      excludeSemantics: true,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: _stepIndex / (_totalSteps - 1),
+                          minHeight: 6,
+                          backgroundColor:
+                              LakbayColors.primaryLight.withValues(alpha: 0.45),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            LakbayColors.primary,
+                          ),
                         ),
                       ),
                     ),
@@ -215,6 +223,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   const SizedBox(width: 10),
                   TextButton(
                     onPressed: () => _finishOnboarding(shareLocation: false),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     child: const Text(
                       'Skip',
                       style: TextStyle(
@@ -253,12 +264,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Widget _buildWelcomeSplash(BuildContext context) {
     final backdrop = widget.repo.currentBackdrop;
 
-    final heroSlides = () {
-      final withRemote =
-          widget.repo.allTrips.where((p) => p.hasRemoteThumbnail).take(6).toList();
-      if (withRemote.isNotEmpty) return withRemote;
-      return widget.repo.allTrips.take(6).toList();
-    }();
+    final heroSlides = DavaoHeroCarousel.orderedSlides(widget.repo.allTrips);
     final activePlace = _activeHeroPlace ?? heroSlides.firstOrNull;
 
     return Scaffold(
@@ -428,6 +434,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                           backgroundColor: LakbayColors.cocoaOrange,
                           foregroundColor: Colors.white,
                           elevation: 0,
+                          minimumSize: const Size.fromHeight(50),
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(30),
@@ -447,6 +454,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     Center(
                       child: TextButton(
                         onPressed: _showSignInSheet,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
                         child: RichText(
                           text: TextSpan(
                             style: TextStyle(
@@ -535,6 +545,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 backgroundColor: LakbayColors.primaryLight,
                 foregroundColor: LakbayColors.tealDeep,
                 elevation: 0,
+                minimumSize: const Size.fromHeight(50),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
@@ -618,6 +629,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               backgroundColor: LakbayColors.primaryLight,
               foregroundColor: LakbayColors.tealDeep,
               elevation: 2,
+              minimumSize: const Size.fromHeight(50),
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(30),
@@ -685,6 +697,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 backgroundColor: LakbayColors.primary,
                 foregroundColor: Colors.white,
                 elevation: 0,
+                minimumSize: const Size.fromHeight(50),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
@@ -949,6 +962,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 backgroundColor: LakbayColors.primaryLight,
                 foregroundColor: LakbayColors.tealDeep,
                 elevation: 0,
+                minimumSize: const Size.fromHeight(50),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
@@ -1026,6 +1040,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               }
               _completeLocationStep();
             },
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+            ),
             child: const Text(
               'Continue without location',
               style: TextStyle(

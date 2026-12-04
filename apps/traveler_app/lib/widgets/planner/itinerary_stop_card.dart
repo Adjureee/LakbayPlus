@@ -125,15 +125,15 @@ class _ItineraryStopCardState extends State<ItineraryStopCard> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       child: SizedBox(
-                        width: 56,
-                        height: 56,
+                        width: 44,
+                        height: 44,
                         child: widget.thumbnail ??
                             PlacePhotoPlaceholder(
                               category: kind,
-                              width: 56,
-                              height: 56,
+                              width: 44,
+                              height: 44,
                             ),
                       ),
                     ),
@@ -170,26 +170,35 @@ class _ItineraryStopCardState extends State<ItineraryStopCard> {
                                 ),
                             ],
                           ),
-                          if (subtitle.isNotEmpty)
+                          if (subtitle.isNotEmpty || widget.priceLabel != null)
                             Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: LakbayColors.textSecondary,
-                                ),
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: LakbayColors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  if (widget.priceLabel != null) ...[
+                                    const SizedBox(width: 6),
+                                    _PricePill(
+                                      label: widget.priceLabel!,
+                                      isFree: widget.isFree,
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                         ],
                       ),
                     ),
-                    if (widget.priceLabel != null) ...[
-                      const SizedBox(width: 6),
-                      _PricePill(label: widget.priceLabel!, isFree: widget.isFree),
-                    ],
                     IconButton(
                       tooltip: _expanded ? 'Hide details' : 'Show details',
                       visualDensity: VisualDensity.compact,
@@ -238,7 +247,7 @@ class _ItineraryStopCardState extends State<ItineraryStopCard> {
                   strong: true,
                 ),
               if (widget.stayLengthLabel != null)
-                _MetaPill(text: 'Typical visit: ${widget.stayLengthLabel!}'),
+                _MetaPill(text: widget.stayLengthLabel!),
             ],
           ),
           if (stop.description.trim().isNotEmpty) ...[

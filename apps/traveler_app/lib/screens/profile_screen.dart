@@ -196,7 +196,7 @@ class ProfileScreen extends StatelessWidget {
                         Text(
                           profile.headline.isNotEmpty
                               ? profile.headline
-                              : '${profile.location.trim().isNotEmpty ? profile.location.trim() : "Location not set"} • ${repo.travelCompanion} Traveler',
+                              : '${profile.location.trim().isNotEmpty ? profile.location.trim() : "Location not set"} • ${repo.travelCompanion.trim().isNotEmpty ? "${repo.travelCompanion.trim()} Traveler" : "Davao Explorer"}',
                           style: const TextStyle(
                             fontSize: 13,
                             color: LakbayColors.textSecondary,
@@ -335,15 +335,7 @@ class ProfileScreen extends StatelessWidget {
             _SettingsRowCard(
               icon: Icons.help_outline_rounded,
               title: 'Support',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Lakbay+ travel support for the Davao Region is active.',
-                    ),
-                  ),
-                );
-              },
+              onTap: () => _showSupportSheet(context),
             ),
             const SizedBox(height: 10),
             _SettingsRowCard(
@@ -451,6 +443,7 @@ class ProfileScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -463,13 +456,15 @@ class ProfileScreen extends StatelessWidget {
         var isUploadingPhoto = false;
         String? photoError;
         return StatefulBuilder(
-          builder: (ctx, setSheetState) => Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              14,
-              20,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
+          builder: (ctx, setSheetState) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -724,6 +719,7 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
+          ),
         );
       },
     ).whenComplete(() {
@@ -735,6 +731,68 @@ class ProfileScreen extends StatelessWidget {
       emailCtrl.dispose();
       usernameCtrl.dispose();
     });
+  }
+
+  void _showSupportSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Lakbay+ Support',
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Travel assistance and guidance for the Davao Region.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: LakbayColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.picture_as_pdf_outlined, color: LakbayColors.primary),
+                title: Text('Offline itinerary backup', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('Use Export PDF on any timeline or trip screen before heading into poor signal areas.'),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.emergency_outlined, color: LakbayColors.cocoaOrange),
+                title: Text('Local emergency help', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('Dial 911 in the Philippines for urgent police, fire, or medical response.'),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Got it'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -777,7 +835,13 @@ class _ProfileField extends StatelessWidget {
               controller: controller,
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 hintText: hint,
+                hintStyle: const TextStyle(
+                  color: LakbayColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
                 prefixText: prefix,
                 isDense: true,
               ),

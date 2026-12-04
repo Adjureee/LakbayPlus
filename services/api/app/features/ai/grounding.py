@@ -75,6 +75,13 @@ _DEPENDENT_OPENER = re.compile(
     r"the (?:drive|ride|trip|route|journey|fare|price|cost|time|distance|same))\b",
     re.IGNORECASE,
 )
+# Anaphoric "the museum's / the park's" phrases that become orphaned when the
+# preceding sentence naming the place was stripped.
+_ANAPHORIC_PLACE_REF = re.compile(
+    r"\bthe\s+(?:museum|park|beach|resort|falls|waterfall|sanctuary|"
+    r"garden|lake|peak|island|camp|site|place|venue|reserve|hill|mountain)(?:'s|s)?\b",
+    re.IGNORECASE,
+)
 
 # Keys whose values are identifiers or coordinates, never a price or a time.
 _SKIP_KEYS = {"score", "lat", "lng", "arrival_lat", "arrival_lng"}
@@ -328,7 +335,13 @@ def filter_sentences(
         for sentence in _SENTENCE_END.split(line):
             if not sentence.strip():
                 continue
-            if drop(sentence) or (last_dropped and _DEPENDENT_OPENER.match(sentence)):
+            if drop(sentence) or (
+                last_dropped
+                and (
+                    _DEPENDENT_OPENER.match(sentence)
+                    or _ANAPHORIC_PLACE_REF.search(sentence)
+                )
+            ):
                 removed += 1
                 last_dropped = True
             else:

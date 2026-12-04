@@ -292,6 +292,8 @@ class LakbayApiCatalogService {
   /// 401 Unauthorized, returning a refreshed access token for one retry.
   Future<String?> Function()? onUnauthorizedRefresh;
 
+  bool lastDestinationsFetchFailed = false;
+
   Future<http.Response> _sendAuthorized(
     String accessToken,
     Future<http.Response> Function(String token) send,
@@ -467,11 +469,15 @@ class LakbayApiCatalogService {
     final seenIds = <String>{};
 
     try {
+      var failed = false;
       for (var page = 0; page < maxPages; page++) {
         final offset = page * pageSize;
         final uri = Uri.parse('$base/destinations?limit=$pageSize&offset=$offset');
         final res = await _client.get(uri).timeout(const Duration(seconds: 8));
-        if (res.statusCode != 200) break;
+        if (res.statusCode != 200) {
+          failed = true;
+          break;
+        }
 
         final decoded = jsonDecode(res.body);
         final List<dynamic> rows;
@@ -480,6 +486,7 @@ class LakbayApiCatalogService {
         } else if (decoded is Map && decoded['items'] is List) {
           rows = decoded['items'] as List<dynamic>;
         } else {
+          failed = true;
           break;
         }
 
@@ -493,8 +500,10 @@ class LakbayApiCatalogService {
         }
         if (rows.length < pageSize) break;
       }
+      lastDestinationsFetchFailed = failed && collected.isEmpty;
       return collected;
     } catch (_) {
+      lastDestinationsFetchFailed = collected.isEmpty;
       return collected;
     }
   }

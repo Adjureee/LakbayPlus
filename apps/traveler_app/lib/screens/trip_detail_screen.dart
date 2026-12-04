@@ -988,7 +988,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 icon: const Icon(Icons.ios_share_rounded, color: Colors.white),
               ),
               IconButton(
-                tooltip: 'Play route animation',
+                tooltip: 'Open route map',
                 onPressed: _openFullRouteMap,
                 icon: const Icon(Icons.map_rounded, color: Colors.white),
               ),
@@ -1041,12 +1041,32 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                       gradient: LakbayColors.darkOverlayGradient,
                     ),
                   ),
-                  Positioned(
-                    right: 16,
-                    top: MediaQuery.paddingOf(context).top + kToolbarHeight + 6,
-                    child: TripHeroModePill(
-                      onPhotos: _openTripPhotos,
-                      onFullScreen: _openFullRouteMap,
+                  Positioned.fill(
+                    child: LayoutBuilder(
+                      builder: (ctx, constraints) {
+                        final showPill = constraints.maxHeight >
+                            MediaQuery.paddingOf(ctx).top + kToolbarHeight + 110;
+                        return Align(
+                          alignment: Alignment.topRight,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              top: MediaQuery.paddingOf(ctx).top + kToolbarHeight + 6,
+                              right: 16,
+                            ),
+                            child: IgnorePointer(
+                              ignoring: !showPill,
+                              child: AnimatedOpacity(
+                                opacity: showPill ? 1 : 0,
+                                duration: const Duration(milliseconds: 160),
+                                child: TripHeroModePill(
+                                  onPhotos: _openTripPhotos,
+                                  onFullScreen: _openFullRouteMap,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                   Positioned(
@@ -1075,24 +1095,6 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                                   color: Colors.white,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                trip.hasCostEstimate
-                                    ? 'Est. ${widget.repo.formatPrice(trip.totalEstimatedCostUsd)}'
-                                    : 'Cost not listed',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -1184,7 +1186,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                     Text(
                       [
                         trip.hasCostEstimate
-                            ? widget.repo.formatPrice(trip.totalEstimatedCostUsd)
+                            ? widget.repo.formatTripTotal(trip)
                             : 'Cost not listed',
                         if (trip.travelerCount != null) '${trip.travelerCount} pax',
                       ].join(' \u2022 '),
@@ -1641,54 +1643,63 @@ class _TripDetailScreenState extends State<TripDetailScreen>
       children: [
         _buildLifecycleSection(trip),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            // Weather and best months are shown only when real data exists.
-            if (trip.avgTemp.trim().isNotEmpty) ...[
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final chip = RouteSummaryText.chip(
+              route: _route,
+              stops: trip.routeWaypoints,
+              origin: widget.repo.routeOrigin,
+              mode: _selectedTravelMode,
+            );
+            final chips = <Widget>[
+              if (trip.avgTemp.trim().isNotEmpty)
+                _buildInfoChip(
+                  iconWidget: trip.wmoWeatherCode == null
+                      ? const Icon(Icons.wb_sunny_rounded,
+                          color: LakbayColors.primary, size: 20)
+                      : Image.asset(
+                          'assets/png/weather/${trip.wmoWeatherCode}.png',
+                          width: 22,
+                          height: 22,
+                          errorBuilder: (_, _, _) => const Icon(
+                              Icons.wb_sunny_rounded,
+                              color: LakbayColors.primary,
+                              size: 20),
+                        ),
+                  label: 'Weather now',
+                  value: trip.avgTemp,
+                ),
+              if (trip.bestMonths.trim().isNotEmpty)
+                _buildInfoChip(
+                  iconWidget: const Icon(Icons.calendar_month_rounded,
+                      color: LakbayColors.primary, size: 20),
+                  label: 'Best time',
+                  value: trip.bestMonths,
+                ),
               _buildInfoChip(
-                iconWidget: trip.wmoWeatherCode == null
-                    ? const Icon(Icons.wb_sunny_rounded,
-                        color: LakbayColors.primary, size: 20)
-                    : Image.asset(
-                        'assets/png/weather/${trip.wmoWeatherCode}.png',
-                        width: 22,
-                        height: 22,
-                        errorBuilder: (_, _, _) => const Icon(
-                            Icons.wb_sunny_rounded,
-                            color: LakbayColors.primary,
-                            size: 20),
-                      ),
-                label: 'Weather now',
-                value: trip.avgTemp,
-              ),
-              const SizedBox(width: 10),
-            ],
-            if (trip.bestMonths.trim().isNotEmpty) ...[
-              _buildInfoChip(
-                iconWidget: const Icon(Icons.calendar_month_rounded,
-                    color: LakbayColors.primary, size: 20),
-                label: 'Best time',
-                value: trip.bestMonths,
-              ),
-              const SizedBox(width: 10),
-            ],
-            Builder(builder: (_) {
-              final chip = RouteSummaryText.chip(
-                route: _route,
-                stops: trip.routeWaypoints,
-                origin: widget.repo.routeOrigin,
-                mode: _selectedTravelMode,
-              );
-              return _buildInfoChip(
                 iconWidget: const Icon(Icons.route_rounded,
                     color: LakbayColors.primary, size: 20),
                 label: chip == null
                     ? RouteSummaryText.modeLabel(_selectedTravelMode)
                     : '${RouteSummaryText.modeLabel(_selectedTravelMode)} • ${chip.qualifier}',
                 value: chip?.value ?? 'Not set',
-              );
-            }),
-          ],
+              ),
+            ];
+            final halfWidth = (constraints.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (int i = 0; i < chips.length; i++)
+                  SizedBox(
+                    width: (chips.length.isOdd && i == chips.length - 1)
+                        ? constraints.maxWidth
+                        : halfWidth,
+                    child: chips[i],
+                  ),
+              ],
+            );
+          },
         ),
         if (optSummary != null) ...[
           const SizedBox(height: 12),
@@ -2671,14 +2682,6 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_detailedWeather != null) ...[
-          WeatherForecastCard(
-            locationLabel: trip.destination,
-            forecast: _detailedWeather!,
-            temperatureUnit: widget.repo.temperatureUnit,
-          ),
-          const SizedBox(height: 8),
-        ],
         if (!hasDayWeather)
           Container(
             margin: const EdgeInsets.only(bottom: 14),
@@ -2769,7 +2772,12 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     int index,
     bool collapsed,
   ) {
-    final city = day.cityTitle.replaceFirst(RegExp(r'^Day \d+ • '), '').trim();
+    final city = day.cityTitle
+        .replaceFirst(
+          RegExp(r'^Day\s+\d+(?:\s*[•·\-]\s*)?', caseSensitive: false),
+          '',
+        )
+        .trim();
     final date = _dayDateLabel(trip, day.dayNumber);
     final label = [
       'DAY ${day.dayNumber}',
@@ -3501,20 +3509,25 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 ),
                 const SizedBox(height: 12),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      h.pricePhp == null
-                          ? 'Price not listed'
-                          : '${widget.repo.formatPrice(h.pricePhp! / widget.repo.phpPerUsd)}'
-                              ' ${h.chargingUnitLabel ?? '(unit not listed)'}',
-                      style: const TextStyle(
-                        fontFamily: 'FigGrotesk',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 17,
-                        color: LakbayColors.tealDeep,
+                    Expanded(
+                      child: Text(
+                        h.pricePhp == null
+                            ? 'Price not listed'
+                            : [
+                                widget.repo.formatPhpAmount(h.pricePhp!),
+                                if ((h.chargingUnitLabel ?? '').trim().isNotEmpty)
+                                  h.chargingUnitLabel!.trim(),
+                              ].join(' '),
+                        style: const TextStyle(
+                          fontFamily: 'FigGrotesk',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16.5,
+                          color: LakbayColors.tealDeep,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     OutlinedButton.icon(
                       onPressed: () {
                         widget.repo.saveTripToMyTrips(trip);
@@ -3525,6 +3538,14 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                           ),
                         );
                       },
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                      ),
                       icon: const Icon(Icons.bookmark_added_outlined, size: 16),
                       label: const Text('Pin Stay'),
                     ),
@@ -3554,55 +3575,73 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           const SizedBox(height: 10),
         ],
         for (final destId in trip.effectiveBackendDestinationIds)
-          ...widget.repo.transportRatesForDestination(destId).map(
-                (tr) => Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: LakbayColors.cardBorder),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.directions_bus_rounded,
-                          color: LakbayColors.tealDeep),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${tr.vehicleType} (${tr.transportMode})',
-                              style: const TextStyle(
-                                fontFamily: 'FigGrotesk',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                            Text(
-                              '${tr.routeFrom} → ${tr.routeTo}${tr.durationText != null ? ' • ${tr.durationText}' : ''}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: LakbayColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '₱${tr.pricePhp.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                          fontFamily: 'FigGrotesk',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15.5,
-                          color: LakbayColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          ...widget.repo.transportRatesForDestination(destId).map((tr) {
+            final lowerMode = '${tr.vehicleType} ${tr.transportMode}'.toLowerCase();
+            final icon = lowerMode.contains('ferry') || lowerMode.contains('boat')
+                ? Icons.directions_boat_rounded
+                : (lowerMode.contains('private') ||
+                        lowerMode.contains('car') ||
+                        lowerMode.contains('van') ||
+                        lowerMode.contains('taxi') ||
+                        lowerMode.contains('grab'))
+                    ? Icons.directions_car_rounded
+                    : Icons.directions_bus_rounded;
+            final modePretty = tr.transportMode
+                .replaceAll('_', ' ')
+                .trim();
+            final showMode = modePretty.isNotEmpty &&
+                !tr.vehicleType.toLowerCase().contains(modePretty.toLowerCase()) &&
+                modePretty.toLowerCase() != 'private vehicle';
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: LakbayColors.cardBorder),
               ),
+              child: Row(
+                children: [
+                  Icon(icon, color: LakbayColors.tealDeep),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          showMode
+                              ? '${tr.vehicleType} ($modePretty)'
+                              : tr.vehicleType,
+                          style: const TextStyle(
+                            fontFamily: 'FigGrotesk',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                        Text(
+                          '${tr.routeFrom} → ${tr.routeTo}${tr.durationText != null ? ' • ${tr.durationText}' : ''}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: LakbayColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    widget.repo.formatPhpAmount(tr.pricePhp),
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15.5,
+                      color: LakbayColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
       ],
     );
   }
@@ -3612,9 +3651,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     required String label,
     required String value,
   }) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
@@ -3643,7 +3681,6 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             ),
           ],
         ),
-      ),
     );
   }
 }

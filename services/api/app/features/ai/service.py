@@ -594,6 +594,9 @@ class AIItineraryService:
                         catalog=catalog,
                         origin_label=getattr(data, "origin_label", None),
                     )
+                    chat_response = _sanitize_chat_response(chat_response) or (
+                        "I don't have confirmed details for that in Lakbay's records yet."
+                    )
                 else:
                     last_assistant = (
                         data.history[-1].content
@@ -1499,8 +1502,13 @@ async def _add_confirmation(
     added = ", ".join(added_slice)
     count = len(names)
     stops = "stop" if count == 1 else "stops"
+    if len(added_slice) < count:
+        return (
+            f"Added {added}: that makes {count} {stops} in your plan ({', '.join(names)}). "
+            "Want to add more or start planning?"
+        )
     return (
-        f"Added {added}: that makes {count} {stops} in your plan ({', '.join(names)}). "
+        f"Added {added}: that makes {count} {stops} in your plan. "
         "Want to add more or start planning?"
     )
 

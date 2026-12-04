@@ -233,6 +233,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                   ),
                   hintText: 'Search Trips...',
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                 ),
               ),
             ),
@@ -468,36 +470,41 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final f in ['All', 'Upcoming', 'Planning', 'Past'])
-                        ChoiceChip(
-                          label: Text(f),
-                          selected: _selectedFilter == f,
-                          onSelected: (_) =>
-                              setState(() => _selectedFilter = f),
-                          selectedColor: LakbayColors.tealDeep,
-                          backgroundColor: Colors.white,
-                          visualDensity: VisualDensity.compact,
-                          labelStyle: TextStyle(
-                            color: _selectedFilter == f
-                                ? Colors.white
-                                : LakbayColors.tealDeep,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(22),
-                            side: const BorderSide(
-                              color: LakbayColors.cardBorder,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final f in ['All', 'Upcoming', 'Planning', 'Past']) ...[
+                          ChoiceChip(
+                            label: Text(f),
+                            selected: _selectedFilter == f,
+                            onSelected: (_) =>
+                                setState(() => _selectedFilter = f),
+                            selectedColor: LakbayColors.tealDeep,
+                            checkmarkColor: Colors.white,
+                            backgroundColor: Colors.white,
+                            visualDensity: VisualDensity.compact,
+                            labelStyle: TextStyle(
+                              color: _selectedFilter == f
+                                  ? Colors.white
+                                  : LakbayColors.tealDeep,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(22),
+                              side: const BorderSide(
+                                color: LakbayColors.cardBorder,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                          const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Material(
                   color: Colors.white,
                   shape: const CircleBorder(),
@@ -535,7 +542,9 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'No $_selectedFilter trips yet',
+                      _selectedFilter == 'All'
+                          ? 'No saved trips yet'
+                          : 'No ${_selectedFilter.toLowerCase()} trips yet',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
@@ -550,6 +559,17 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                         fontSize: 13,
                         color: LakbayColors.textSecondary,
                       ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => widget.repo.setActiveNavIndex(2),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: LakbayColors.primary,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(140, 48),
+                      ),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                      label: const Text('Plan a trip'),
                     ),
                   ],
                 ),

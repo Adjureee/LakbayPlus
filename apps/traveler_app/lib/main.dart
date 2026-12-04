@@ -210,12 +210,72 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     final memoriesCount = widget.repo.memories.length;
     final initials = widget.repo.profile.initials;
 
-    return Scaffold(
-      extendBody: true,
-      body: FadeThroughIndexedStack(
-        index: selectedIndex,
-        children: pages,
-      ),
+    return PopScope(
+      canPop: selectedIndex == 2,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && selectedIndex != 2) {
+          widget.repo.setActiveNavIndex(2);
+        }
+      },
+      child: Scaffold(
+        extendBody: true,
+        body: widget.repo.isOfflineCatalog
+            ? Column(
+                children: [
+                  Material(
+                    color: LakbayColors.tealDeep,
+                    child: SafeArea(
+                      bottom: false,
+                      child: InkWell(
+                        onTap: () => widget.repo.refreshFromApi(),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.cloud_off_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Offline mode · Showing saved catalog · Tap to retry',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: FadeThroughIndexedStack(
+                        index: selectedIndex,
+                        children: pages,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : FadeThroughIndexedStack(
+                index: selectedIndex,
+                children: pages,
+              ),
       bottomNavigationBar: ValueListenableBuilder<bool>(
         valueListenable: widget.repo.chatNavHidden,
         builder: (context, chatHidden, child) {
@@ -251,7 +311,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         child: SafeArea(
         minimum: const EdgeInsets.fromLTRB(14, 0, 14, 8),
         child: SizedBox(
-          height: 72,
+          height: 76,
           child: Stack(
             clipBehavior: Clip.none,
             alignment: Alignment.bottomCenter,
@@ -277,7 +337,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       icon: Icons.map_outlined,
                       selectedIcon: Icons.map,
                       label: 'Trips',
-                      badgeCount: widget.repo.unreadNotificationCount,
                       selected: selectedIndex == 0,
                       onTap: () => widget.repo.setActiveNavIndex(0),
                     ),
@@ -351,6 +410,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               : LakbayColors.textSecondary,
                         ),
                       ),
+                      const SizedBox(height: 4),
                     ],
                   ),
                 ),
@@ -358,6 +418,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             ],
           ),
         ),
+      ),
       ),
       ),
       ),

@@ -82,7 +82,8 @@ class PlacePhotoPlaceholder extends StatelessWidget {
                 : (constraints.hasBoundedWidth ? constraints.maxWidth : 120.0);
             final big = side >= 140;
             return ExcludeSemantics(
-              child: Center(
+              child: Align(
+                alignment: big ? const Alignment(0, -0.32) : Alignment.center,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

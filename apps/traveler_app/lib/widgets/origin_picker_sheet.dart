@@ -167,6 +167,10 @@ class _OriginPickerSheetBodyState extends State<_OriginPickerSheetBody> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Close',
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
                   onPressed: () => Navigator.of(context).pop(false),
                   icon: const Icon(Icons.close_rounded),
                 ),
@@ -192,6 +196,9 @@ class _OriginPickerSheetBodyState extends State<_OriginPickerSheetBody> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _locatingGps ? null : _useCurrentGps,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     icon: _locatingGps
                         ? const SizedBox(
                             width: 15,
@@ -211,6 +218,9 @@ class _OriginPickerSheetBodyState extends State<_OriginPickerSheetBody> {
                   child: OutlinedButton.icon(
                     onPressed: () =>
                         setState(() => _showPinMap = !_showPinMap),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     icon: const Icon(Icons.push_pin_outlined, size: 18),
                     label: Text(
                       _showPinMap ? 'Hide map pin' : 'Pin on map',
@@ -249,6 +259,7 @@ class _OriginPickerSheetBodyState extends State<_OriginPickerSheetBody> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: LakbayColors.primary,
                     foregroundColor: Colors.white,
+                    minimumSize: const Size(48, 48),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 14,
@@ -354,6 +365,7 @@ class _OriginPickerSheetBodyState extends State<_OriginPickerSheetBody> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: LakbayColors.tealDeep,
                     foregroundColor: Colors.white,
+                    minimumSize: const Size(48, 48),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),

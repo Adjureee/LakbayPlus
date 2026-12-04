@@ -31,7 +31,7 @@ class GoogleAuthService {
     final clientId = EnvConfig.googleOAuthClientId.trim();
     if (clientId.isEmpty) {
       throw const LakbayApiException(
-        'Google Sign-In needs GOOGLE_OAUTH_CLIENT_ID in .env (or use Email & Password below).',
+        'Google Sign-In is unavailable right now. Please sign in with your email and password below.',
       );
     }
 
@@ -54,7 +54,7 @@ class GoogleAuthService {
         final token = account.authentication.idToken;
         if (token == null || token.isEmpty) {
           throw const LakbayApiException(
-            'Google did not return an ID token. Check GOOGLE_OAUTH_CLIENT_ID configuration.',
+            'Could not complete Google Sign-In. Please try again or continue with email.',
           );
         }
         return token;
@@ -103,7 +103,7 @@ class GoogleAuthService {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         throw LakbayApiException(
           kIsWeb
-              ? 'Google Sign-In was blocked or dismissed by the browser. Confirm GOOGLE_OAUTH_CLIENT_ID is your Web Client ID with this localhost origin authorized (or test on Android).'
+              ? 'Google Sign-In was canceled or unavailable. Please try again or continue with email.'
               : 'Google Sign-In was canceled.',
         );
       }

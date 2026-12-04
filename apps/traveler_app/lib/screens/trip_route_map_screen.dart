@@ -2901,7 +2901,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
               Expanded(
                 child: Text(
                   selectedDay.cityTitle.replaceFirst(
-                    RegExp(r'^Day \d+ • '),
+                    RegExp(r'^Day\s+\d+(?:\s*[•·\-]\s*)?', caseSensitive: false),
                     '',
                   ),
                   maxLines: 1,
@@ -3109,7 +3109,10 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                             Expanded(
                               child: Text(
                                 day.cityTitle.replaceFirst(
-                                  RegExp(r'^Day \d+ • '),
+                                  RegExp(
+                                    r'^Day\s+\d+(?:\s*[•·\-]\s*)?',
+                                    caseSensitive: false,
+                                  ),
                                   '',
                                 ),
                                 maxLines: 1,

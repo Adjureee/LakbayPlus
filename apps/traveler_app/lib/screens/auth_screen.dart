@@ -73,7 +73,7 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    if (email.isEmpty || !email.contains('@') || !email.contains('.')) {
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(email)) {
       setState(() => _error = 'Please enter a valid email address.');
       return;
     }
@@ -121,9 +121,10 @@ class _AuthScreenState extends State<AuthScreen> {
       _completeAuth();
     } catch (e) {
       if (!mounted) return;
+      final cleanError = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
       setState(() {
         _busy = false;
-        _error = e.toString();
+        _error = cleanError;
       });
     }
   }
@@ -252,6 +253,9 @@ class _AuthScreenState extends State<AuthScreen> {
                   onPressed: _busy || _googleBusy
                       ? null
                       : () => Navigator.of(context).maybePop(false),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
                   icon: const Icon(
                     Icons.arrow_back_ios_new_rounded,
                     size: 20,
@@ -386,6 +390,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             onPressed: () => setState(
                               () => _obscurePassword = !_obscurePassword,
                             ),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
                             icon: Icon(
                               _obscurePassword
                                   ? Icons.visibility_off_outlined
@@ -409,6 +416,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             suffixIcon: IconButton(
                               onPressed: () => setState(
                                 () => _obscureConfirm = !_obscureConfirm,
+                              ),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size(48, 48),
                               ),
                               icon: Icon(
                                 _obscureConfirm
@@ -497,6 +507,9 @@ class _AuthScreenState extends State<AuthScreen> {
                                       _isRegister = !_isRegister;
                                       _error = null;
                                     }),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
                             child: RichText(
                               text: TextSpan(
                                 style: const TextStyle(
@@ -522,6 +535,55 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                         ),
+                        if (!_isRegister)
+                          Center(
+                            child: TextButton(
+                              onPressed: _busy || _googleBusy
+                                  ? null
+                                  : () => _showLegalDialog(
+                                        context,
+                                        'Reset password',
+                                        'Password recovery for Davao accounts is handled via Lakbay+ support. If you originally signed up with Google, tap Continue with Google above.',
+                                      ),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              child: const Text(
+                                'Forgot password?',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: LakbayColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!widget.repo.isSignedIn)
+                          Center(
+                            child: TextButton(
+                              key: const ValueKey('auth-continue-guest'),
+                              onPressed: _busy || _googleBusy
+                                  ? null
+                                  : () {
+                                      widget.repo.completeOnboarding();
+                                      if (Navigator.of(context).canPop()) {
+                                        Navigator.of(context)
+                                            .popUntil((route) => route.isFirst);
+                                      }
+                                    },
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              child: const Text(
+                                'Continue as guest',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF6B6570),
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),

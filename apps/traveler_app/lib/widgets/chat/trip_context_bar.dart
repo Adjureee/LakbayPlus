@@ -12,6 +12,7 @@ import '../lakbay_image.dart';
 class TripContextBar extends StatelessWidget {
   final ItineraryTrip trip;
   final bool compact; // true while the keyboard is open: the pill alone
+  final bool isDraft;
   final VoidCallback onDismiss;
   final VoidCallback onAddStops;
   final VoidCallback onAdjustBudget;
@@ -25,6 +26,7 @@ class TripContextBar extends StatelessWidget {
     required this.onAdjustBudget,
     required this.onViewMap,
     this.compact = false,
+    this.isDraft = false,
   });
 
   @override
@@ -57,7 +59,7 @@ class TripContextBar extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Refining: ${trip.title}',
+                  '${isDraft ? 'Draft' : 'Refining'}: ${trip.title}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -80,6 +82,7 @@ class TripContextBar extends StatelessWidget {
           if (!compact)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Row(
                 children: [
                   _chip('Add stops', Icons.add_location_alt_outlined, onAddStops),

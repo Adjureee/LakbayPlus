@@ -73,13 +73,17 @@ class _PostAuthSetupScreenState extends State<PostAuthSetupScreen> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: (_step + 1) / 3,
-                        minHeight: 6,
-                        color: LakbayColors.primary,
-                        backgroundColor: LakbayColors.primaryLight,
+                    child: Semantics(
+                      label: 'Step ${_step + 1} of 3',
+                      excludeSemantics: true,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: (_step + 1) / 3,
+                          minHeight: 6,
+                          color: LakbayColors.primary,
+                          backgroundColor: LakbayColors.primaryLight,
+                        ),
                       ),
                     ),
                   ),

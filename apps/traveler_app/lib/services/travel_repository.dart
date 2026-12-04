@@ -240,7 +240,7 @@ class TravelRepository extends ChangeNotifier {
     'choose_where_to_go',
     'build_itinerary'
   };
-  String travelCompanion = 'Couple';
+  String travelCompanion = '';
   bool priceDropAlertsEnabled = true;
   bool locationSharingEnabled = true;
   double? _userLat;
@@ -904,6 +904,8 @@ class TravelRepository extends ChangeNotifier {
 
   bool _isSyncingCatalog = false;
   bool get isSyncingCatalog => _isSyncingCatalog;
+  bool _isOfflineCatalog = false;
+  bool get isOfflineCatalog => _isOfflineCatalog;
   DateTime? _lastCatalogSyncAt;
   DateTime? get lastCatalogSyncAt => _lastCatalogSyncAt;
 
@@ -1143,6 +1145,7 @@ class TravelRepository extends ChangeNotifier {
     _chatSessions.insert(0, session);
     _activeChatId = newId;
     _chatMessages.clear();
+    _pendingItineraryIntent = false;
     resetPlanningState();
     notifyListeners();
   }
@@ -1151,6 +1154,7 @@ class TravelRepository extends ChangeNotifier {
     final idx = _chatSessions.indexWhere((s) => s.id == id);
     if (idx < 0) return;
     _activeChatId = id;
+    _pendingItineraryIntent = false;
     _chatMessages
       ..clear()
       ..addAll(_chatSessions[idx].messages);
@@ -1241,6 +1245,12 @@ class TravelRepository extends ChangeNotifier {
   Future<void> refreshFromApi() async {
     final remoteTrips = await apiCatalog.fetchAllActiveDestinations();
     var changed = false;
+    final offlineNow =
+        apiCatalog.lastDestinationsFetchFailed && remoteTrips.isEmpty;
+    if (_isOfflineCatalog != offlineNow) {
+      _isOfflineCatalog = offlineNow;
+      changed = true;
+    }
 
     final remoteIds = remoteTrips.map((t) => t.id).toSet();
     final staleApiIds = _allTrips
@@ -1498,8 +1508,12 @@ class TravelRepository extends ChangeNotifier {
       password: password,
       confirmPassword: confirmPassword,
     );
-    _hasCompletedPostAuthSetup = false;
-    _needsPostAuthSetup = true;
+    final alreadyPersonalized = _hasCompletedOnboarding &&
+        (selectedVibes.isNotEmpty ||
+            locationSharingEnabled ||
+            routeOrigin != null);
+    _hasCompletedPostAuthSetup = alreadyPersonalized;
+    _needsPostAuthSetup = !alreadyPersonalized;
     _applyAuthSession(session);
   }
 
@@ -3150,6 +3164,26 @@ class TravelRepository extends ChangeNotifier {
           (Match m) => '${m[1]},',
         );
     return '$symbol$formatted';
+  }
+
+  /// Formats a PHP peso amount directly with thousand separators (no USD round-trip drift).
+  String formatPhpAmount(num phpAmount) {
+    final rounded = phpAmount.round();
+    final formatted = rounded.toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]},',
+        );
+    return '₱$formatted';
+  }
+
+  /// Formats [trip]'s estimated total using the exact PHP amount when PHP is active.
+  String formatTripTotal(ItineraryTrip trip) {
+    if (_currency == 'PHP' &&
+        trip.backendEstimatedCostPhp != null &&
+        trip.backendEstimatedCostPhp! > 0) {
+      return formatPhpAmount(trip.backendEstimatedCostPhp!);
+    }
+    return formatPrice(trip.totalEstimatedCostUsd);
   }
 
   void setLocale(String newLocale) {
@@ -5142,6 +5176,10 @@ class TravelRepository extends ChangeNotifier {
   }
 
   bool _prioritySkipped = false;
+  bool _pendingItineraryIntent = false;
+
+  static String _normalizeAiTypography(String text) =>
+      text.replaceAll('\u2011', '-').replaceAll('\u202f', ' ');
 
   /// Exposes current stateless planning state (read-only view for UI previews).
   Map<String, dynamic> get planningStateView =>
@@ -5360,9 +5398,23 @@ class TravelRepository extends ChangeNotifier {
       return total;
     }
 
+    String dayAreaLabel(TimelineDay day) {
+      for (final item in day.items) {
+        if (item.kind != 'visit' || item.destinationId == null) continue;
+        for (final exp in _allTrips) {
+          if (exp.apiDestinationId == item.destinationId) {
+            final area = exp.municipalityLabel.trim();
+            if (area.isNotEmpty) return area;
+          }
+        }
+      }
+      return '';
+    }
+
     return {
       'option_number': 1,
       'title': 'Your itinerary',
+      'traveler_count': travelerCount,
       'summary': t.feasible
           ? 'Built from your picks in Lakbay\'s records.'
           : 'Some places do not fit yet.',
@@ -5373,11 +5425,11 @@ class TravelRepository extends ChangeNotifier {
         for (final day in t.days)
           {
             'day': day.day,
-            'title': 'Day ${day.day}',
+            'title': dayAreaLabel(day),
             'summary': '',
             'activities': [
               for (final item in day.items)
-                if (item.kind == 'visit' || item.kind == 'meal')
+                if (item.kind == 'visit')
                   {
                     'time': (item.startsAt ?? '09:00').substring(0, 5),
                     'title': item.label,
@@ -5413,11 +5465,13 @@ class TravelRepository extends ChangeNotifier {
     if (trip != null && _planningState != null) {
       _timelineStateByTripId[trip.id] = Map<String, dynamic>.from(_planningState!);
     }
+    final cleanLead = lead == null ? null : _normalizeAiTypography(lead);
+    _pendingItineraryIntent = false;
     _chatMessages.add(
       ChatMessage(
         id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
         isUser: false,
-        text: lead == null ? summary : '$lead $summary',
+        text: cleanLead == null ? summary : '$cleanLead $summary',
         timestamp: DateTime.now(),
         attachedTrip: trip,
         timeline: timeline,
@@ -6002,6 +6056,14 @@ class TravelRepository extends ChangeNotifier {
               r'\b(plan|itinerary|trip|route|days?|generate|options?|weekend)\b',
               caseSensitive: false,
             ).hasMatch(trimmed);
+      if (wantsItinerary && !textOnlyIntents.contains(intent)) {
+        _pendingItineraryIntent = true;
+      } else if (textOnlyIntents.contains(intent) &&
+          targetDestIds.isEmpty &&
+          _firstMissingDetail(planning) == null) {
+        _pendingItineraryIntent = false;
+      }
+      final effectiveWantsItinerary = wantsItinerary || _pendingItineraryIntent;
       final modelReplies =
           (planning?['suggested_replies'] as List<dynamic>? ?? const [])
               .map((e) => e.toString())
@@ -6027,9 +6089,10 @@ class TravelRepository extends ChangeNotifier {
           budgetPhp != null &&
           budgetPhp > 0;
 
-      if (wantsItinerary &&
+      if (effectiveWantsItinerary &&
           canGenerateValidatedItinerary &&
           _firstMissingDetail(planning) == null) {
+        _pendingItineraryIntent = false;
         // The same builder as "Plan a trip with my picks": one timeline made in code
         // from the picks, so asking in chat and tapping the button give the same
         // itinerary. Only when the server cannot build it does the AI generator
@@ -6127,10 +6190,11 @@ class TravelRepository extends ChangeNotifier {
         // or sign in to generate a full backend-validated itinerary.
       }
 
-      final effectiveText = aiOptions.isNotEmpty &&
+      final rawEffectiveText = aiOptions.isNotEmpty &&
               aiOptions.every((o) => o.isCatalogFallback)
           ? "The AI is busy, so here's a plan built from Lakbay's catalog, without AI."
           : serverAi.replyText;
+      final effectiveText = _normalizeAiTypography(rawEffectiveText);
       _chatMessages.add(
         ChatMessage(
           id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
@@ -6486,7 +6550,8 @@ class TravelRepository extends ChangeNotifier {
       daysCount: parsedDays.isNotEmpty
           ? parsedDays.length
           : (fallbackTrip?.daysCount ?? 3),
-      adults: fallbackTrip?.adults,
+      adults: (rawOpt['traveler_count'] as num?)?.toInt() ??
+          fallbackTrip?.adults,
       children: fallbackTrip?.children ?? 0,
       centerLat: avgCenterLat,
       centerLng: avgCenterLng,
@@ -6755,13 +6820,21 @@ class TravelRepository extends ChangeNotifier {
       );
     }
 
+    String? formatCatalogFee(String? raw) {
+      final clean = (raw ?? '').trim();
+      if (clean.isEmpty) return null;
+      final numeric = double.tryParse(clean.replaceAll('₱', '').replaceAll(',', '').trim());
+      if (numeric != null && numeric == 0) return 'Free';
+      return clean;
+    }
+
+    final entranceText = formatCatalogFee(explore.entranceFee);
+    final overnightText = formatCatalogFee(explore.overnightFee);
     final notesParts = <String>[
       if (explore.description != null && explore.description!.isNotEmpty)
         explore.description!,
-      if (explore.entranceFee != null && explore.entranceFee!.isNotEmpty)
-        'Entrance fee: ${explore.entranceFee}',
-      if (explore.overnightFee != null && explore.overnightFee!.isNotEmpty)
-        'Overnight fee: ${explore.overnightFee}',
+      if (entranceText != null) 'Entrance fee: $entranceText',
+      if (overnightText != null) 'Overnight fee: $overnightText',
       if (explore.operatingHours != null && explore.operatingHours!.isNotEmpty)
         'Hours: ${explore.operatingHours}',
       if (explore.travelNotes != null && explore.travelNotes!.isNotEmpty)

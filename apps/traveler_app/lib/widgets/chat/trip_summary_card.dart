@@ -19,6 +19,7 @@ class TripSummaryCard extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onViewMap;
   final String? note;
+  final Widget? bodyExtra;
   final List<Widget> extraActions;
 
   const TripSummaryCard({
@@ -28,6 +29,7 @@ class TripSummaryCard extends StatelessWidget {
     required this.onOpen,
     required this.onViewMap,
     this.note,
+    this.bodyExtra,
     this.extraActions = const [],
   });
 
@@ -136,7 +138,7 @@ class TripSummaryCard extends StatelessWidget {
                 ],
                 Text(
                   estimateLabel,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12.5,
@@ -144,6 +146,10 @@ class TripSummaryCard extends StatelessWidget {
                     color: LakbayColors.textSecondary,
                   ),
                 ),
+                if (bodyExtra != null) ...[
+                  const SizedBox(height: 8),
+                  bodyExtra!,
+                ],
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -152,7 +158,10 @@ class TripSummaryCard extends StatelessWidget {
                         key: const ValueKey('trip-summary-open'),
                         onPressed: onOpen,
                         style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
                         ),
                         icon: const Icon(Icons.event_note_rounded, size: 16),
                         label: const FittedBox(
@@ -167,7 +176,10 @@ class TripSummaryCard extends StatelessWidget {
                         key: const ValueKey('trip-summary-map'),
                         onPressed: onViewMap,
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
                         ),
                         icon: const Icon(Icons.map_outlined, size: 16),
                         label: const FittedBox(

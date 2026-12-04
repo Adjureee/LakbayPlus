@@ -1,10 +1,12 @@
 import 'dart:async';
 import '../core/lakbay_motion.dart';
+import '../core/timeline_labels.dart';
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import '../services/ai_chat_chip_helper.dart';
 import '../services/voice_input_service.dart';
+import '../models/timeline_models.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
@@ -46,11 +48,24 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   /// Message IDs where the traveler tapped "Skip" on "What matters most?"
   /// so the chip hides immediately without waiting for the next server reply.
   final Set<String> _dismissedPriorityMsgIds = {};
+  int _lastMessageCount = 0;
+  bool _wasAiTyping = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onChatScroll);
+  }
+
+  void _scrollChatToBottom() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.maxScrollExtent <= pos.pixels + 8) return;
+    _scrollController.animateTo(
+      pos.maxScrollExtent,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   /// Scrolling down through the answer hides the bottom bar; scrolling up, or
@@ -205,10 +220,19 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       builder: (context, _) {
         final backdrop = widget.repo.currentBackdrop;
         final messages = widget.repo.chatMessages;
-        final isLanding = messages.isEmpty && !widget.repo.isAiTyping;
+        final typing = widget.repo.isAiTyping;
+        if (messages.length != _lastMessageCount || (_wasAiTyping && !typing)) {
+          _lastMessageCount = messages.length;
+          _wasAiTyping = typing;
+          WidgetsBinding.instance.addPostFrameCallback((_) => _scrollChatToBottom());
+        } else {
+          _wasAiTyping = typing;
+        }
+        final isLanding = messages.isEmpty && !typing;
 
         return Scaffold(
       key: _scaffoldKey,
+      onDrawerChanged: (isOpened) => widget.repo.chatNavHidden.value = isOpened,
       drawer: _buildChatHistoryDrawer(context),
       body: Stack(
         fit: StackFit.expand,
@@ -466,6 +490,59 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     );
   }
 
+  List<PopupMenuEntry<String>> _buildFilterAndOriginMenuItems({
+    bool includeThreadActions = false,
+  }) {
+    Widget row(IconData? icon, String label, {Color? iconColor}) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 22,
+            child: icon == null
+                ? null
+                : Icon(
+                    icon,
+                    size: 17,
+                    color: iconColor ?? LakbayColors.textSecondary,
+                  ),
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return [
+      if (includeThreadActions && widget.repo.categoryFacets.isNotEmpty)
+        PopupMenuItem(
+          value: 'categories',
+          child: row(Icons.category_outlined, 'Browse categories'),
+        ),
+      PopupMenuItem(
+        value: 'new_chat',
+        child: row(Icons.add_comment_outlined, 'New chat'),
+      ),
+      PopupMenuItem(
+        value: 'budget',
+        child: row(
+          widget.repo.strictBudgetFilter ? Icons.check_rounded : null,
+          'Within budget',
+          iconColor: LakbayColors.primary,
+        ),
+      ),
+      PopupMenuItem(
+        value: 'origin',
+        child: row(Icons.place_outlined, 'Set starting place'),
+      ),
+    ];
+  }
+
   Widget _buildHeroLanding(BuildContext context, BackdropItem backdrop) {
     final firstName = widget.repo.profile.firstName;
 
@@ -514,13 +591,15 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                       widget.repo.isAiTyping ? null : (_) => _handleSend(),
                   decoration: const InputDecoration(
                     hintText:
-                        'Where to in Davao Region? tell Lakbay+ your dates, budget and style...',
+                        'Where to in Davao Region? Tell Lakbay+ your dates, budget and style...',
                     hintStyle: TextStyle(
                       color: LakbayColors.textSecondary,
                       fontSize: 15,
                       height: 1.35,
                     ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                     isDense: true,
                   ),
                 ),
@@ -550,21 +629,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                             showOriginPickerSheet(context, widget.repo);
                         }
                       },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: 'new_chat',
-                          child: Text('New chat'),
-                        ),
-                        CheckedPopupMenuItem(
-                          value: 'budget',
-                          checked: widget.repo.strictBudgetFilter,
-                          child: const Text('Within budget'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'origin',
-                          child: Text('Set starting place'),
-                        ),
-                      ],
+                      itemBuilder: (_) => _buildFilterAndOriginMenuItems(),
                     ),
                     // A filter that is on stays visible; one that is off does not
                     // take up room.
@@ -794,6 +859,9 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     BuildContext context,
     List<ChatMessage> messages,
   ) {
+    final contextTrip = _contextTrip();
+    final hasActiveTimeline = widget.repo.chatMessages.isNotEmpty &&
+        widget.repo.chatMessages.last.timeline != null;
     return Column(
       children: [
         Expanded(
@@ -828,11 +896,14 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             },
           ),
         ),
-        if (widget.repo.chatPickCount > 0 && !widget.repo.isAiTyping)
+        if (widget.repo.chatPickCount > 0 &&
+            !widget.repo.isAiTyping &&
+            !(contextTrip != null && hasActiveTimeline))
           _buildPlanWithPicksBar(context),
-        if (_contextTrip() case final contextTrip?)
+        if (contextTrip != null)
           TripContextBar(
             trip: contextTrip,
+            isDraft: !widget.repo.savedTrips.any((t) => t.id == contextTrip.id),
             compact: MediaQuery.viewInsetsOf(context).bottom > 0,
             onDismiss: () =>
                 setState(() => _dismissedContextTripId = contextTrip.id),
@@ -906,26 +977,8 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                       showOriginPickerSheet(context, widget.repo);
                   }
                 },
-                itemBuilder: (_) => [
-                  if (widget.repo.categoryFacets.isNotEmpty)
-                    const PopupMenuItem(
-                      value: 'categories',
-                      child: Text('Browse categories'),
-                    ),
-                  const PopupMenuItem(
-                    value: 'new_chat',
-                    child: Text('New chat'),
-                  ),
-                  CheckedPopupMenuItem(
-                    value: 'budget',
-                    checked: widget.repo.strictBudgetFilter,
-                    child: const Text('Within budget'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'origin',
-                    child: Text('Set starting place'),
-                  ),
-                ],
+                itemBuilder: (_) =>
+                    _buildFilterAndOriginMenuItems(includeThreadActions: true),
               ),
               Expanded(
                 child: TextField(
@@ -1058,6 +1111,8 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                         color: LakbayColors.textSecondary),
                     hintText: 'Search chats',
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                   ),
                 ),
               ),
@@ -1421,7 +1476,10 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        msg.text.replaceAll('**', ''),
+                        msg.text
+                            .replaceAll('\u2011', '-')
+                            .replaceAll('\u202f', ' ')
+                            .replaceAll('**', ''),
                         style: const TextStyle(
                           color: LakbayColors.textPrimary,
                           fontSize: 14,
@@ -1435,11 +1493,17 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                           msg.recommendedPlaces,
                         ),
                       ],
-                      if (msg.timeline != null) ...[
-                        if (msg.attachedTrip != null) ...[
-                          const SizedBox(height: 12),
-                          _buildAttachedTripCard(context, msg.attachedTrip!),
-                        ],
+                      if (msg.timeline != null && msg.attachedTrip != null) ...[
+                        const SizedBox(height: 12),
+                        KeyedSubtree(
+                          key: const ValueKey('timeline-card'),
+                          child: _buildUnifiedTimelineTripCard(
+                            context,
+                            msg.attachedTrip!,
+                            msg.timeline!,
+                          ),
+                        ),
+                      ] else if (msg.timeline != null) ...[
                         const SizedBox(height: 12),
                         TimelineCard(
                           timeline: msg.timeline!,
@@ -1447,14 +1511,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                           trip: msg.attachedTrip,
                           onOpenTrip: msg.attachedTrip == null
                               ? null
-                              : () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => TripDetailScreen(
-                                      trip: msg.attachedTrip!,
-                                      repo: widget.repo,
-                                    ),
-                                  ),
-                                ),
+                              : () => _openTrip(context, msg.attachedTrip!),
                         ),
                       ] else if (msg.aiOptions.isNotEmpty) ...[
                         const SizedBox(height: 12),
@@ -1542,10 +1599,27 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.only(left: 30),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _buildAnswerChips(context, msg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_askNextPromptLabel(msg.askNext, showPriorities)
+                      case final promptLabel?) ...[
+                    Text(
+                      promptLabel,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _buildAnswerChips(context, msg),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1818,7 +1892,38 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     if (msg.offerPriorities && !_dismissedPriorityMsgIds.contains(msg.id)) {
       chips.add(('What matters most?', () => _askPriorities(context, msg.id)));
     }
+    final state = repo.planningStateView;
+    final hasCoreSlots = state['duration_days'] != null &&
+        state['traveler_count'] != null &&
+        (state['total_budget'] != null ||
+            state['budget_php'] != null ||
+            state['budget_tier'] != null);
+    final isNatureFollowUp = msg.askNext == 'activity_level' ||
+        msg.askNext == 'prefers_quiet' ||
+        msg.askNext == 'travel_start_date';
+    final canFastForward = isNatureFollowUp && repo.chatPickCount > 0 && hasCoreSlots;
     return [
+      if (canFastForward)
+        ActionChip(
+          onPressed: repo.isAiTyping
+              ? null
+              : () => _handleSend('Build my itinerary now'),
+          backgroundColor: LakbayColors.tealDeep,
+          side: BorderSide.none,
+          avatar: const Icon(
+            Icons.auto_awesome_rounded,
+            size: 15,
+            color: Colors.white,
+          ),
+          label: const Text(
+            'Build itinerary now',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
       for (final (label, onTap) in chips)
         ActionChip(
           onPressed: onTap,
@@ -2493,11 +2598,206 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
 
   /// The plan in the chat: the summary card, plus what only some plans have
   /// (the catalog note and "Improve with AI") and a save button.
+  String? _askNextPromptLabel(String? askNext, bool showPriorities) {
+    if (askNext == null) return null;
+    return switch (askNext) {
+      'pace' => 'Activity pace',
+      'travel_start_date' => 'Start date',
+      'stay_preference' => 'Stay preference',
+      'budget_tier' || 'travel_budget_php' => 'Budget',
+      'traveler_type' => 'Travelers',
+      'duration_days' => 'Trip length',
+      _ => null,
+    };
+  }
+
+  Widget _buildUnifiedTimelineTripCard(
+    BuildContext context,
+    ItineraryTrip trip,
+    TimelineData timeline,
+  ) {
+    final passed = timeline.count('passed');
+    final failed = timeline.count('failed');
+    final unknown = timeline.count('cannot_verify');
+    final budget = timeline.budget;
+    final missingCosts = budget.unknown.length;
+
+    Widget pill(String text, {required Color color, required IconData icon}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12.5, color: color),
+            const SizedBox(width: 4),
+            Text(
+              text,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget compactAction({
+      required Key key,
+      required IconData icon,
+      required String label,
+      required VoidCallback onPressed,
+    }) {
+      return OutlinedButton.icon(
+        key: key,
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          side: const BorderSide(color: LakbayColors.cardBorder),
+          foregroundColor: LakbayColors.tealDeep,
+        ),
+        icon: Icon(icon, size: 15),
+        label: Text(
+          label,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      );
+    }
+
+    return TripSummaryCard(
+      trip: trip,
+      estimateLabel:
+          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatTripTotal(trip)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Daily Route',
+      note: trip.isCatalogFallback ? "Built from Lakbay's catalog, without AI" : null,
+      bodyExtra: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              pill(
+                timeline.feasible ? 'Works' : 'Has a conflict',
+                color: timeline.feasible
+                    ? LakbayColors.successGreen
+                    : LakbayColors.cocoaOrange,
+                icon: timeline.feasible
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.warning_amber_rounded,
+              ),
+              if (passed > 0)
+                pill(
+                  '$passed passed',
+                  color: LakbayColors.successGreen,
+                  icon: Icons.verified_outlined,
+                ),
+              if (failed > 0)
+                pill(
+                  '$failed needs attention',
+                  color: const Color(0xFFB3261E),
+                  icon: Icons.error_outline_rounded,
+                ),
+              if (unknown > 0)
+                pill(
+                  '$unknown details unconfirmed',
+                  color: LakbayColors.textSecondary,
+                  icon: Icons.info_outline_rounded,
+                ),
+            ],
+          ),
+          if (budget.knownTotal > 0 || missingCosts > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Costs we know: ${pesoText(budget.knownTotal)}.'
+              '${missingCosts > 0 ? ' Not the full cost: $missingCosts ${missingCosts == 1 ? 'cost is' : 'costs are'} unknown.' : ''}',
+              key: const ValueKey('timeline-budget-line'),
+              style: const TextStyle(
+                fontSize: 12,
+                color: LakbayColors.textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ],
+      ),
+      extraActions: [
+        compactAction(
+          key: const ValueKey('timeline-view'),
+          icon: Icons.view_timeline_outlined,
+          label: 'View timeline',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TimelineScreen(timeline: timeline, repo: widget.repo),
+            ),
+          ),
+        ),
+        compactAction(
+          key: const ValueKey('timeline-revise'),
+          icon: Icons.tune_rounded,
+          label: 'Revise',
+          onPressed: () => showReviseTimelineSheet(context, timeline, widget.repo),
+        ),
+        compactAction(
+          key: const ValueKey('timeline-export-pdf'),
+          icon: Icons.picture_as_pdf_outlined,
+          label: 'Export PDF',
+          onPressed: () => exportTimelinePdf(
+            context,
+            timeline,
+            title: trip.title,
+            startingFrom: widget.repo.routeOrigin?.label,
+          ),
+        ),
+        if (widget.repo.timelineBackendTripId != null)
+          compactAction(
+            key: const ValueKey('timeline-history'),
+            icon: Icons.history_rounded,
+            label: 'History',
+            onPressed: () => showTimelineHistorySheet(context, widget.repo),
+          ),
+        if (trip.isCatalogFallback)
+          OutlinedButton.icon(
+            onPressed: () => widget.repo.improveCatalogTripWithAi(trip),
+            style: OutlinedButton.styleFrom(
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            ),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+            label: const Text('Improve with AI', style: TextStyle(fontSize: 12)),
+          ),
+        IconButton.filledTonal(
+          tooltip: 'Save to My Trips',
+          onPressed: () {
+            widget.repo.saveTripToMyTrips(trip);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Saved "${trip.title}" to My Trips!'),
+                backgroundColor: LakbayColors.tealDeep,
+              ),
+            );
+          },
+          icon: const Icon(Icons.bookmark_add_rounded, color: LakbayColors.tealDeep),
+        ),
+      ],
+      onOpen: () => _openTrip(context, trip),
+      onViewMap: () => _openTripMap(context, trip),
+    );
+  }
+
   Widget _buildAttachedTripCard(BuildContext context, ItineraryTrip trip) {
     return TripSummaryCard(
       trip: trip,
       estimateLabel:
-          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatPrice(trip.totalEstimatedCostUsd)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Daily Route',
+          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatTripTotal(trip)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Daily Route',
       note: trip.isCatalogFallback ? "Built from Lakbay's catalog, without AI" : null,
       onOpen: () => _openTrip(context, trip),
       onViewMap: () => _openTripMap(context, trip),
@@ -2529,6 +2829,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   }
 
   void _openTrip(BuildContext context, ItineraryTrip trip) {
+    _inputFocus.unfocus();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TripDetailScreen(trip: trip, repo: widget.repo),
@@ -2537,6 +2838,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   }
 
   void _openTripMap(BuildContext context, ItineraryTrip trip) {
+    _inputFocus.unfocus();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TripRouteMapScreen(trip: trip, repo: widget.repo),

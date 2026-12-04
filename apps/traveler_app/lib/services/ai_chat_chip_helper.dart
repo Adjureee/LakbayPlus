@@ -69,7 +69,7 @@ class AiChatChipHelper {
 
     return [
       AiStarterBrief(
-        title: hasSamal ? 'Samal Island Escape' : 'Davao Coastal Day',
+        title: hasSamal ? 'Samal Island Escape' : 'Davao Coastal Escape',
         subtitle: '2 days · Beaches & ferries',
         prompt: hasSamal
             ? 'Plan a 2-day Samal Island beach trip for 2 travelers$budgetSuffix'

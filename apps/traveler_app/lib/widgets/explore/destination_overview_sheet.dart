@@ -21,6 +21,7 @@ Future<void> showDestinationOverviewSheet(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: LakbayColors.surfaceWhite,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -163,6 +164,21 @@ class _DestinationOverviewSheetState extends State<_DestinationOverviewSheet> {
                                   Color(0xCC0D2E32),
                                 ],
                                 stops: [0.0, 0.45, 1.0],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 8,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: Container(
+                                width: 38,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
                               ),
                             ),
                           ),
@@ -354,7 +370,7 @@ class _DestinationOverviewSheetState extends State<_DestinationOverviewSheet> {
                           isPicked ? Icons.check_rounded : Icons.add_rounded,
                           size: 18,
                         ),
-                        label: Text(isPicked ? 'In Trip' : '+ Add to Trip'),
+                        label: Text(isPicked ? 'In Trip' : 'Add to Trip'),
                       ),
                     ),
                   ],

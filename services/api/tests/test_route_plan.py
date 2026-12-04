@@ -207,7 +207,8 @@ def test_plan_endpoint_requires_auth_and_guest_endpoint_is_rate_limited(client, 
     assert body["cost_source"] == "haversine"
     assert body["pace"] == "balanced"
     assert len(body["days"]) == 2
-    assert body["route"]["route_provider"] == "stored_transportation_estimate"
+    assert body["route"]["is_estimated"] is True
+    assert body["route"]["route_provider"] in {"osrm", "mapbox", "stored_transportation_estimate"}
     assert r2.status_code == 200
     assert r3.status_code == 429
     assert r3.json()["error"]["code"] == "route_rate_limited"

@@ -479,7 +479,8 @@ def test_public_transport_route_is_estimated_and_has_no_car_fuel(client) -> None
     assert body["route"]["summary"]["is_estimated"] is True
     assert body["fuel"]["amount"] is None
     assert body["budget"]["completeness"] == "partial"
-    assert fake.preview_calls == fake.optimize_calls == []
+    assert [c["travel_mode"] for c in fake.preview_calls] == ["driving"]
+    assert fake.optimize_calls == []
 
 
 @pytest.mark.parametrize(
@@ -544,7 +545,8 @@ def test_private_car_with_shared_transport_stays_an_estimated_commute(client) ->
 
     assert body["route"]["travel_mode"] == "public_transport"
     assert body["route"]["summary"]["route_provider"] == "stored_transportation_estimate"
-    assert fake.preview_calls == fake.optimize_calls == []
+    assert [c["travel_mode"] for c in fake.preview_calls] == ["driving"]
+    assert fake.optimize_calls == []
 
 
 def test_walking_choice_uses_walking_route_and_no_vehicle_fuel(client) -> None:

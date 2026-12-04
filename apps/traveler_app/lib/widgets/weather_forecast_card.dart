@@ -115,12 +115,25 @@ class WeatherForecastCard extends StatelessWidget {
               const Divider(height: 1, color: LakbayColors.cardBorder),
               const SizedBox(height: 10),
               SizedBox(
-                height: 88,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: forecast!.days.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => _buildDayTile(forecast!.days[i]),
+                height: 94,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final days = forecast!.days;
+                    final tileWidth = days.length <= 4
+                        ? ((constraints.maxWidth - (days.length - 1) * 8) /
+                                days.length)
+                            .clamp(64.0, 96.0)
+                        : ((constraints.maxWidth - 24) / 4.15).clamp(66.0, 88.0);
+                    return ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: days.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) => _buildDayTile(
+                        days[i],
+                        width: tileWidth,
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -128,6 +141,12 @@ class WeatherForecastCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _sentenceCase(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'Current conditions';
+    return '${trimmed[0].toUpperCase()}${trimmed.substring(1)}';
   }
 
   Widget _buildCurrentRow(WeatherCurrent cur) {
@@ -157,7 +176,7 @@ class WeatherForecastCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    cur.condition.isNotEmpty ? cur.condition : 'Current conditions',
+                    _sentenceCase(cur.condition),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -210,10 +229,10 @@ class WeatherForecastCard extends StatelessWidget {
     );
   }
 
-  Widget _buildDayTile(WeatherDayForecast day) {
+  Widget _buildDayTile(WeatherDayForecast day, {double width = 78}) {
     final label = _weekdays[(day.date.weekday - 1).clamp(0, 6)];
     return Container(
-      width: 78,
+      width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: LakbayColors.canvasBg,

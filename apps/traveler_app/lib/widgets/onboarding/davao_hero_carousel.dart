@@ -29,6 +29,27 @@ class DavaoHeroCarousel extends StatefulWidget {
     this.controller,
   });
 
+  /// Orders iconic Davao scenic nature/beach/highland photos first so onboarding
+  /// opens with flagship regional imagery rather than civic/office interiors.
+  static List<ExploreTrip> orderedSlides(List<ExploreTrip> places) {
+    final withRemote = places.where((p) => p.hasRemoteThumbnail).toList();
+    final pool = withRemote.isNotEmpty ? withRemote : places;
+    int score(ExploreTrip p) {
+      final text = '${p.title} ${p.tag ?? ''} ${p.regionName}'.toLowerCase();
+      var s = 0;
+      if (text.contains('city hall') || text.contains('hall')) s -= 4;
+      if (text.contains('samal') || text.contains('dahican') || text.contains('eden')) s += 4;
+      if (text.contains('apo') || text.contains('beach') || text.contains('island') || text.contains('waterfall') || text.contains('nature')) {
+        s += 3;
+      }
+      if (text.contains('resort') || text.contains('mountain') || text.contains('highland')) s += 2;
+      return s;
+    }
+
+    final ranked = [...pool]..sort((a, b) => score(b).compareTo(score(a)));
+    return ranked.take(6).toList();
+  }
+
   @override
   State<DavaoHeroCarousel> createState() => _DavaoHeroCarouselState();
 }
@@ -42,12 +63,7 @@ class _DavaoHeroCarouselState extends State<DavaoHeroCarousel>
   Timer? _autoAdvance;
   int _index = 0;
 
-  List<ExploreTrip> get _slides {
-    final withRemote =
-        widget.places.where((p) => p.hasRemoteThumbnail).take(6).toList();
-    if (withRemote.isNotEmpty) return withRemote;
-    return widget.places.take(6).toList();
-  }
+  List<ExploreTrip> get _slides => DavaoHeroCarousel.orderedSlides(widget.places);
 
   @override
   void initState() {

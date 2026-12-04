@@ -836,7 +836,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
 
                 // 3a. No road geometry: never draw a vehicle crossing land or sea.
                 // Show only dashed stop-order connectors and say so.
-                if (!hasTrailData && projectedRoute.length >= 2)
+                if (!hasTrailData && !widget.isLoadingRoute && projectedRoute.length >= 2)
                   CustomPaint(
                     size: size,
                     painter: _UnroutedConnectorPainter(
@@ -1280,7 +1280,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                                 ),
                               ),
                             ),
-                          if (!hasTrailData && projectedRoute.length >= 2)
+                          if (!hasTrailData && !widget.isLoadingRoute && projectedRoute.length >= 2)
                             widget.routeNotice != null
                                 ? _buildUnroutedNotice(widget.routeNotice!)
                                 : _buildUnroutedNotice()
@@ -1639,8 +1639,9 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.64),
+        color: LakbayColors.tealDeep.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [

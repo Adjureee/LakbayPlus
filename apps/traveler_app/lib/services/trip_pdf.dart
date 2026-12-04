@@ -190,7 +190,7 @@ class TripPdfBuilder {
       if ((trip.operatingHours ?? '').trim().isNotEmpty)
         'Hours: ${trip.operatingHours}',
       if ((trip.entranceFee ?? '').trim().isNotEmpty)
-        'Entrance fee: ${trip.entranceFee}',
+        'Entrance fee: ${(double.tryParse(trip.entranceFee!.replaceAll('₱', '').replaceAll(',', '').trim()) == 0) ? 'Free' : trip.entranceFee}',
     ];
     if (metadataFacts.isNotEmpty) {
       widgets.add(pw.SizedBox(height: LakbayPdfTokens.spaceSm));

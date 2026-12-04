@@ -305,24 +305,34 @@ class _DaySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final allProvisional =
+        day.items.isNotEmpty && day.items.every((i) => i.timeBasis == 'provisional');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 6),
-          child: Text(
-            day.date == null ? 'Day ${day.day}' : 'Day ${day.day} · ${day.date}',
-            style: const TextStyle(
-              fontFamily: 'FigGrotesk',
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-              color: LakbayColors.tealDeep,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  day.date == null ? 'Day ${day.day}' : 'Day ${day.day} · ${day.date}',
+                  style: const TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    color: LakbayColors.tealDeep,
+                  ),
+                ),
+              ),
+              if (allProvisional) const _BasisChip(basis: 'provisional'),
+            ],
           ),
         ),
         for (final item in day.items)
           _ItemTile(
             item: item,
+            hideBasisChip: allProvisional,
             pin: item.destinationId == null ? null : timeline.pinFor(item.destinationId!),
           ),
         const SizedBox(height: 8),
@@ -332,12 +342,17 @@ class _DaySection extends StatelessWidget {
 }
 
 class _ItemTile extends StatelessWidget {
-  const _ItemTile({required this.item, this.pin});
+  const _ItemTile({
+    required this.item,
+    this.pin,
+    this.hideBasisChip = false,
+  });
 
   final TimelineItem item;
 
   /// Set when the traveler pinned this place to a day or a time.
   final TimelinePin? pin;
+  final bool hideBasisChip;
 
   @override
   Widget build(BuildContext context) {
@@ -370,7 +385,7 @@ class _ItemTile extends StatelessWidget {
               ),
             ),
           ),
-        _BasisChip(basis: item.timeBasis),
+        if (!hideBasisChip) _BasisChip(basis: item.timeBasis),
       ],
     );
     final subtitle = Text(
@@ -752,6 +767,7 @@ Future<void> showReviseTimelineSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     builder: (_) => _ReviseSheet(timeline: timeline, repo: repo, focus: focus),
   );
@@ -772,7 +788,8 @@ class _ReviseSheetState extends State<_ReviseSheet> {
   TimeOfDay? _departure;
   TimeOfDay? _deadline;
   late int _days = widget.timeline.days.length;
-  String? _pace;
+  String? _pace = 'balanced';
+  bool _paceEdited = false;
   late final Set<int> _keep = {for (final p in widget.timeline.places) p.id};
   late final Map<int, TimelinePin> _pins = {
     for (final p in widget.timeline.pins) p.destinationId: p,
@@ -799,7 +816,7 @@ class _ReviseSheetState extends State<_ReviseSheet> {
       departureTime: _departure == null ? null : _hms(_departure!),
       returnDeadline: _deadline == null ? null : _hms(_deadline!),
       dayCount: _days == widget.timeline.days.length ? null : _days,
-      pace: _pace,
+      pace: _paceEdited ? _pace : null,
       destinationIds: kept.length == original.length ? null : kept,
       pins: _pinsChanged
           ? [for (final p in _pins.values) if (_keep.contains(p.destinationId)) p]
@@ -921,8 +938,13 @@ class _ReviseSheetState extends State<_ReviseSheet> {
       key: const ValueKey('revise-places'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Places to keep', style: TextStyle(fontWeight: FontWeight.w700)),
-        for (final place in widget.timeline.places)
+        const Text('Places & pins', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text(
+          'Untick a place to remove it, or pin it to lock its day and start time.',
+          style: TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
+        ),
+        const SizedBox(height: 4),
+        for (final place in widget.timeline.places) ...[
           CheckboxListTile(
             key: ValueKey('revise-place-${place.id}'),
             dense: true,
@@ -933,37 +955,45 @@ class _ReviseSheetState extends State<_ReviseSheet> {
               () => v == true ? _keep.add(place.id) : _keep.remove(place.id),
             ),
           ),
-      ],
-    );
-    final pins = Column(
-      key: const ValueKey('revise-pins'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Pins', style: TextStyle(fontWeight: FontWeight.w700)),
-        const Text(
-          'Lock a place to a day or a start time. Everything else moves around it.',
-          style: TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
-        ),
-        for (final place in widget.timeline.places)
           if (_keep.contains(place.id))
-            ListTile(
+            Padding(
               key: ValueKey('revise-pin-${place.id}'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                _pins.containsKey(place.id) ? Icons.push_pin : Icons.push_pin_outlined,
-                color: _pins.containsKey(place.id)
-                    ? LakbayColors.primary
-                    : LakbayColors.textMuted,
-              ),
-              title: Text(place.name),
-              subtitle: Text(_pins[place.id]?.summary ?? 'Not pinned'),
-              trailing: TextButton(
-                key: ValueKey('revise-pin-edit-${place.id}'),
-                onPressed: () => _editPin(place),
-                child: Text(_pins.containsKey(place.id) ? 'Change' : 'Pin'),
+              padding: const EdgeInsets.only(left: 12, bottom: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    _pins.containsKey(place.id)
+                        ? Icons.push_pin
+                        : Icons.push_pin_outlined,
+                    size: 16,
+                    color: _pins.containsKey(place.id)
+                        ? LakbayColors.primary
+                        : LakbayColors.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _pins[place.id]?.summary ?? 'Not pinned',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: LakbayColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: ValueKey('revise-pin-edit-${place.id}'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => _editPin(place),
+                    child: Text(_pins.containsKey(place.id) ? 'Change pin' : 'Pin'),
+                  ),
+                ],
               ),
             ),
+        ],
       ],
     );
     final window = Column(
@@ -1013,41 +1043,77 @@ class _ReviseSheetState extends State<_ReviseSheet> {
             ButtonSegment(value: 'packed', label: Text('Packed')),
           ],
           selected: {?_pace},
-          onSelectionChanged: (s) => setState(() => _pace = s.isEmpty ? null : s.first),
+          onSelectionChanged: (s) => setState(() {
+            _paceEdited = true;
+            _pace = s.isEmpty ? null : s.first;
+          }),
         ),
       ],
     );
     final ordered = switch (widget.focus) {
-      'prioritise_places' => [places, window, pins, pace],
-      'relax_another_constraint' => [pace, window, places, pins],
-      _ => [window, places, pins, pace],
+      'prioritise_places' => [places, window, pace],
+      'relax_another_constraint' => [pace, window, places],
+      _ => [window, places, pace],
     };
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
         ),
-        child: SingleChildScrollView(
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Revise your itinerary',
-                style: TextStyle(fontFamily: 'FigGrotesk', fontWeight: FontWeight.w700, fontSize: 17),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Revise your itinerary',
+                      style: TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Only what you change is updated. A place is removed only if you untick it.',
+                      style: TextStyle(fontSize: 13, color: LakbayColors.textSecondary),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 4),
-              const Text(
-                'Only what you change is updated. A place is removed only if you untick it.',
-                style: TextStyle(fontSize: 13, color: LakbayColors.textSecondary),
+              const Divider(height: 1),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final section in ordered) ...[
+                        section,
+                        const SizedBox(height: 14),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-              for (final section in ordered) ...[section, const SizedBox(height: 14)],
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: const ValueKey('revise-apply'),
-                  onPressed: _keep.isEmpty ? null : _apply,
-                  child: const Text('Update itinerary'),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const ValueKey('revise-apply'),
+                    onPressed: _keep.isEmpty ? null : _apply,
+                    child: const Text('Update itinerary'),
+                  ),
                 ),
               ),
             ],

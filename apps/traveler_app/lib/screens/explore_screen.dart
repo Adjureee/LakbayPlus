@@ -471,6 +471,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  static String _titleCaseTag(String? raw, {String fallback = 'Place'}) {
+    final cleaned = (raw ?? '').trim();
+    if (cleaned.isEmpty) return fallback;
+    return cleaned
+        .split(RegExp(r'[_\s-]+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) => '${w[0].toUpperCase()}${w.length > 1 ? w.substring(1).toLowerCase() : ''}')
+        .join(' ');
+  }
+
+  static bool _hasVisualPhoto(ExploreTrip trip) =>
+      trip.hasRemoteThumbnail || trip.localAssetPath.trim().isNotEmpty;
+
   List<ExploreTrip> _filteredMapTrips() {
     final filtered = widget.repo.allTrips.where((t) {
       if (_searchQuery.isNotEmpty &&
@@ -493,6 +506,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
         (a, b) => widget.repo
             .distanceKmFromUser(a.lat, a.lng)
             .compareTo(widget.repo.distanceKmFromUser(b.lat, b.lng)),
+      );
+    } else if (_selectedFilter == 'All' && _searchQuery.isEmpty) {
+      filtered.sort(
+        (a, b) => (_hasVisualPhoto(a) ? 0 : 1)
+            .compareTo(_hasVisualPhoto(b) ? 0 : 1),
       );
     }
     return filtered;
@@ -838,7 +856,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                                       BorderRadius.circular(14),
                                                 ),
                                                 child: Text(
-                                                  trip.tag ?? 'Place',
+                                                  _titleCaseTag(trip.tag),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -984,40 +1002,45 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               SliverToBoxAdapter(
                                 child: _buildDiscoverySectionCarousel(section),
                               ),
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Expanded(
-                                    child: Text(
-                                      'Davao Region Encyclopedia',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: 'FigGrotesk',
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 21,
-                                        color: LakbayColors.tealDeep,
+                          if (widget.repo.allTrips
+                                  .any((p) => p.municipalityLabel.trim().isNotEmpty) ||
+                              widget.repo.cityDescriptions.isNotEmpty) ...[
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Davao Region Encyclopedia',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'FigGrotesk',
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 19,
+                                          color: LakbayColors.tealDeep,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  TextButton(
-                                    onPressed: () => setState(
-                                        () => _selectedFilter = 'City Guides'),
-                                    child: Text(
-                                      'See All ${widget.repo.cityDescriptions.length} →',
+                                    const SizedBox(width: 8),
+                                    TextButton(
+                                      onPressed: () => setState(
+                                          () => _selectedFilter = 'City Guides'),
+                                      child: Text(
+                                        'All ${widget.repo.cityDescriptions.isNotEmpty ? widget.repo.cityDescriptions.length : ''} →'
+                                            .replaceAll('  ', ' '),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          _buildCityGuidesSliver(limit: 8),
+                            _buildCityGuidesSliver(limit: 8),
+                          ],
                         ],
                       ],
                     ),
@@ -1265,8 +1288,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           firstPlace == null
                               ? 'Tap to load stops →'
                               : awayKm == null
-                                  ? 'Starts at ${firstPlace.title} · Use stops →'
-                                  : 'First stop ~${awayKm.round()} km from you · Use stops →',
+                                  ? 'From ${firstPlace.title}'
+                                  : 'First stop ~${awayKm.round()} km away',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -1333,7 +1356,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  '★ ${trip.tag ?? "DAVAO SIGNATURE"}',
+                  '★ ${_titleCaseTag(trip.tag, fallback: "DAVAO SIGNATURE")}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -1380,25 +1403,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
+                  Text(
+                    [
+                      trip.municipalityLabel,
+                      if (trip.typicalVisitLabel != null)
+                        trip.typicalVisitLabel!,
+                    ].join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          [
-                            trip.municipalityLabel,
-                            if (trip.typicalVisitLabel != null)
-                              trip.typicalVisitLabel!,
-                          ].join(' • '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.9),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       InkWell(
                         onTap: () => setState(
                           () => widget.repo.toggleTripBuilderStop(trip),
@@ -1522,7 +1543,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                     borderRadius: BorderRadius.circular(14),
                                   ),
                                   child: Text(
-                                    trip.tag ?? 'Place',
+                                    _titleCaseTag(trip.tag),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -1774,7 +1795,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               subtitle: Text(
                 [
                   trip.municipalityLabel,
-                  trip.tag ?? 'Place',
+                  _titleCaseTag(trip.tag),
                   if (trip.typicalVisitLabel != null) trip.typicalVisitLabel!,
                 ].join(' • '),
                 style: const TextStyle(fontSize: 12.5),
@@ -1842,7 +1863,109 @@ class _ExploreScreenState extends State<ExploreScreen> {
         limit != null ? sortedCities.take(limit).toList() : sortedCities;
 
     if (visibleEntries.isEmpty) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
+      final fallbackCities = limit != null
+          ? widget.repo.cityDescriptions.take(limit).toList()
+          : widget.repo.cityDescriptions;
+      if (fallbackCities.isEmpty) {
+        return const SliverToBoxAdapter(child: SizedBox.shrink());
+      }
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        sliver: SliverList.separated(
+          itemCount: fallbackCities.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final city = fallbackCities[index];
+            final inBucket = widget.repo.isCityInBucketList(city.city);
+            return InkWell(
+              onTap: () => _openCityEncyclopediaSheet(city),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: LakbayColors.cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const CircleAvatar(
+                          backgroundColor: LakbayColors.primaryLight,
+                          child: Icon(
+                            Icons.place_rounded,
+                            color: LakbayColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                city.city,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 16.5,
+                                  color: LakbayColors.tealDeep,
+                                ),
+                              ),
+                              if (city.country.trim().isNotEmpty)
+                                Text(
+                                  city.country,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: LakbayColors.textSecondary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Save to Bucket List',
+                          onPressed: () {
+                            widget.repo.toggleBucketListCity(city.city);
+                            setState(() {});
+                          },
+                          icon: Icon(
+                            inBucket
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 20,
+                            color: inBucket
+                                ? LakbayColors.primary
+                                : LakbayColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (city.description.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        city.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: LakbayColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
     }
 
     return SliverPadding(
@@ -2195,7 +2318,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           controller: budgetCtrl,
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
-                            labelText: 'Budget per trip, ₱ (optional)',
+                            labelText: 'Budget (₱, optional)',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),

@@ -593,22 +593,25 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                               ],
                             ),
                           ),
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: LakbayColors.primary,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                          if (hasTrips)
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: LakbayColors.primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
                               ),
+                              onPressed: () => showAddTripMemorySheet(
+                                context,
+                                repo: widget.repo,
+                              ),
+                              icon: const Icon(
+                                Icons.add_a_photo_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Add Photo'),
                             ),
-                            onPressed: () => showAddTripMemorySheet(
-                              context,
-                              repo: widget.repo,
-                            ),
-                            icon:
-                                const Icon(Icons.add_a_photo_outlined, size: 18),
-                            label: const Text('Add Photo'),
-                          ),
                         ],
                       ),
                     ),
