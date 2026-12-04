@@ -9,7 +9,7 @@
     "id": "01KJKFBHH37GN1QH73WDQ2SD2H",
     "title": "Mati Dahican Surf & Pujada Bay Loop",
     "destination_ids": ["api_6", "api_39", "api_18"],
-    "suggested_days": 4
+    "suggested_days": 2
   },
   {
     "id": "01KJM3TKYANT9JXGA1FC7SRNE8",
@@ -19,9 +19,9 @@
   },
   {
     "id": "01KJM4BF5FNY1S27CTBRYBSCX9",
-    "title": "Buda Pine Cabins & Marilog Sea of Clouds",
+    "title": "Marilog Farms, Eagle Center & Eden Highlands",
     "destination_ids": ["api_38", "api_2", "api_3"],
-    "suggested_days": 3
+    "suggested_days": 2
   },
   {
     "id": "01KJMAJ5EB54NMC8C1NZV52R87",
@@ -49,14 +49,14 @@
   },
   {
     "id": "01KJMMPYEQJGNWH18JDBGW4RTB",
-    "title": "Cape San Agustin Lighthouse & Pink Sand",
+    "title": "Cape San Agustin & Mt. Hamiguitan Heritage",
     "destination_ids": ["api_24", "api_37"],
-    "suggested_days": 3
+    "suggested_days": 2
   },
   {
     "id": "01KJMN2S1TAGN3A0FJSASQVYT5",
-    "title": "Tagum Palm City & Highlands Retreat",
-    "destination_ids": ["api_20", "api_19", "api_41"],
+    "title": "Tagum City & Panabo Coastal Escape",
+    "destination_ids": ["api_20", "api_19", "api_7"],
     "suggested_days": 2
   },
   {
@@ -69,13 +69,13 @@
     "id": "01KJMPFG7TJW8YSW17YKP77523",
     "title": "Davao City Culinary, Museums & Heritage Trail",
     "destination_ids": ["api_14", "api_15", "api_33", "api_35"],
-    "suggested_days": 3
+    "suggested_days": 2
   },
   {
     "id": "01KJMQQ341XJM79PZM11BQSQSF",
-    "title": "Talaingod Highlands & Tagum Eco Tour",
-    "destination_ids": ["api_41", "api_20", "api_7"],
-    "suggested_days": 3
+    "title": "Tagum, Panabo Mangrove & Samal Eco Tour",
+    "destination_ids": ["api_20", "api_19", "api_4"],
+    "suggested_days": 2
   },
   {
     "id": "01KJMSF6HH0XZT5NMR9ZXMG9MS",
@@ -99,7 +99,7 @@
     "id": "01KJMX6NA18NAM8FW70K4BD0PM",
     "title": "Davao Gulf & Pacific Coast Twin-Bay Explorer",
     "destination_ids": ["api_4", "api_6", "api_24", "api_37"],
-    "suggested_days": 6
+    "suggested_days": 4
   },
   {
     "id": "01KJMYK0VWHJ7R3V3NG67Y8PYX",
@@ -116,7 +116,7 @@
   {
     "id": "01KJMZ3RQR0ZRA3G196B14ABQ2",
     "title": "Davao Oriental Surfing, Falls & Bays Adventure",
-    "destination_ids": ["api_39", "api_13", "api_22", "api_24"],
-    "suggested_days": 5
+    "destination_ids": ["api_13", "api_22", "api_39", "api_24"],
+    "suggested_days": 4
   }
 ]
