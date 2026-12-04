@@ -447,4 +447,59 @@ void main() {
     );
     expect(find.textContaining('DAY 2'), findsOneWidget);
   });
+
+  testWidgets(
+      'Explore Tray stop chips, Plan Your Route sections + day preview, and active Suggested route flow',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = TravelRepository(
+      apiCatalog: LakbayApiCatalogService(baseUrlOverride: ''),
+    );
+    await tester.runAsync(() => repo.initialize());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ExploreScreen(repo: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // First tap on Suggested route loads stops and transitions card to active state.
+    final routeTitle = find.text('Samal & Talikud Island Hopping Escape');
+    await tester.ensureVisible(routeTitle);
+    await tester.pumpAndSettle();
+    await tester.tap(routeTitle);
+    await tester.pumpAndSettle();
+
+    expect(repo.tripBuilderStops.length, 4);
+    expect(find.text('4 places selected · Plan trip'), findsOneWidget);
+    expect(find.text('In tray'), findsOneWidget);
+    expect(find.text('Open planner →'), findsOneWidget);
+
+    // Removing first stop from the compact Tray chip updates count immediately.
+    final firstChipName = repo.tripBuilderStops.first.title.split('—').first.trim();
+    expect(find.text('1. $firstChipName'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove $firstChipName from tray'));
+    await tester.pumpAndSettle();
+    expect(repo.tripBuilderStops.length, 3);
+    expect(find.text('3 places selected · Plan trip'), findsOneWidget);
+
+    // Re-load route so it becomes active again, then tap Open planner -> directly.
+    await tester.tap(routeTitle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open planner →'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Plan Your Route'), findsOneWidget);
+    expect(find.text('Add places'), findsOneWidget);
+    expect(find.text('1. Your stops & priority', skipOffstage: false),
+        findsOneWidget);
+    expect(find.text('2. Origin, days & pace', skipOffstage: false),
+        findsOneWidget);
+    expect(
+        find.text('3. Live route & day-by-day preview', skipOffstage: false),
+        findsOneWidget);
+    expect(find.text('Route Summary', skipOffstage: false), findsOneWidget);
+    expect(find.text('Day 1', skipOffstage: false), findsOneWidget);
+  });
 }

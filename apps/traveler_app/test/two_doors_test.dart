@@ -41,4 +41,40 @@ void main() {
       contains('Plan a 3-day Island Hopping & Highlands trip to Samal.'),
     );
   });
+
+  testWidgets('My Trips plus supports destination & vibe chips and Discover manual shortcut',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = TravelRepository();
+    repo.setActiveNavIndex(0);
+
+    await tester.pumpWidget(MaterialApp(home: MyTripsScreen(repo: repo)));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byTooltip('Plan a trip'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mati'));
+    await tester.pump();
+    await tester.tap(find.text('Beaches & Reefs'));
+    await tester.pump();
+    await tester.tap(find.text('Plan with Lakbay AI'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(repo.activeNavIndex, 2);
+    expect(
+      repo.chatMessages.where((m) => m.isUser).map((m) => m.text),
+      contains('Plan a 3-day Beaches & Reefs trip to Mati.'),
+    );
+
+    // Re-open modal and verify manual Discover shortcut switches to tab 1.
+    repo.setActiveNavIndex(0);
+    await tester.tap(find.byTooltip('Plan a trip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Or pick places manually in Discover →'));
+    await tester.pumpAndSettle();
+
+    expect(repo.activeNavIndex, 1);
+  });
 }

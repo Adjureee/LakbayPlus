@@ -31,6 +31,20 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     final destController = TextEditingController();
     int days = 3;
     String vibe = 'Island Hopping & Highlands';
+    const quickDestinations = [
+      'Samal',
+      'Mati',
+      'Marilog / Buda',
+      'Davao City',
+      'Sta. Cruz',
+    ];
+    const vibeOptions = [
+      'Island Hopping & Highlands',
+      'Beaches & Reefs',
+      'Cool Mountain Air',
+      'Food & Heritage',
+      'Waterfalls & Nature',
+    ];
 
     showModalBottomSheet(
       context: context,
@@ -41,92 +55,208 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 20,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Plan a trip with Lakbay AI',
-                  style: TextStyle(
-                    fontFamily: 'FigGrotesk',
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: LakbayColors.tealDeep,
-                  ),
+          return SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+              ),
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
                 ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: destController,
-                  decoration: InputDecoration(
-                    labelText: 'Where in the Davao Region?',
-                    hintText: 'e.g. Samal Island, Mati, or Mt. Apo',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'Duration:',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      onPressed: days > 2
-                          ? () => setSheetState(() => days--)
-                          : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    Text(
-                      '$days days',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 40,
+                              height: 4,
+                              margin: const EdgeInsets.only(bottom: 12),
+                              decoration: BoxDecoration(
+                                color: LakbayColors.cardBorder,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          const Text(
+                            'Plan a trip with Lakbay AI',
+                            style: TextStyle(
+                              fontFamily: 'FigGrotesk',
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: LakbayColors.tealDeep,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: days < 14
-                          ? () => setSheetState(() => days++)
-                          : null,
-                      icon: const Icon(Icons.add_circle_outline),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              controller: destController,
+                              onChanged: (_) => setSheetState(() {}),
+                              decoration: InputDecoration(
+                                labelText: 'Where in the Davao Region?',
+                                hintText: 'e.g. Samal Island, Mati, or Mt. Apo',
+                                isDense: true,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 36,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: quickDestinations.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 6),
+                                itemBuilder: (_, i) {
+                                  final place = quickDestinations[i];
+                                  final selected =
+                                      destController.text.trim() == place;
+                                  return ChoiceChip(
+                                    label: Text(place),
+                                    visualDensity: VisualDensity.compact,
+                                    selected: selected,
+                                    onSelected: (_) {
+                                      setSheetState(() {
+                                        destController.text = place;
+                                        destController.selection =
+                                            TextSelection.collapsed(
+                                          offset: place.length,
+                                        );
+                                      });
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Trip vibe',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: vibeOptions
+                                  .map(
+                                    (option) => ChoiceChip(
+                                      label: Text(option),
+                                      visualDensity: VisualDensity.compact,
+                                      selected: vibe == option,
+                                      onSelected: (_) =>
+                                          setSheetState(() => vibe = option),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                const Text(
+                                  'Duration:',
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                const Spacer(),
+                                IconButton(
+                                  onPressed: days > 2
+                                      ? () => setSheetState(() => days--)
+                                      : null,
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                ),
+                                Text(
+                                  '$days days',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: days < 14
+                                      ? () => setSheetState(() => days++)
+                                      : null,
+                                  icon: const Icon(Icons.add_circle_outline),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        border: Border(
+                          top: BorderSide(color: LakbayColors.cardBorder),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ElevatedButton(
+                            onPressed: () {
+                              // The AI drafts it from what the traveler typed;
+                              // the trip is saved from the chat once they like it.
+                              final where = destController.text.trim();
+                              Navigator.of(ctx).pop();
+                              widget.repo.planInChat(
+                                'Plan a $days-day $vibe trip'
+                                '${where.isEmpty ? '' : ' to $where'}.',
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: LakbayColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                            ),
+                            child: const Text(
+                              'Plan with Lakbay AI',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              widget.repo.setActiveNavIndex(1);
+                            },
+                            icon: const Icon(Icons.explore_outlined, size: 17),
+                            label: const Text(
+                              'Or pick places manually in Discover →',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: () {
-                    // The AI drafts it from what the traveler typed; the trip
-                    // is saved from the chat once they like it.
-                    final where = destController.text.trim();
-                    Navigator.of(ctx).pop();
-                    widget.repo.planInChat(
-                      'Plan a $days-day $vibe trip'
-                      '${where.isEmpty ? '' : ' to $where'}.',
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: LakbayColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                  ),
-                  child: const Text(
-                    'Plan with Lakbay AI',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
+              ),
             ),
           );
         },

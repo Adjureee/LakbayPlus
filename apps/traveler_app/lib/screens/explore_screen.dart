@@ -1054,7 +1054,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           : SafeArea(
               child: Container(
                 margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 decoration: BoxDecoration(
                   color: LakbayColors.tealDeep,
                   borderRadius: BorderRadius.circular(20),
@@ -1066,55 +1066,141 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ),
                   ],
                 ),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: LakbayColors.primary,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        '${widget.repo.tripBuilderStops.length}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: LakbayColors.primary,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            '${widget.repo.tripBuilderStops.length}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${widget.repo.tripBuilderStops.length} ${widget.repo.tripBuilderStops.length == 1 ? 'place' : 'places'} selected · Plan trip',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${widget.repo.tripBuilderStops.length} ${widget.repo.tripBuilderStops.length == 1 ? 'place' : 'places'} selected · Plan trip',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() => widget.repo.clearTripBuilder()),
-                      child: const Text(
-                        'Clear',
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    ),
-                    ElevatedButton(
-                      onPressed: _openMultiStopBuilderSheet,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: LakbayColors.primary,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => widget.repo.clearTripBuilder()),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 36),
+                          ),
+                          child: const Text(
+                            'Clear',
+                            style: TextStyle(color: Colors.white70),
+                          ),
                         ),
+                        ElevatedButton(
+                          onPressed: _openMultiStopBuilderSheet,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: LakbayColors.primary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                          ),
+                          child: const Text('Plan trip'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 30,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: widget.repo.tripBuilderStops.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        itemBuilder: (_, i) {
+                          final stop = widget.repo.tripBuilderStops[i];
+                          final shortName = stop.title.split('—').first.trim();
+                          return Container(
+                            padding: const EdgeInsets.fromLTRB(4, 3, 6, 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.16),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: LakbayNetworkOrAssetImage(
+                                    networkUrl: stop.hasRemoteThumbnail
+                                        ? stop.thumbnailUrl
+                                        : null,
+                                    assetPath: stop.localAssetPath,
+                                    category: stop.tag,
+                                    width: 22,
+                                    height: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 130,
+                                  ),
+                                  child: Text(
+                                    '${i + 1}. $shortName',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Tooltip(
+                                  message: 'Remove $shortName from tray',
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () => setState(
+                                      () => widget.repo
+                                          .removeTripBuilderStop(stop.id),
+                                    ),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(2),
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 13,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
-                      child: const Text('Plan trip'),
                     ),
                   ],
                 ),
@@ -1144,6 +1230,47 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final lowerFilter = _selectedFilter.toLowerCase();
     return section.id.toLowerCase().contains(lowerFilter) ||
         section.title.toLowerCase().contains(lowerFilter);
+  }
+
+  bool _matchesActiveSuggestedRoute(List<ExploreTrip> places) {
+    final activeStops = widget.repo.tripBuilderStops;
+    if (places.isEmpty || activeStops.length != places.length) return false;
+    for (var i = 0; i < places.length; i++) {
+      if (activeStops[i].id != places[i].id) return false;
+    }
+    return true;
+  }
+
+  Widget _buildSuggestedRouteCollage(List<ExploreTrip> places) {
+    final thumbs = places.take(3).toList();
+    if (thumbs.isEmpty) {
+      return Container(
+        color: LakbayColors.tealWash,
+        alignment: Alignment.center,
+        child: const Icon(
+          Icons.route_rounded,
+          color: LakbayColors.primary,
+          size: 28,
+        ),
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < thumbs.length; i++) ...[
+          if (i > 0) const SizedBox(width: 2),
+          Expanded(
+            child: LakbayNetworkOrAssetImage(
+              networkUrl:
+                  thumbs[i].hasRemoteThumbnail ? thumbs[i].thumbnailUrl : null,
+              assetPath: thumbs[i].localAssetPath,
+              category: thumbs[i].tag,
+              fit: BoxFit.cover,
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _buildSuggestedRoutesShelf() {
@@ -1176,7 +1303,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Ready-made combinations — tap one to add its places to your trip',
+                  'Curated Davao combos — tap to load stops, tap again to customize',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: LakbayColors.textSecondary,
@@ -1187,7 +1314,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 124,
+            height: 214,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               scrollDirection: Axis.horizontal,
@@ -1200,6 +1327,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     .whereType<ExploreTrip>()
                     .toList();
                 final firstPlace = places.firstOrNull;
+                final isActive = _matchesActiveSuggestedRoute(places);
                 // Straight-line distance from where the traveler is starting;
                 // road distances come with the real routing work.
                 final awayKm = (firstPlace != null &&
@@ -1212,93 +1340,251 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         firstPlace.lng,
                       )
                     : null;
-                return InkWell(
-                  onTap: () {
-                    final loaded = widget.repo.applySuggestedRoute(route);
-                    setState(() {});
-                    final missing = route.destinationIds.length - loaded;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          missing > 0
-                              ? 'Loaded $loaded of ${route.destinationIds.length} places from "${route.title}" ($missing not in the catalog right now). Tap Plan trip below to set your days.'
-                              : 'Loaded $loaded places from "${route.title}". Tap Plan trip below to set your days.',
-                        ),
-                        backgroundColor: LakbayColors.tealDeep,
-                      ),
-                    );
-                  },
+                final chainPreview = places
+                    .take(3)
+                    .map((p) => p.title.split('—').first.trim())
+                    .join(' → ');
+                final overflowStops =
+                    places.length > 3 ? ' +${places.length - 3}' : '';
+                return Material(
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    width: 248,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: LakbayColors.cardBorder),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: LakbayColors.primaryLight,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                route.suggestedDays == null
-                                    ? '${places.length} places'
-                                    : '${places.length} places • ~${route.suggestedDays}d',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: LakbayColors.primaryDark,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            const Icon(
-                              Icons.route_rounded,
-                              size: 16,
-                              color: LakbayColors.primary,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          route.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
-                            color: LakbayColors.tealDeep,
-                            height: 1.2,
+                  child: InkWell(
+                    onTap: () {
+                      if (isActive) {
+                        _openMultiStopBuilderSheet();
+                        return;
+                      }
+                      final loaded = widget.repo.applySuggestedRoute(route);
+                      setState(() {});
+                      final missing = route.destinationIds.length - loaded;
+                      final messenger = ScaffoldMessenger.of(context);
+                      messenger.hideCurrentSnackBar();
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            missing > 0
+                                ? 'Loaded $loaded of ${route.destinationIds.length} places from "${route.title}" ($missing not in the catalog right now).'
+                                : 'Loaded $loaded places from "${route.title}".',
+                          ),
+                          backgroundColor: LakbayColors.tealDeep,
+                          action: SnackBarAction(
+                            label: 'Open planner',
+                            textColor: LakbayColors.primaryLight,
+                            onPressed: _openMultiStopBuilderSheet,
                           ),
                         ),
-                        const Spacer(),
-                        Text(
-                          firstPlace == null
-                              ? 'Tap to load stops →'
-                              : awayKm == null
-                                  ? 'From ${firstPlace.title}'
-                                  : 'First stop ~${awayKm.round()} km away',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: LakbayColors.primary,
-                          ),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      width: 280,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: isActive
+                              ? LakbayColors.primary
+                              : LakbayColors.cardBorder,
+                          width: isActive ? 1.8 : 1.0,
                         ),
-                      ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(17),
+                            ),
+                            child: SizedBox(
+                              height: 82,
+                              width: double.infinity,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  _buildSuggestedRouteCollage(places),
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Colors.black.withValues(alpha: 0.25),
+                                          Colors.transparent,
+                                          Colors.black.withValues(alpha: 0.18),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 8,
+                                    left: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.94),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        route.suggestedDays == null
+                                            ? '${places.length} places'
+                                            : '${places.length} places · ~${route.suggestedDays}d',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: LakbayColors.tealDeep,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 8,
+                                    right: 8,
+                                    child: isActive
+                                        ? Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: LakbayColors.primary,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.check_rounded,
+                                                  size: 12,
+                                                  color: Colors.white,
+                                                ),
+                                                SizedBox(width: 3),
+                                                Text(
+                                                  'In tray',
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          )
+                                        : Container(
+                                            padding: const EdgeInsets.all(5),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.92),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.route_rounded,
+                                              size: 14,
+                                              color: LakbayColors.primary,
+                                            ),
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    route.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'FigGrotesk',
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
+                                      color: LakbayColors.tealDeep,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.place_outlined,
+                                        size: 13,
+                                        color: LakbayColors.textMuted,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          '$chainPreview$overflowStops',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: LakbayColors.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const Spacer(),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          firstPlace == null
+                                              ? 'Ready to customize'
+                                              : awayKm == null
+                                                  ? 'From ${firstPlace.municipalityLabel}'
+                                                  : '~${awayKm.round()} km to 1st stop',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: LakbayColors.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isActive
+                                              ? LakbayColors.primary
+                                              : LakbayColors.primaryLight,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          isActive
+                                              ? 'Open planner →'
+                                              : 'Use route',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: isActive
+                                                ? Colors.white
+                                                : LakbayColors.primaryDark,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -2498,6 +2784,445 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
     return m == 0 ? '${h}h' : '${h}h ${m}m';
   }
 
+  Widget _buildStopCard(
+    int index,
+    ExploreTrip stop, {
+    required bool isLocked,
+    required bool isMustVisit,
+  }) {
+    final cleanName = stop.title.split('—').first.trim();
+    final metaParts = [
+      stop.municipalityLabel,
+      if (stop.typicalVisitLabel != null) stop.typicalVisitLabel!,
+      if ((stop.estimatedCostPhp ?? 0) > 0)
+        '~₱${stop.estimatedCostPhp!.round()} entry',
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(10, 10, 8, 8),
+      decoration: BoxDecoration(
+        color: isLocked
+            ? LakbayColors.tealWash.withValues(alpha: 0.45)
+            : LakbayColors.canvasBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isLocked ? LakbayColors.primary : LakbayColors.cardBorder,
+          width: isLocked ? 1.4 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: LakbayNetworkOrAssetImage(
+                      networkUrl:
+                          stop.hasRemoteThumbnail ? stop.thumbnailUrl : null,
+                      assetPath: stop.localAssetPath,
+                      category: stop.tag,
+                      width: 44,
+                      height: 44,
+                    ),
+                  ),
+                  Positioned(
+                    top: -4,
+                    left: -4,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: isLocked
+                            ? LakbayColors.primary
+                            : LakbayColors.tealDeep,
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        isLocked ? '1' : '${index + 1}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cleanName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      metaParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: LakbayColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: isLocked ? 'Unlock start stop' : 'Lock as first stop',
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  widget.repo.toggleLockedFirstStop(stop.id);
+                  _scheduleRecalc();
+                },
+                icon: Icon(
+                  isLocked ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                  size: 18,
+                  color: isLocked ? LakbayColors.primary : LakbayColors.textMuted,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove place',
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  widget.repo.removeTripBuilderStop(stop.id);
+                  widget.onStopsChanged();
+                  if (widget.repo.tripBuilderStops.isEmpty) {
+                    Navigator.of(context).pop();
+                    return;
+                  }
+                  _scheduleRecalc(snapDaysToSuggested: true);
+                },
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: LakbayColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const SizedBox(width: 54),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: isLocked
+                    ? null
+                    : () {
+                        widget.repo.toggleStopMustVisit(stop.id);
+                        _scheduleRecalc();
+                      },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isMustVisit ? LakbayColors.tealDeep : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isMustVisit
+                          ? LakbayColors.tealDeep
+                          : LakbayColors.cardBorder,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isMustVisit
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        size: 13,
+                        color: isMustVisit
+                            ? Colors.white
+                            : LakbayColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isMustVisit ? 'Must-visit' : 'Optional',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: isMustVisit
+                              ? Colors.white
+                              : LakbayColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (isLocked) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: LakbayColors.primaryLight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Starts first',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: LakbayColors.primaryDark,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPreviewSection(
+    List<ExploreTrip> stops, {
+    required int suggestedDays,
+    required double totalBudgetHrs,
+    required double savedKm,
+    required double savedPct,
+    required List<PlannedDay> overloadedDays,
+  }) {
+    final entrySum = stops.fold<double>(
+      0,
+      (sum, s) => sum + ((s.estimatedCostPhp ?? 0) > 0 ? s.estimatedCostPhp! : 0),
+    );
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: overloadedDays.isNotEmpty
+            ? Colors.amber.shade50
+            : LakbayColors.tealWash.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: overloadedDays.isNotEmpty
+              ? Colors.amber.shade300
+              : LakbayColors.cardBorder,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.timeline_rounded,
+                size: 16,
+                color: LakbayColors.primaryDark,
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Route Summary',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Suggested: $suggestedDays ${suggestedDays == 1 ? 'day' : 'days'}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: LakbayColors.primaryDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _previewStatPill(
+                Icons.alt_route_rounded,
+                '${_preview.totalDistanceKm.toStringAsFixed(0)} km road',
+              ),
+              _previewStatPill(
+                Icons.schedule_rounded,
+                '${_formatHours(totalBudgetHrs)} active',
+              ),
+              if (entrySum > 0)
+                _previewStatPill(
+                  Icons.confirmation_number_outlined,
+                  '~₱${entrySum.round()} entry',
+                ),
+              if (_preview.seaPathsUsed.isNotEmpty)
+                _previewStatPill(
+                  Icons.directions_boat_outlined,
+                  'Sea transfer included',
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            savedKm >= 0.5 && savedPct >= 1.0
+                ? 'Visit order optimized: ${_preview.savingsVsInput.baselineDistanceKm.toStringAsFixed(0)} km → ${_preview.savingsVsInput.optimizedDistanceKm.toStringAsFixed(0)} km (−${savedPct.toStringAsFixed(0)}%) · ${RoutePlanOptimizationSummary.labelForMethod(_preview.orderMethod)}'
+                : 'Order method: ${RoutePlanOptimizationSummary.labelForMethod(_preview.orderMethod)}',
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: LakbayColors.textSecondary,
+            ),
+          ),
+          if (_preview.warnings.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amber.shade300),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: Colors.deepOrange,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _preview.warnings.first,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.deepOrange,
+                      ),
+                    ),
+                  ),
+                  if (suggestedDays != _days) ...[
+                    const SizedBox(width: 6),
+                    TextButton(
+                      onPressed: () {
+                        _daysManuallyEdited = false;
+                        _days = suggestedDays;
+                        _scheduleRecalc();
+                      },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 28),
+                      ),
+                      child: Text('Use ${suggestedDays}d'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (_preview.days.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final d in _preview.days)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: d.isOverloaded
+                        ? Colors.amber.shade400
+                        : LakbayColors.cardBorder,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: d.isOverloaded
+                            ? Colors.amber.shade100
+                            : LakbayColors.primaryLight,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Day ${d.dayNumber}',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: d.isOverloaded
+                              ? Colors.deepOrange.shade800
+                              : LakbayColors.tealDeep,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        d.stops.isEmpty
+                            ? 'Open day (${_formatHours(d.totalHours)})'
+                            : '${d.stops.map((s) => s.name.split('—').first.trim()).join(' → ')} · ${_formatHours(d.totalHours)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: LakbayColors.tealDeep,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _previewStatPill(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: LakbayColors.cardBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: LakbayColors.primary),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: LakbayColors.tealDeep,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final stops = widget.repo.tripBuilderStops;
@@ -2521,580 +3246,543 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.88,
+          maxHeight: MediaQuery.of(context).size.height * 0.9,
         ),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 18,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Pinned header + drag handle + Add/Clear controls.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 14, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.route_rounded, color: LakbayColors.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Plan Your Route',
-                          style: TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w800,
-                            fontSize: 20,
-                            color: LakbayColors.tealDeep,
-                          ),
-                        ),
-                        Text(
-                          '${stops.length} ${stops.length == 1 ? 'place' : 'places'} · Build it yourself, or let Lakbay AI plan it',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: LakbayColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      widget.repo.clearTripBuilder();
-                      Navigator.of(context).pop();
-                      widget.onStopsChanged();
-                    },
-                    child: const Text('Clear'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-
-              // Picked places list with Remove, Lock as First, Must-Visit toggle.
-              for (var i = 0; i < stops.length; i++) ...[
-                () {
-                  final stop = stops[i];
-                  final isLocked = lockedId == stop.id;
-                  final isMustVisit = widget.repo.isStopMustVisit(stop.id);
-                  final cleanName = stop.title.split('—').first.trim();
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
-                      color: isLocked
-                          ? LakbayColors.tealWash.withValues(alpha: 0.45)
-                          : LakbayColors.canvasBg,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isLocked
-                            ? LakbayColors.primary
-                            : LakbayColors.cardBorder,
-                      ),
+                      color: LakbayColors.cardBorder,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 24,
-                          height: 24,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: isLocked
-                                ? LakbayColors.primary
-                                : LakbayColors.tealDeep,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            isLocked ? '1' : '${i + 1}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                cleanName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5,
-                                  color: LakbayColors.tealDeep,
-                                ),
-                              ),
-                              Text(
-                                [
-                                  stop.regionName,
-                                  if (stop.typicalVisitLabel != null)
-                                    stop.typicalVisitLabel!,
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: LakbayColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: isLocked
-                              ? 'Unlock start stop'
-                              : 'Lock as first stop',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () {
-                            widget.repo.toggleLockedFirstStop(stop.id);
-                            _scheduleRecalc();
-                          },
-                          icon: Icon(
-                            isLocked
-                                ? Icons.push_pin_rounded
-                                : Icons.push_pin_outlined,
-                            size: 18,
-                            color: isLocked
-                                ? LakbayColors.primary
-                                : LakbayColors.textMuted,
-                          ),
-                        ),
-                        InkWell(
+                  ),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: LakbayColors.primaryLight,
                           borderRadius: BorderRadius.circular(12),
-                          onTap: isLocked
-                              ? null
-                              : () {
-                                  widget.repo.toggleStopMustVisit(stop.id);
-                                  _scheduleRecalc();
-                                },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isMustVisit
-                                  ? LakbayColors.tealDeep
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: isMustVisit
-                                    ? LakbayColors.tealDeep
-                                    : LakbayColors.cardBorder,
-                              ),
-                            ),
-                            child: Text(
-                              isMustVisit ? 'Must-visit' : 'Optional',
+                        ),
+                        child: const Icon(
+                          Icons.route_rounded,
+                          color: LakbayColors.primary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Plan Your Route',
                               style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: isMustVisit
-                                    ? Colors.white
-                                    : LakbayColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        IconButton(
-                          tooltip: 'Remove place',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () {
-                            widget.repo.removeTripBuilderStop(stop.id);
-                            widget.onStopsChanged();
-                            if (widget.repo.tripBuilderStops.isEmpty) {
-                              Navigator.of(context).pop();
-                              return;
-                            }
-                            _scheduleRecalc(snapDaysToSuggested: true);
-                          },
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: LakbayColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }(),
-              ],
-              const SizedBox(height: 8),
-
-              // Start from / End roundtrip selector.
-              const Text(
-                'Start from',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: LakbayColors.tealDeep,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  ChoiceChip(
-                    avatar: const Icon(Icons.my_location_rounded, size: 15),
-                    label: const Text('My location'),
-                    selected: startMode == 'gps',
-                    onSelected: (_) {
-                      widget.repo.setBuilderStartMode('gps');
-                      _scheduleRecalc();
-                    },
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.hotel_rounded, size: 15),
-                    label: const Text('Hotel'),
-                    selected: startMode == 'hotel',
-                    onSelected: (_) {
-                      widget.repo.setBuilderStartMode(
-                        'hotel',
-                        hotelOrigin: _selectedHotel,
-                      );
-                      _scheduleRecalc();
-                    },
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.place_rounded, size: 15),
-                    label: const Text('First place'),
-                    selected: startMode == 'first_stop',
-                    onSelected: (_) {
-                      widget.repo.setBuilderStartMode('first_stop');
-                      _scheduleRecalc();
-                    },
-                  ),
-                ],
-              ),
-              if (startMode == 'gps' && widget.repo.originLat == null)
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Text(
-                    'GPS location not locked yet — ordering will begin at your first stop.',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: LakbayColors.textSecondary,
-                    ),
-                  ),
-                ),
-              if (startMode == 'hotel')
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: DropdownButtonFormField<GeoPoint>(
-                    initialValue: _selectedHotel,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Departure / Return Hotel',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
-                    items: TravelRepository.davaoHotelPresets
-                        .map(
-                          (h) => DropdownMenuItem<GeoPoint>(
-                            value: h,
-                            child: Text(
-                              h.label ?? 'Davao Hotel',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value == null) return;
-                      _selectedHotel = value;
-                      widget.repo.setBuilderStartMode(
-                        'hotel',
-                        hotelOrigin: value,
-                      );
-                      _scheduleRecalc();
-                    },
-                  ),
-                ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text(
-                  'Return to start (roundtrip)',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  startMode == 'first_stop'
-                      ? 'Pick My location or Hotel above to return to origin'
-                      : (roundtrip
-                          ? 'Route ends back at your starting point'
-                          : 'End at the final destination'),
-                  style: const TextStyle(fontSize: 11.5),
-                ),
-                value: startMode != 'first_stop' && roundtrip,
-                onChanged: startMode == 'first_stop'
-                    ? null
-                    : (v) {
-                        widget.repo.setBuilderRoundtrip(v);
-                        _scheduleRecalc();
-                      },
-              ),
-              const Divider(height: 16),
-
-              // Days stepper (1-14) with Suggested badge.
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Days: $_days',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                            color: LakbayColors.tealDeep,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        GestureDetector(
-                          onTap: () {
-                            _daysManuallyEdited = false;
-                            _days = suggestedDays;
-                            _scheduleRecalc();
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: LakbayColors.tealWash,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              'Suggested: $suggestedDays ${suggestedDays == 1 ? 'day' : 'days'}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
+                                fontFamily: 'FigGrotesk',
+                                fontWeight: FontWeight.w800,
+                                fontSize: 19,
                                 color: LakbayColors.tealDeep,
                               ),
                             ),
+                            Text(
+                              '${stops.length} ${stops.length == 1 ? 'place' : 'places'} · $_days-day manual draft',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: LakbayColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.add_rounded, size: 15),
+                        label: const Text('Add places'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          minimumSize: const Size(0, 32),
+                          textStyle: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Fewer days',
-                    onPressed: _days > 1
-                        ? () {
-                            _daysManuallyEdited = true;
-                            _days--;
-                            _scheduleRecalc();
-                          }
-                        : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                  IconButton(
-                    tooltip: 'More days',
-                    onPressed: _days < 14
-                        ? () {
-                            _daysManuallyEdited = true;
-                            _days++;
-                            _scheduleRecalc();
-                          }
-                        : null,
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Pace segmented selector.
-              const Text(
-                'Pace',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: LakbayColors.tealDeep,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: TripPace.values
-                    .map(
-                      (p) => ChoiceChip(
-                        label: Text(
-                          '${p.label} (~${p.hoursPerDay.toStringAsFixed(0)}h)',
-                        ),
-                        selected: pace == p,
-                        onSelected: (_) {
-                          widget.repo.setBuilderPace(p);
-                          _scheduleRecalc(snapDaysToSuggested: true);
-                        },
                       ),
-                    )
-                    .toList(),
-              ),
-              if (hasOptionalStops)
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: const Text(
-                    'Skip optional stops if over pace',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  value: _pruneOptionalToFit,
-                  onChanged: (v) {
-                    _pruneOptionalToFit = v;
-                    _scheduleRecalc();
-                  },
-                ),
-
-              // Travelers compact row.
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _travelers == null ? 'Travelers: not set' : 'Travelers: $_travelers',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _travelers != null
-                        ? () => setState(
-                            () => _travelers = _travelers! > 1 ? _travelers! - 1 : null)
-                        : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                  IconButton(
-                    onPressed: (_travelers ?? 0) < 15
-                        ? () => setState(() => _travelers = (_travelers ?? 0) + 1)
-                        : null,
-                    icon: const Icon(Icons.add_circle_outline),
+                      IconButton(
+                        tooltip: 'Clear',
+                        onPressed: () {
+                          widget.repo.clearTripBuilder();
+                          Navigator.of(context).pop();
+                          widget.onStopsChanged();
+                        },
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 20,
+                          color: LakbayColors.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+            ),
+            const Divider(height: 1, color: LakbayColors.cardBorder),
 
-              // Live route summary & overload/savings feedback.
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: overloadedDays.isNotEmpty
-                      ? Colors.amber.shade50
-                      : LakbayColors.tealWash.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: overloadedDays.isNotEmpty
-                        ? Colors.amber.shade300
-                        : LakbayColors.cardBorder,
-                  ),
+            // Scrollable stops, settings, and live preview.
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 14,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 14,
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '${_preview.totalDistanceKm.toStringAsFixed(0)} km · ${_formatHours(totalBudgetHrs)} active · Suggested: $suggestedDays ${suggestedDays == 1 ? 'day' : 'days'}',
-                      style: const TextStyle(
+                    const Text(
+                      '1. Your stops & priority',
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 13,
                         color: LakbayColors.tealDeep,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      savedKm >= 0.5 && savedPct >= 1.0
-                          ? 'Visit order optimized: ${_preview.savingsVsInput.baselineDistanceKm.toStringAsFixed(0)} km → ${_preview.savingsVsInput.optimizedDistanceKm.toStringAsFixed(0)} km (−${savedPct.toStringAsFixed(0)}%) · ${RoutePlanOptimizationSummary.labelForMethod(_preview.orderMethod)}'
-                          : 'Order method: ${RoutePlanOptimizationSummary.labelForMethod(_preview.orderMethod)}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: LakbayColors.textSecondary,
+                    const SizedBox(height: 8),
+                    for (var i = 0; i < stops.length; i++)
+                      _buildStopCard(
+                        i,
+                        stops[i],
+                        isLocked: lockedId == stops[i].id,
+                        isMustVisit: widget.repo.isStopMustVisit(stops[i].id),
+                      ),
+                    const SizedBox(height: 8),
+
+                    // Section 2: Timing, Origin & Pace card.
+                    const Text(
+                      '2. Origin, days & pace',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: LakbayColors.tealDeep,
                       ),
                     ),
-                    if (_preview.warnings.isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        _preview.warnings.first,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.deepOrange,
+                    const SizedBox(height: 8),
+                    Material(
+                      color: LakbayColors.canvasBg,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: const BorderSide(color: LakbayColors.cardBorder),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Start from',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                ChoiceChip(
+                                  avatar: const Icon(
+                                    Icons.my_location_rounded,
+                                    size: 15,
+                                  ),
+                                  label: const Text('My location'),
+                                  selected: startMode == 'gps',
+                                  onSelected: (_) {
+                                    widget.repo.setBuilderStartMode('gps');
+                                    _scheduleRecalc();
+                                  },
+                                ),
+                                ChoiceChip(
+                                  avatar: const Icon(
+                                    Icons.hotel_rounded,
+                                    size: 15,
+                                  ),
+                                  label: const Text('Hotel'),
+                                  selected: startMode == 'hotel',
+                                  onSelected: (_) {
+                                    widget.repo.setBuilderStartMode(
+                                      'hotel',
+                                      hotelOrigin: _selectedHotel,
+                                    );
+                                    _scheduleRecalc();
+                                  },
+                                ),
+                                ChoiceChip(
+                                  avatar: const Icon(
+                                    Icons.place_rounded,
+                                    size: 15,
+                                  ),
+                                  label: const Text('First place'),
+                                  selected: startMode == 'first_stop',
+                                  onSelected: (_) {
+                                    widget.repo.setBuilderStartMode(
+                                      'first_stop',
+                                    );
+                                    _scheduleRecalc();
+                                  },
+                                ),
+                              ],
+                            ),
+                            if (startMode == 'gps' &&
+                                widget.repo.originLat == null)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'GPS location not locked yet — ordering begins at your first stop.',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: LakbayColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            if (startMode == 'hotel')
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: DropdownButtonFormField<GeoPoint>(
+                                  initialValue: _selectedHotel,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Departure / Return Hotel',
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: TravelRepository.davaoHotelPresets
+                                      .map(
+                                        (h) => DropdownMenuItem<GeoPoint>(
+                                          value: h,
+                                          child: Text(
+                                            h.label ?? 'Davao Hotel',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (value) {
+                                    if (value == null) return;
+                                    _selectedHotel = value;
+                                    widget.repo.setBuilderStartMode(
+                                      'hotel',
+                                      hotelOrigin: value,
+                                    );
+                                    _scheduleRecalc();
+                                  },
+                                ),
+                              ),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              title: const Text(
+                                'Return to start (roundtrip)',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                startMode == 'first_stop'
+                                    ? 'Pick My location or Hotel above to return to origin'
+                                    : (roundtrip
+                                        ? 'Route ends back at your starting point'
+                                        : 'End at the final destination'),
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              value: startMode != 'first_stop' && roundtrip,
+                              onChanged: startMode == 'first_stop'
+                                  ? null
+                                  : (v) {
+                                      widget.repo.setBuilderRoundtrip(v);
+                                      _scheduleRecalc();
+                                    },
+                            ),
+                            const Divider(height: 16),
+
+                            // Days stepper (1-14) with Suggested badge.
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Days: $_days',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          color: LakbayColors.tealDeep,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      GestureDetector(
+                                        onTap: () {
+                                          _daysManuallyEdited = false;
+                                          _days = suggestedDays;
+                                          _scheduleRecalc();
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: LakbayColors.tealWash,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'Suggested: $suggestedDays ${suggestedDays == 1 ? 'day' : 'days'}',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: LakbayColors.tealDeep,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Fewer days',
+                                  onPressed: _days > 1
+                                      ? () {
+                                          _daysManuallyEdited = true;
+                                          _days--;
+                                          _scheduleRecalc();
+                                        }
+                                      : null,
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                ),
+                                IconButton(
+                                  tooltip: 'More days',
+                                  onPressed: _days < 14
+                                      ? () {
+                                          _daysManuallyEdited = true;
+                                          _days++;
+                                          _scheduleRecalc();
+                                        }
+                                      : null,
+                                  icon: const Icon(Icons.add_circle_outline),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+
+                            const Text(
+                              'Pace',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: TripPace.values
+                                  .map(
+                                    (p) => ChoiceChip(
+                                      label: Text(
+                                        '${p.label} (~${p.hoursPerDay.toStringAsFixed(0)}h)',
+                                      ),
+                                      selected: pace == p,
+                                      onSelected: (_) {
+                                        widget.repo.setBuilderPace(p);
+                                        _scheduleRecalc(
+                                          snapDaysToSuggested: true,
+                                        );
+                                      },
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                            if (hasOptionalStops)
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                title: const Text(
+                                  'Skip optional stops if over pace',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                value: _pruneOptionalToFit,
+                                onChanged: (v) {
+                                  _pruneOptionalToFit = v;
+                                  _scheduleRecalc();
+                                },
+                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _travelers == null
+                                        ? 'Travelers: not set'
+                                        : 'Travelers: $_travelers',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: LakbayColors.tealDeep,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: _travelers != null
+                                      ? () => setState(
+                                            () => _travelers = _travelers! > 1
+                                                ? _travelers! - 1
+                                                : null,
+                                          )
+                                      : null,
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                ),
+                                IconButton(
+                                  onPressed: (_travelers ?? 0) < 15
+                                      ? () => setState(
+                                            () => _travelers =
+                                                (_travelers ?? 0) + 1,
+                                          )
+                                      : null,
+                                  icon: const Icon(Icons.add_circle_outline),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    const Text(
+                      '3. Live route & day-by-day preview',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildPreviewSection(
+                      stops,
+                      suggestedDays: suggestedDays,
+                      totalBudgetHrs: totalBudgetHrs,
+                      savedKm: savedKm,
+                      savedPct: savedPct,
+                      overloadedDays: overloadedDays,
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
-                onPressed: _isGenerating || stops.isEmpty
-                    ? null
-                    : () async {
-                        setState(() => _isGenerating = true);
-                        final built =
-                            (await widget.repo.buildMultiStopExploreTrip(
-                          daysCount: _days,
-                          travelers: _travelers,
-                          pace: pace,
-                          startMode: startMode,
-                          hotelOrigin: _selectedHotel,
-                          roundtrip: startMode != 'first_stop' && roundtrip,
-                          pruneOptionalToFit: _pruneOptionalToFit,
-                        ))
-                                .copyWith(
-                          isCatalogFallback: true,
-                          expertName: 'Lakbay Catalog Planner (No AI)',
-                        );
-                        if (!context.mounted) return;
-                        Navigator.of(context).pop();
-                        widget.onTripBuilt(built);
-                      },
-                icon: _isGenerating
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.alt_route_rounded),
-                label: Text(
-                  _isGenerating
-                      ? 'Building your trip...'
-                      : 'Build my $_days-day trip (no AI)',
+            ),
+
+            // Sticky CTA footer so primary actions stay accessible on long lists.
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  top: BorderSide(color: LakbayColors.cardBorder),
                 ),
               ),
-              if (stops.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _isGenerating
-                      ? null
-                      : () {
-                          final names = stops
-                              .take(5)
-                              .map((s) => s.title.split('—').first.trim())
-                              .join(', ');
-                          final prompt = widget.aiFallbackPrompt ??
-                              'Plan a $_days-day trip${_travelers == null ? '' : ' for $_travelers travelers'} visiting $names.';
-                          Navigator.of(context).pop();
-                          widget.repo.planInChat(prompt);
-                        },
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-                  label: const Text('Plan it with Lakbay AI instead'),
-                ),
-              ],
-            ],
-          ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: _isGenerating || stops.isEmpty
+                        ? null
+                        : () async {
+                            setState(() => _isGenerating = true);
+                            final built =
+                                (await widget.repo.buildMultiStopExploreTrip(
+                              daysCount: _days,
+                              travelers: _travelers,
+                              pace: pace,
+                              startMode: startMode,
+                              hotelOrigin: _selectedHotel,
+                              roundtrip:
+                                  startMode != 'first_stop' && roundtrip,
+                              pruneOptionalToFit: _pruneOptionalToFit,
+                            ))
+                                    .copyWith(
+                              isCatalogFallback: true,
+                              expertName: 'Lakbay Catalog Planner (No AI)',
+                            );
+                            if (!context.mounted) return;
+                            Navigator.of(context).pop();
+                            widget.onTripBuilt(built);
+                          },
+                    icon: _isGenerating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.alt_route_rounded),
+                    label: Text(
+                      _isGenerating
+                          ? 'Building your trip...'
+                          : 'Build my $_days-day trip (no AI)',
+                    ),
+                  ),
+                  if (stops.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _isGenerating
+                          ? null
+                          : () {
+                              final names = stops
+                                  .take(5)
+                                  .map((s) => s.title.split('—').first.trim())
+                                  .join(', ');
+                              final prompt = widget.aiFallbackPrompt ??
+                                  'Plan a $_days-day trip${_travelers == null ? '' : ' for $_travelers travelers'} visiting $names.';
+                              Navigator.of(context).pop();
+                              widget.repo.planInChat(prompt);
+                            },
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+                      label: const Text('Plan it with Lakbay AI instead'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
