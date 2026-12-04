@@ -5574,20 +5574,7 @@ class TravelRepository extends ChangeNotifier {
       for (final id in (state['destination_ids'] as List<dynamic>? ?? const []))
         if (id is num) id.toInt(),
     ];
-    final keep = ids.toSet();
-    _tripBuilderStops.removeWhere(
-      (s) => s.apiDestinationId != null && !keep.contains(s.apiDestinationId),
-    );
-    var missing = 0;
-    for (final id in ids) {
-      if (_tripBuilderStops.any((s) => s.apiDestinationId == id)) continue;
-      final place = _allTrips.where((t) => t.apiDestinationId == id).firstOrNull;
-      if (place == null) {
-        missing++;
-      } else {
-        _tripBuilderStops.add(place);
-      }
-    }
+    final missing = _syncChatPicksFromPlanningIds(ids);
     _addTimelineMessage(
       TimelineResult(timeline: result.timeline!, changes: result.changes),
       destinationIds: ids,
@@ -6000,6 +5987,69 @@ class TravelRepository extends ChangeNotifier {
     _recordChatReply();
   }
 
+  static final RegExp _explicitMorePlacesPattern = RegExp(
+    r'\b(more\s+places|other\s+places|another\s+place|add\s+(?:more|another)|show\s+(?:me\s+)?(?:more|other|beaches|waterfalls|resorts|cafes|parks|museums|mountains)|find\s+(?:me\s+)?(?:more|other)|recommend\s+(?:more|other)|browse)\b',
+    caseSensitive: false,
+  );
+
+  int _syncChatPicksFromPlanningIds(
+    List<int> ids, {
+    List<dynamic> previewDestinations = const [],
+  }) {
+    final keep = ids.toSet();
+    _tripBuilderStops.removeWhere(
+      (s) => s.apiDestinationId != null && !keep.contains(s.apiDestinationId),
+    );
+    final previewById = <int, Map<String, dynamic>>{};
+    for (final raw in previewDestinations) {
+      if (raw is Map<String, dynamic>) {
+        final did = (raw['destination_id'] as num?)?.toInt();
+        if (did != null) previewById[did] = raw;
+      }
+    }
+    var missing = 0;
+    for (final id in ids) {
+      if (_tripBuilderStops.any((s) => s.apiDestinationId == id)) continue;
+      final place = _allTrips.where((t) => t.apiDestinationId == id).firstOrNull;
+      if (place != null) {
+        _tripBuilderStops.add(place);
+        continue;
+      }
+      final rawPreview = previewById[id];
+      if (rawPreview != null) {
+        final name = (rawPreview['name'] ?? '').toString().trim();
+        if (name.isNotEmpty) {
+          final districtRaw = (rawPreview['district'] ?? '').toString().trim();
+          final locationRaw = (rawPreview['location'] ?? '').toString().trim();
+          final cost = double.tryParse(
+            (rawPreview['catalog_estimated_cost'] ?? '').toString(),
+          );
+          final feeDesc =
+              (rawPreview['entrance_fee_description'] ?? '').toString().trim();
+          _tripBuilderStops.add(
+            ExploreTrip(
+              locale: _locale,
+              id: 'api_$id',
+              apiDestinationId: id,
+              title: name,
+              lat: hasOrigin ? originLat! : MapboxService.davaoCenterLat,
+              lng: hasOrigin ? originLng! : MapboxService.davaoCenterLng,
+              thumbnailUrl: '',
+              district: districtRaw.isNotEmpty
+                  ? districtRaw
+                  : (locationRaw.isNotEmpty ? locationRaw : null),
+              estimatedCostPhp: cost,
+              entranceFee: feeDesc.isNotEmpty ? feeDesc : null,
+            ),
+          );
+          continue;
+        }
+      }
+      missing++;
+    }
+    return missing;
+  }
+
   /// Counts the answer for the anonymous usage numbers: only how many cards or
   /// itinerary options it carried, never its text.
   void _recordChatReply() {
@@ -6070,6 +6120,8 @@ class TravelRepository extends ChangeNotifier {
       final serverAi = chatResult;
 
       final planning = serverAi.planning;
+      List<dynamic> previewDestinations = const [];
+      var hasPreviewState = false;
       if (planning != null) {
         _planningRevision =
             (planning['input_revision'] as num?)?.toInt() ??
@@ -6077,7 +6129,10 @@ class TravelRepository extends ChangeNotifier {
         final preview = planning['preview'];
         if (preview is Map<String, dynamic> &&
             preview['state'] is Map<String, dynamic>) {
+          hasPreviewState = true;
           final incoming = preview['state'] as Map<String, dynamic>;
+          previewDestinations =
+              (preview['destinations'] as List<dynamic>?) ?? const [];
           _planningState = {
             ...?_planningState,
             ...incoming,
@@ -6092,14 +6147,24 @@ class TravelRepository extends ChangeNotifier {
               .whereType<num>()
               .map((n) => n.toInt())
               .toList();
+      if (hasPreviewState) {
+        _syncChatPicksFromPlanningIds(
+          targetDestIds,
+          previewDestinations: previewDestinations,
+        );
+      }
 
       // The model judges intent; keywords are only a fallback for replies
       // without one (older backends or unparseable output).
       final intent = planning?['intent']?.toString();
-      // Cards come from the server's ranking for any planning reply. A plain
-      // question, logistics or small-talk reply never shows place cards.
+      // Cards come from the server's ranking for any planning reply before
+      // a place is chosen. Once a place is chosen, unsolicited recommendation
+      // cards are suppressed unless the traveler explicitly asks for more.
       const textOnlyIntents = {'question', 'logistics', 'smalltalk'};
-      final recommendedPlaces = textOnlyIntents.contains(intent)
+      final hasPickedStop = targetDestIds.isNotEmpty || chatPickCount > 0;
+      final suppressCards = textOnlyIntents.contains(intent) ||
+          (hasPickedStop && !_explicitMorePlacesPattern.hasMatch(trimmed));
+      final recommendedPlaces = suppressCards
           ? const <TopPlaceRecommendation>[]
           : (planning?['recommendations'] as List<dynamic>? ?? const [])
               .whereType<Map<String, dynamic>>()

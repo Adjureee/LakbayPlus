@@ -590,4 +590,61 @@ void main() {
     expect(repo.chatMessages.last.isError, isFalse);
     expect(repo.chatMessages.last.attachedTrip, isNotNull);
   });
+
+  test('chosen destination from backend syncs picks and suppresses unsolicited recommendations', () async {
+    final server = _Server((path, body) {
+      if (path != '/ai/chat/guest') return null;
+      final msg = (body['message'] ?? '').toString();
+      if (msg.contains('Bemwa')) {
+        return {
+          'chat_response': 'I added Bemwa Farm to your plan.',
+          'model_id': 'mock',
+          'ai_generation_run_id': 2,
+          'planning': {
+            'input_revision': 2,
+            'intent': 'modify_trip',
+            'suggested_replies': [],
+            'state_updates': {'destination_ids': [99]},
+            'update_status': 'applied',
+            'preview': {
+              'state': {
+                ...(body['planning_state'] as Map<String, dynamic>),
+                'destination_ids': [99],
+              },
+              'destinations': [
+                {
+                  'destination_id': 99,
+                  'name': 'Bemwa Farm',
+                  'district': 'Davao City',
+                  'location': 'Marilog',
+                },
+              ],
+            },
+            'recommendations': [_falls],
+          },
+        };
+      }
+      return _planningReply(
+        body,
+        intent: 'show_places',
+        recommendations: [_falls],
+      );
+    });
+    final repo = _repo(server);
+    await repo.initialize();
+
+    await repo.sendChatMessage('I want to go to Bemwa Farm');
+    expect(repo.chatPickCount, 1);
+    expect(repo.tripBuilderStops.map((s) => s.title), contains('Bemwa Farm'));
+    expect(repo.chatMessages.last.recommendedPlaces, isEmpty);
+
+    // Follow-up detail message suppresses unsolicited recommendations.
+    await repo.sendChatMessage('3 days');
+    expect(repo.chatMessages.last.recommendedPlaces, isEmpty);
+
+    // Explicit request for more places keeps requested recommendations.
+    await repo.sendChatMessage('Show me more places');
+    expect(repo.chatMessages.last.recommendedPlaces.map((p) => p.name),
+        ['Hidden Test Falls']);
+  });
 }

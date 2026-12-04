@@ -142,4 +142,40 @@ void main() {
     expect(find.text('Within budget'), findsOneWidget);
     expect(find.text('Set starting place'), findsWidgets);
   });
+
+  testWidgets('choosing a place hides Recommended places and shows Chosen place card instead', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final repo = await _chatRepo(tester);
+    await tester.pumpWidget(MaterialApp(home: HomeChatScreen(repo: repo)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Recommended places'), findsOneWidget);
+    expect(find.text('Dahican Surf Resort'), findsOneWidget);
+    expect(find.text('Pujada Bay Cove'), findsOneWidget);
+
+    await tester.tap(find.text('+ Add').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recommended places'), findsNothing);
+    expect(find.text('Pujada Bay Cove'), findsNothing);
+    expect(find.text('Chosen place'), findsOneWidget);
+    expect(find.text('Dahican Surf Resort'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chosen-place-carousel')), findsOneWidget);
+    expect(find.text('Added'), findsOneWidget);
+
+    // Tapping Added unpicks it and restores Recommended places.
+    await tester.tap(find.text('Added'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chosen place'), findsNothing);
+    expect(find.text('Recommended places'), findsOneWidget);
+    expect(find.text('Pujada Bay Cove'), findsOneWidget);
+  });
 }

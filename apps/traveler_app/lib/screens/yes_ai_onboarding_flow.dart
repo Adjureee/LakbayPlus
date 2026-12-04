@@ -678,6 +678,33 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
       );
     }
 
+    final latestAiMsgId = widget.repo.chatMessages
+        .where((m) => !m.isUser)
+        .lastOrNull
+        ?.id;
+    final isLatestAiBubble = msg.id == latestAiMsgId;
+    final chosenPlaces = widget.repo.tripBuilderStops
+        .where((s) => s.apiDestinationId != null)
+        .toList();
+    final hasTripResult =
+        msg.aiOptions.isNotEmpty || msg.attachedTrip != null;
+    final isExplicitBrowse = msg.id.startsWith('cat_');
+    final showRecommendations = !hasTripResult &&
+        !msg.isError &&
+        msg.recommendedPlaces.isNotEmpty &&
+        (chosenPlaces.isEmpty ||
+            (isLatestAiBubble &&
+                isExplicitBrowse &&
+                !msg.recommendedPlaces.any(
+                  (r) => widget.repo.isInTripBuilder(
+                    widget.repo.resolveExploreTripForRecommendation(r).id,
+                  ),
+                )));
+    final showChosenPlaces = isLatestAiBubble &&
+        !hasTripResult &&
+        !msg.isError &&
+        chosenPlaces.isNotEmpty;
+
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 8),
       child: Column(
@@ -697,7 +724,11 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                         : LakbayColors.tealDeep,
                   ),
                 ),
-                if (msg.recommendedPlaces.isNotEmpty) ...[
+                if (showChosenPlaces) ...[
+                  const SizedBox(height: 12),
+                  _buildChosenPlacesStrip(context, chosenPlaces),
+                ],
+                if (showRecommendations) ...[
                   const SizedBox(height: 12),
                   _buildPlaceCardsStrip(context, msg.recommendedPlaces),
                 ],
@@ -791,6 +822,70 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
     ];
   }
 
+  TopPlaceRecommendation? _findMatchedRecForStop(ExploreTrip stop) {
+    final targetName = stop.title.trim().toLowerCase();
+    for (final m in widget.repo.chatMessages.reversed) {
+      for (final rec in m.recommendedPlaces) {
+        if ((stop.apiDestinationId != null &&
+                rec.destinationId == stop.apiDestinationId) ||
+            rec.name.trim().toLowerCase() == targetName) {
+          return rec;
+        }
+      }
+    }
+    return null;
+  }
+
+  Widget _buildChosenPlacesStrip(
+    BuildContext context,
+    List<ExploreTrip> chosenPlaces,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.check_circle_rounded,
+              size: 15,
+              color: LakbayColors.primary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              chosenPlaces.length == 1
+                  ? 'Chosen place'
+                  : 'Chosen places (${chosenPlaces.length})',
+              style: const TextStyle(
+                fontFamily: 'FigGrotesk',
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 236,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: chosenPlaces.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final stop = chosenPlaces[index];
+              return _buildOnboardingPlaceCard(
+                context,
+                resolved: stop,
+                recommendation: _findMatchedRecForStop(stop),
+                showChosenBadge: true,
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildPlaceCardsStrip(
     BuildContext context,
     List<TopPlaceRecommendation> places,
@@ -804,164 +899,220 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
         itemBuilder: (context, index) {
           final place = places[index];
           final resolved = widget.repo.resolveExploreTripForRecommendation(place);
-          final isAdded = widget.repo.isInTripBuilder(resolved.id);
-          final networkImg = (place.imageUrl != null &&
-                  place.imageUrl!.startsWith('http'))
-              ? place.imageUrl
-              : (resolved.hasRemoteThumbnail ? resolved.thumbnailUrl : null);
-
-          return Container(
-            width: 215,
-            decoration: BoxDecoration(
-              color: LakbayColors.canvasBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isAdded ? LakbayColors.primary : LakbayColors.cardBorder,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  height: 82,
-                  width: double.infinity,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      LakbayNetworkOrAssetImage(
-                        networkUrl: networkImg,
-                        assetPath: resolved.localAssetPath,
- category: resolved.tag,
-                      ),
-                      if (place.category != null &&
-                          place.category!.trim().isNotEmpty)
-                        Positioned(
-                          top: 6,
-                          left: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: LakbayColors.tealDeep,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              place.category!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(9),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          place.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'FigGrotesk',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
-                            color: LakbayColors.tealDeep,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          [
-                            if (place.district != null &&
-                                place.district!.trim().isNotEmpty)
-                              place.district!.trim(),
-                            if (place.travelMinutes != null)
-                              widget.repo.travelTimeLabel(place.travelMinutes!),
-                            ...place.reasons.take(2),
-                          ].join(' • '),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: LakbayColors.textSecondary,
-                            height: 1.3,
-                          ),
-                        ),
-                        const Spacer(),
-                        Row(
-                          children: [
-                            OutlinedButton(
-                              onPressed: () {
-                                final trip = widget.repo
-                                    .buildDetailedItineraryFromExplore(resolved);
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => TripDetailScreen(
-                                      trip: trip,
-                                      repo: widget.repo,
-                                    ),
-                                  ),
-                                );
-                              },
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                minimumSize: Size.zero,
-                              ),
-                              child: const Text(
-                                'Inspect',
-                                style: TextStyle(fontSize: 11.5),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: () =>
-                                    widget.repo.toggleChatPick(resolved),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: isAdded
-                                      ? LakbayColors.primaryLight
-                                      : LakbayColors.primary,
-                                  foregroundColor: isAdded
-                                      ? LakbayColors.tealDeep
-                                      : Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  minimumSize: Size.zero,
-                                ),
-                                child: Text(
-                                  isAdded ? 'Added' : '+ Add',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          return _buildOnboardingPlaceCard(
+            context,
+            resolved: resolved,
+            recommendation: place,
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildOnboardingPlaceCard(
+    BuildContext context, {
+    required ExploreTrip resolved,
+    TopPlaceRecommendation? recommendation,
+    bool showChosenBadge = false,
+  }) {
+    final isAdded = widget.repo.isInTripBuilder(resolved.id);
+    final placeName = recommendation?.name ?? resolved.title;
+    final categoryLabel = (recommendation?.category?.trim().isNotEmpty ?? false)
+        ? recommendation!.category!.trim()
+        : resolved.tag;
+    final districtLabel = (recommendation?.district?.trim().isNotEmpty ?? false)
+        ? recommendation!.district!.trim()
+        : resolved.municipalityLabel;
+    final networkImg = (recommendation?.imageUrl != null &&
+            recommendation!.imageUrl!.startsWith('http'))
+        ? recommendation.imageUrl
+        : (resolved.hasRemoteThumbnail ? resolved.thumbnailUrl : null);
+
+    return Container(
+      width: 215,
+      decoration: BoxDecoration(
+        color: LakbayColors.canvasBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isAdded ? LakbayColors.primary : LakbayColors.cardBorder,
+          width: showChosenBadge ? 1.5 : 1.0,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 82,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                LakbayNetworkOrAssetImage(
+                  networkUrl: networkImg,
+                  assetPath: resolved.localAssetPath,
+                  category: resolved.tag,
+                ),
+                if (categoryLabel != null && categoryLabel.isNotEmpty)
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: LakbayColors.tealDeep,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        categoryLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (showChosenBadge)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: LakbayColors.primary,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.check_rounded,
+                            size: 11,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: 2),
+                          Text(
+                            'Chosen',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    placeName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if (districtLabel.isNotEmpty) districtLabel,
+                      if (recommendation?.travelMinutes != null)
+                        widget.repo
+                            .travelTimeLabel(recommendation!.travelMinutes!)
+                      else if (resolved.typicalVisitLabel != null)
+                        resolved.typicalVisitLabel!,
+                      if (recommendation != null)
+                        ...recommendation.reasons.take(2),
+                    ].join(' • '),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: LakbayColors.textSecondary,
+                      height: 1.3,
+                    ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      OutlinedButton(
+                        onPressed: () {
+                          final trip = widget.repo
+                              .buildDetailedItineraryFromExplore(resolved);
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => TripDetailScreen(
+                                trip: trip,
+                                repo: widget.repo,
+                              ),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                        ),
+                        child: const Text(
+                          'Inspect',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () =>
+                              widget.repo.toggleChatPick(resolved),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isAdded
+                                ? LakbayColors.primaryLight
+                                : LakbayColors.primary,
+                            foregroundColor: isAdded
+                                ? LakbayColors.tealDeep
+                                : Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                          ),
+                          child: Text(
+                            isAdded ? 'Added' : '+ Add',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

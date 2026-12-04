@@ -1536,6 +1536,8 @@ void main() {
         isTrue,
       );
       expect(find.text('Added'), findsOneWidget);
+      expect(find.text('Recommended places'), findsNothing);
+      expect(find.text('Chosen place'), findsOneWidget);
 
       await tester.enterText(
         find.byType(TextField).first,
@@ -1548,6 +1550,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Mornings are best for clear views!'), findsOneWidget);
+      expect(find.text('Chosen place'), findsOneWidget);
+      expect(find.text('Maragusan Sea of Clouds'), findsOneWidget);
+      expect(find.text('Recommended places'), findsNothing);
       expect(find.text('Ignored Card'), findsNothing);
     },
   );
