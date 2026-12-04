@@ -101,6 +101,20 @@ class GoogleAuthService {
       rethrow;
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) {
+        final desc = (e.description ?? '').trim();
+        final lowerDesc = desc.toLowerCase();
+        final isConfigOrPlayError = desc.isNotEmpty &&
+            (lowerDesc.contains('developer') ||
+                lowerDesc.contains('28444') ||
+                lowerDesc.contains('10:') ||
+                lowerDesc.contains('config') ||
+                lowerDesc.contains('signature') ||
+                lowerDesc.contains('reauth'));
+        if (isConfigOrPlayError) {
+          throw LakbayApiException(
+            'Google Sign-In setup error: $desc',
+          );
+        }
         throw LakbayApiException(
           kIsWeb
               ? 'Google Sign-In was canceled or unavailable. Please try again or continue with email.'
