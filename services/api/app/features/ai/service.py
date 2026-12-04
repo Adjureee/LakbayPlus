@@ -112,6 +112,7 @@ from app.integrations.groq.itinerary_schema import ITINERARY_RESPONSE_FORMAT
 from app.integrations.groq.model_selector import (
     ModelSelection,
     select_comparison_models,
+    select_fallback_llm_models,
     select_fallback_models,
     select_primary_model,
 )
@@ -781,6 +782,30 @@ class AIItineraryService:
             return comparison_models
 
         primary = select_primary_model(settings=settings, model_role=data.model_role)
+        prefer_fallback_llm = (
+            settings.fallback_llm_primary_for_itineraries
+            and select_fallback_llm_models(settings=settings, fallback_used=False)
+        )
+
+        if prefer_fallback_llm:
+            selections = list(prefer_fallback_llm)
+            if data.allow_fallback and primary is not None:
+                selections.append(
+                    ModelSelection(
+                        model_role=primary.model_role,
+                        model_id=primary.model_id,
+                        fallback_used=True,
+                        provider=primary.provider,
+                    )
+                )
+                for fb in select_fallback_models(
+                    settings=settings,
+                    primary_model_id=primary.model_id,
+                    for_itinerary=True,
+                ):
+                    if fb.provider != "fallback_llm":
+                        selections.append(fb)
+            return selections
 
         if primary is None:
             raise LakbayAPIError(

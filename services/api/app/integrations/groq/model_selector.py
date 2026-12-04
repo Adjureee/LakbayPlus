@@ -23,6 +23,32 @@ def select_primary_model(*, settings: Settings, model_role: str) -> ModelSelecti
     return None
 
 
+def select_fallback_llm_models(
+    *,
+    settings: Settings,
+    fallback_used: bool = True,
+) -> list[ModelSelection]:
+    """Builds ModelSelection entries from FALLBACK_LLM_MODEL when configured."""
+    if not settings.fallback_llm_api_key or not settings.fallback_llm_model:
+        return []
+    seen: set[str] = set()
+    models: list[ModelSelection] = []
+    for model_id in settings.fallback_llm_model.split(","):
+        model_id = model_id.strip()
+        if not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        models.append(
+            ModelSelection(
+                model_role="fallback" if fallback_used else "quality",
+                model_id=model_id,
+                fallback_used=fallback_used,
+                provider="fallback_llm",
+            )
+        )
+    return models
+
+
 def select_fallback_models(
     *,
     settings: Settings,
@@ -50,21 +76,7 @@ def select_fallback_models(
             )
         )
 
-    if settings.fallback_llm_api_key and settings.fallback_llm_model:
-        seen: set[str] = set()
-        for model_id in settings.fallback_llm_model.split(","):
-            model_id = model_id.strip()
-            if not model_id or model_id in seen:
-                continue
-            seen.add(model_id)
-            chain.append(
-                ModelSelection(
-                    model_role="fallback",
-                    model_id=model_id,
-                    fallback_used=True,
-                    provider="fallback_llm",
-                )
-            )
+    chain.extend(select_fallback_llm_models(settings=settings))
 
     return chain
 

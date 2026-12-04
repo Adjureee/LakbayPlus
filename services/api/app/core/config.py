@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     # GROQ_MODEL_FALLBACK is tried for chat only unless this is true: some Groq models
     # (e.g. qwen) cannot follow the strict itinerary JSON schema or fit its output size.
     groq_fallback_for_itineraries: bool = False
+    fallback_llm_primary_for_itineraries: bool = False
 
     ai_itinerary_option_count: int = Field(default=2, ge=1, le=10)
     ai_model_comparison_enabled: bool = False
