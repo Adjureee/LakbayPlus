@@ -70,6 +70,7 @@ class GroqClient:
         )
         attempts = self.settings.groq_max_retries + 1
 
+        provider_label = "Fallback AI" if provider == "fallback_llm" else "Groq"
         async with httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
             timeout=self.settings.groq_request_timeout_seconds,
@@ -83,7 +84,7 @@ class GroqClient:
                                 (f"{provider}:model:{model}:day", per_day, 86400, 1),
                             ],
                             code="groq_model_rate_limit_exceeded",
-                            message="Groq model is busy. Please try again shortly.",
+                            message=f"{provider_label} model is busy. Please try again shortly.",
                         )
                     except LakbayAPIError as exc:
                         raise GroqRateLimitError(
@@ -95,7 +96,7 @@ class GroqClient:
                         headers=headers,
                         json=payload,
                     )
-                    return self._parse_response(response)
+                    return self._parse_response(response, provider_label=provider_label)
                 except GroqModelUnavailableError:
                     raise
                 except GroqRateLimitError as exc:
@@ -112,12 +113,17 @@ class GroqClient:
                 except httpx.RequestError as exc:
                     if attempt == attempts - 1:
                         raise GroqClientError(
-                            "Groq request failed.",
+                            f"{provider_label} request failed.",
                         ) from exc
 
-        raise GroqClientError("Groq request failed.")
+        raise GroqClientError(f"{provider_label} request failed.")
 
-    def _parse_response(self, response: httpx.Response) -> GroqChatCompletion:
+    def _parse_response(
+        self,
+        response: httpx.Response,
+        *,
+        provider_label: str = "Groq",
+    ) -> GroqChatCompletion:
         if response.status_code == 429:
             raw_retry_after = response.headers.get("retry-after", "60")
             try:
@@ -125,24 +131,24 @@ class GroqClient:
             except ValueError:
                 retry_after = 60
             raise GroqRateLimitError(
-                "Groq rate limit reached. Please try again shortly.",
+                f"{provider_label} rate limit reached. Please try again shortly.",
                 retry_after_seconds=retry_after,
             )
         if response.status_code in {400, 404}:
             raise GroqModelUnavailableError(
-                "Configured Groq model is unavailable or rejected the request.",
+                f"Configured {provider_label} model is unavailable or rejected the request.",
                 status_code=response.status_code,
             )
 
         if response.status_code >= 500:
             raise GroqClientError(
-                "Groq service returned a server error.",
+                f"{provider_label} service returned a server error.",
                 status_code=response.status_code,
             )
 
         if response.status_code >= 400:
             raise GroqClientError(
-                "Groq service rejected the request.",
+                f"{provider_label} service rejected the request.",
                 status_code=response.status_code,
             )
 

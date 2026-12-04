@@ -543,4 +543,35 @@ void main() {
       expect(repo.chatMessages.last.offerPriorities, isFalse);
     });
   });
+
+  test('429 rate-limit error surfaces wait time instead of connection error', () async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = TravelRepository(
+      apiCatalog: LakbayApiCatalogService(
+        baseUrlOverride: 'https://api.test/api/v1',
+        client: MockClient((req) async {
+          if (req.url.path.endsWith('/ai/chat/guest')) {
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'code': 'groq_rate_limit_exceeded',
+                  'message': 'Groq rate limit reached. Please try again shortly.',
+                  'details': {'retry_after_seconds': 29},
+                },
+              }),
+              429,
+              headers: {'retry-after': '29'},
+            );
+          }
+          return http.Response('[]', 200);
+        }),
+      ),
+    );
+    await repo.initialize();
+
+    await repo.sendChatMessage('Plan a 2-day Samal trip');
+    expect(repo.chatMessages.last.isError, isTrue);
+    expect(repo.chatMessages.last.text, contains('29s'));
+    expect(repo.chatMessages.last.text, isNot(contains('Check your connection')));
+  });
 }

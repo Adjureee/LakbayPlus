@@ -43,6 +43,65 @@ class GoogleAccountNotRegistered extends LakbayApiException {
         );
 }
 
+sealed class AiChatResult {
+  const AiChatResult();
+}
+
+class AiChatSuccess extends AiChatResult {
+  final String replyText;
+  final String modelId;
+  final List<Map<String, dynamic>> results;
+  final List<Map<String, dynamic>> retrievedContext;
+  final Map<String, dynamic>? planning;
+
+  const AiChatSuccess({
+    required this.replyText,
+    required this.modelId,
+    this.results = const [],
+    this.retrievedContext = const [],
+    this.planning,
+  });
+}
+
+class AiChatFailure extends AiChatResult {
+  final String code;
+  final String message;
+  final int? statusCode;
+  final int? retryAfterSeconds;
+
+  const AiChatFailure({
+    required this.code,
+    required this.message,
+    this.statusCode,
+    this.retryAfterSeconds,
+  });
+
+  String userFacingMessage() {
+    if (code == 'groq_rate_limit_exceeded' ||
+        code == 'groq_model_rate_limit_exceeded' ||
+        code == 'ai_user_rate_limit_exceeded' ||
+        statusCode == 429) {
+      return retryAfterSeconds != null && retryAfterSeconds! > 0
+          ? 'Lakbay AI is busy right now. Please wait ${retryAfterSeconds}s and try again.'
+          : 'Lakbay AI is busy right now. Please try again in a moment.';
+    }
+    if (code == 'ai_user_daily_limit_exceeded') {
+      return message.isNotEmpty
+          ? message
+          : "You've reached today's AI limit. Please try again later.";
+    }
+    if (code == 'network_error') {
+      return "I couldn't reach Lakbay AI just now. Check your connection and try again.";
+    }
+    if (statusCode != null && statusCode! >= 500) {
+      return 'Lakbay AI ran into a temporary server issue. Please try again.';
+    }
+    return message.isNotEmpty
+        ? message
+        : 'Lakbay AI could not answer just now. Please try again.';
+  }
+}
+
 sealed class AiItineraryResult {
   const AiItineraryResult();
 }
@@ -1676,13 +1735,7 @@ class LakbayApiCatalogService {
         .toList();
   }
 
-  Future<({
-    String replyText,
-    String modelId,
-    List<Map<String, dynamic>> results,
-    List<Map<String, dynamic>> retrievedContext,
-    Map<String, dynamic>? planning,
-  })?> aiChat(
+  Future<AiChatResult> aiChat(
     String? accessToken, {
     required String message,
     List<Map<String, String>> history = const [],
@@ -1693,7 +1746,12 @@ class LakbayApiCatalogService {
     bool isOnboarding = false,
   }) async {
     final base = _base;
-    if (base.isEmpty) return null;
+    if (base.isEmpty) {
+      return const AiChatFailure(
+        code: 'not_configured',
+        message: "Lakbay AI isn't connected to the server, so I can't answer right now.",
+      );
+    }
     // Signed out or expired-token fallback: rate-limited guest endpoint.
     try {
       final payload = <String, dynamic>{
@@ -1711,14 +1769,33 @@ class LakbayApiCatalogService {
         authedPath: '/ai/chat',
         guestPath: '/ai/chat/guest',
         encodedBody: jsonEncode(payload),
-        timeout: const Duration(seconds: 28),
+        timeout: const Duration(seconds: 45),
       );
-      if (res.statusCode < 200 || res.statusCode >= 300) return null;
-      final decoded = jsonDecode(res.body);
-      if (decoded is! Map<String, dynamic>) return null;
+      final decoded = _tryDecodeJson(res.body);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final errorCode = _extractErrorCode(decoded);
+        return AiChatFailure(
+          code: errorCode ??
+              (res.statusCode == 429 ? 'groq_rate_limit_exceeded' : 'ai_chat_failed'),
+          message: _extractErrorMessage(decoded, res.statusCode),
+          statusCode: res.statusCode,
+          retryAfterSeconds: _extractRetryAfterSeconds(decoded, res.headers),
+        );
+      }
+      if (decoded is! Map<String, dynamic>) {
+        return const AiChatFailure(
+          code: 'ai_chat_failed',
+          message: 'Lakbay AI returned an unexpected response. Please try again.',
+        );
+      }
       final reply = (decoded['chat_response'] ?? '').toString().trim();
-      if (reply.isEmpty) return null;
-      return (
+      if (reply.isEmpty) {
+        return const AiChatFailure(
+          code: 'ai_chat_failed',
+          message: 'Lakbay AI returned an empty response. Please try again.',
+        );
+      }
+      return AiChatSuccess(
         replyText: reply,
         modelId: (decoded['model_id'] ?? 'lakbay-api').toString(),
         results: (decoded['results'] as List<dynamic>? ?? const [])
@@ -1733,7 +1810,10 @@ class LakbayApiCatalogService {
             : null,
       );
     } catch (_) {
-      return null;
+      return const AiChatFailure(
+        code: 'network_error',
+        message: "I couldn't reach Lakbay AI just now. Check your connection and try again.",
+      );
     }
   }
 

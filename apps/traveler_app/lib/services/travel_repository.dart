@@ -5997,7 +5997,7 @@ class TravelRepository extends ChangeNotifier {
               })
           .where((m) => m['content']!.isNotEmpty)
           .toList();
-      final serverAi = await apiCatalog.aiChat(
+      final chatResult = await apiCatalog.aiChat(
         _authSession?.accessToken,
         message: trimmed,
         history: history,
@@ -6006,13 +6006,14 @@ class TravelRepository extends ChangeNotifier {
         language: _aiLanguage,
         isOnboarding: isOnboarding,
       );
-      if (serverAi == null) {
-        _addChatError(
-          trimmed,
-          "I couldn't reach Lakbay AI just now. Check your connection and try again.",
-        );
+      if (chatResult is! AiChatSuccess) {
+        final errorMsg = chatResult is AiChatFailure
+            ? chatResult.userFacingMessage()
+            : "I couldn't reach Lakbay AI just now. Check your connection and try again.";
+        _addChatError(trimmed, errorMsg);
         return;
       }
+      final serverAi = chatResult;
 
       final planning = serverAi.planning;
       if (planning != null) {

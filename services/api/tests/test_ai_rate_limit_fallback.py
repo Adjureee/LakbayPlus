@@ -263,6 +263,7 @@ def test_itinerary_skips_groq_fallback_and_uses_second_provider(client, monkeypa
     configure_ai(monkeypatch)  # sets GROQ_MODEL_FALLBACK=fallback-model
     monkeypatch.setenv("FALLBACK_LLM_API_KEY", "key")
     monkeypatch.setenv("FALLBACK_LLM_MODEL", "gemini-flash")
+    monkeypatch.setenv("FALLBACK_LLM_PRIMARY_FOR_ITINERARIES", "false")
     get_settings.cache_clear()
     destination = create_destination(client)
     fake = FakeGroqClient(
@@ -314,4 +315,26 @@ def test_itinerary_prefers_fallback_llm_when_enabled(client, monkeypatch):
         ("gemini-flash", "fallback_llm"),
         ("gemini-flash", "fallback_llm"),
         ("quality-model", "groq"),
+    ]
+
+
+def test_chat_prefers_fallback_llm_when_enabled(client, monkeypatch):
+    from tests.test_phase5_ai_itineraries import FakeGroqClient
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("FALLBACK_LLM_API_KEY", "key")
+    monkeypatch.setenv("FALLBACK_LLM_MODEL", "gemini-flash")
+    monkeypatch.setenv("FALLBACK_LLM_PRIMARY_FOR_CHAT", "true")
+    get_settings.cache_clear()
+    fake = FakeGroqClient(['{"chat_response": "Hello from Gemini!"}'])
+    client.app.dependency_overrides[get_groq_client] = lambda: fake
+
+    response = client.post(
+        "/api/v1/ai/chat/guest",
+        json={"message": "Plan Samal", "history": [], "planning_state": {}},
+    )
+
+    assert response.status_code == 200
+    assert [(c["model"], c["provider"]) for c in fake.calls] == [
+        ("gemini-flash", "fallback_llm"),
     ]

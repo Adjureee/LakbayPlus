@@ -756,6 +756,60 @@ class AIItineraryService:
             details={"model_runs": failed_runs},
         )
 
+    @staticmethod
+    def _build_model_chain(
+        *,
+        settings: Settings,
+        model_role: str,
+        allow_fallback: bool,
+        for_itinerary: bool,
+        prefer_fallback_llm: bool,
+        missing_message: str,
+    ) -> list[ModelSelection]:
+        primary = select_primary_model(settings=settings, model_role=model_role)
+        preferred = (
+            select_fallback_llm_models(settings=settings, fallback_used=False)
+            if prefer_fallback_llm
+            else []
+        )
+        if preferred:
+            selections = list(preferred)
+            if allow_fallback and primary is not None:
+                selections.append(
+                    ModelSelection(
+                        model_role=primary.model_role,
+                        model_id=primary.model_id,
+                        fallback_used=True,
+                        provider=primary.provider,
+                    )
+                )
+                for fb in select_fallback_models(
+                    settings=settings,
+                    primary_model_id=primary.model_id,
+                    for_itinerary=for_itinerary,
+                ):
+                    if fb.provider != "fallback_llm":
+                        selections.append(fb)
+            return selections
+
+        if primary is None:
+            raise LakbayAPIError(
+                missing_message,
+                code="ai_model_not_configured",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        selections = [primary]
+        if allow_fallback:
+            selections.extend(
+                select_fallback_models(
+                    settings=settings,
+                    primary_model_id=primary.model_id,
+                    for_itinerary=for_itinerary,
+                )
+            )
+        return selections
+
     def _select_models(
         self,
         *,
@@ -781,51 +835,14 @@ class AIItineraryService:
 
             return comparison_models
 
-        primary = select_primary_model(settings=settings, model_role=data.model_role)
-        prefer_fallback_llm = (
-            settings.fallback_llm_primary_for_itineraries
-            and select_fallback_llm_models(settings=settings, fallback_used=False)
+        return self._build_model_chain(
+            settings=settings,
+            model_role=data.model_role,
+            allow_fallback=data.allow_fallback,
+            for_itinerary=True,
+            prefer_fallback_llm=settings.fallback_llm_primary_for_itineraries,
+            missing_message="A Groq model is not configured for itinerary generation.",
         )
-
-        if prefer_fallback_llm:
-            selections = list(prefer_fallback_llm)
-            if data.allow_fallback and primary is not None:
-                selections.append(
-                    ModelSelection(
-                        model_role=primary.model_role,
-                        model_id=primary.model_id,
-                        fallback_used=True,
-                        provider=primary.provider,
-                    )
-                )
-                for fb in select_fallback_models(
-                    settings=settings,
-                    primary_model_id=primary.model_id,
-                    for_itinerary=True,
-                ):
-                    if fb.provider != "fallback_llm":
-                        selections.append(fb)
-            return selections
-
-        if primary is None:
-            raise LakbayAPIError(
-                "A Groq model is not configured for itinerary generation.",
-                code="ai_model_not_configured",
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-
-        selections = [primary]
-
-        if data.allow_fallback:
-            selections.extend(
-                select_fallback_models(
-                    settings=settings,
-                    primary_model_id=primary.model_id,
-                    for_itinerary=True,
-                )
-            )
-
-        return selections
 
     async def trip_draft(
         self,
@@ -951,26 +968,14 @@ class AIItineraryService:
         model_role: str,
         allow_fallback: bool,
     ) -> list[ModelSelection]:
-        primary = select_primary_model(settings=settings, model_role=model_role)
-
-        if primary is None:
-            raise LakbayAPIError(
-                "A Groq model is not configured for AI chat.",
-                code="ai_model_not_configured",
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-
-        selections = [primary]
-
-        if allow_fallback:
-            selections.extend(
-                select_fallback_models(
-                    settings=settings,
-                    primary_model_id=primary.model_id,
-                )
-            )
-
-        return selections
+        return self._build_model_chain(
+            settings=settings,
+            model_role=model_role,
+            allow_fallback=allow_fallback,
+            for_itinerary=False,
+            prefer_fallback_llm=settings.fallback_llm_primary_for_chat,
+            missing_message="A Groq model is not configured for AI chat.",
+        )
 
     async def _run_model_generation(
         self,
