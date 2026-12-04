@@ -30,10 +30,18 @@ jobs:
           cache: true
 
       - name: Ensure .env exists for build
+        env:
+          LAKBAY_API_BASE_URL: ${{ secrets.LAKBAY_API_BASE_URL }}
+          MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
         run: |
           if [ ! -f .env ]; then
             cp .env.example .env 2>/dev/null || touch .env
           fi
+          API_URL="${LAKBAY_API_BASE_URL:-https://lakbay-api-rioi.onrender.com/api/v1}"
+          printf '\nLAKBAY_API_BASE_URL=%s\nMAPBOX_ACCESS_TOKEN=%s\nCLOUDINARY_CLOUD_NAME=%s\nGOOGLE_OAUTH_CLIENT_ID=%s\n' \
+            "$API_URL" "$MAPBOX_ACCESS_TOKEN" "$CLOUDINARY_CLOUD_NAME" "$GOOGLE_OAUTH_CLIENT_ID" >> .env
 
       - name: Decode release keystore
         env:
@@ -50,9 +58,12 @@ jobs:
             "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
 
       - name: Install dependencies & build APK
+        env:
+          LAKBAY_API_BASE_URL: ${{ secrets.LAKBAY_API_BASE_URL }}
         run: |
           flutter pub get
-          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=API_BASE_URL=https://lakbay-api-rioi.onrender.com/api/v1
+          API_URL="${LAKBAY_API_BASE_URL:-https://lakbay-api-rioi.onrender.com/api/v1}"
+          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=LAKBAY_API_BASE_URL="$API_URL"
 
       - name: Generate version.json
         run: |
