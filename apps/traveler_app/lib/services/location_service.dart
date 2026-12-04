@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -63,6 +64,40 @@ class LivePosition {
     this.speedMetersPerSecond,
     required this.timestamp,
   });
+
+  LivePosition copyWith({
+    double? lat,
+    double? lng,
+    double? accuracyMeters,
+    double? headingDegrees,
+    double? speedMetersPerSecond,
+    DateTime? timestamp,
+  }) =>
+      LivePosition(
+        lat: lat ?? this.lat,
+        lng: lng ?? this.lng,
+        accuracyMeters: accuracyMeters ?? this.accuracyMeters,
+        headingDegrees: headingDegrees ?? this.headingDegrees,
+        speedMetersPerSecond:
+            speedMetersPerSecond ?? this.speedMetersPerSecond,
+        timestamp: timestamp ?? this.timestamp,
+      );
+
+  /// Forward compass bearing in degrees [0, 360) between two coordinates.
+  static double bearingDegreesBetween(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    final phi1 = lat1 * math.pi / 180.0;
+    final phi2 = lat2 * math.pi / 180.0;
+    final dLambda = (lng2 - lng1) * math.pi / 180.0;
+    final y = math.sin(dLambda) * math.cos(phi2);
+    final x = math.cos(phi1) * math.sin(phi2) -
+        math.sin(phi1) * math.cos(phi2) * math.cos(dLambda);
+    return (math.atan2(y, x) * 180.0 / math.pi + 360.0) % 360.0;
+  }
 
   factory LivePosition.fromPosition(Position position) {
     final moving = position.speed > 0.8; // ~3 km/h; heading is noise below it
@@ -201,32 +236,33 @@ class LocationService {
   /// after moving about [distanceFilterMeters] (or every few seconds on
   /// Android). Call [ensurePermission] first.
   Stream<LivePosition> watchPosition({
-    int distanceFilterMeters = 10,
+    int? distanceFilterMeters,
     bool navigation = false,
   }) {
     if (customPositionStream != null) return customPositionStream!();
+    final filter = distanceFilterMeters ?? (navigation ? 3 : 8);
     final accuracy =
         navigation ? LocationAccuracy.bestForNavigation : LocationAccuracy.high;
     final LocationSettings settings;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       settings = AndroidSettings(
         accuracy: accuracy,
-        distanceFilter: distanceFilterMeters,
-        intervalDuration: const Duration(seconds: 4),
+        distanceFilter: filter,
+        intervalDuration: Duration(milliseconds: navigation ? 1500 : 3000),
       );
     } else if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.macOS)) {
       settings = AppleSettings(
         accuracy: accuracy,
-        distanceFilter: distanceFilterMeters,
+        distanceFilter: filter,
         activityType: ActivityType.automotiveNavigation,
         pauseLocationUpdatesAutomatically: true,
       );
     } else {
       settings = LocationSettings(
         accuracy: accuracy,
-        distanceFilter: distanceFilterMeters,
+        distanceFilter: filter,
       );
     }
     return Geolocator.getPositionStream(locationSettings: settings)

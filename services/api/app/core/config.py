@@ -132,6 +132,12 @@ class Settings(BaseSettings):
     fcm_project_id: str | None = None
     fcm_service_account_json: str | None = None
 
+    # Optional SerpApi free tier (250 searches/month, no credit card) for scheduled hotel rate sync.
+    serpapi_api_key: str | None = None
+    serpapi_base_url: str = "https://serpapi.com/search.json"
+    serpapi_monthly_call_budget: int = Field(default=200, ge=1, le=250)
+    serpapi_timeout_seconds: int = Field(default=20, ge=1, le=60)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -136,7 +136,7 @@ GUEST_CHAT_REQUEST_PURPOSE = "guest_travel_chat"
 TRIP_DRAFT_REQUEST_PURPOSE = "trip_draft"
 GUEST_TRIP_DRAFT_REQUEST_PURPOSE = "guest_trip_draft"
 # Destination names sent to ground a draft; enough for variety, few tokens.
-TRIP_DRAFT_CATALOG_LIMIT = 80
+TRIP_DRAFT_CATALOG_LIMIT = 150
 _ai_user_limiter = ProviderLimiter()
 _timing_log = logging.getLogger("app.ai.timing")
 _CHAT_CACHE_MAXSIZE = 256
@@ -746,6 +746,15 @@ class AIItineraryService:
                         "name": dest.name,
                         "district": dest.district,
                         "category": dest.category,
+                        **({"entrance_fee": dest.entrance_fee} if getattr(dest, "entrance_fee", None) else {}),
+                        **({"overnight_fee": dest.overnight_fee} if getattr(dest, "overnight_fee", None) else {}),
+                        **(
+                            {"estimated_cost_php": str(dest.estimated_cost)}
+                            if getattr(dest, "estimated_cost", None) is not None and dest.estimated_cost > 0
+                            else {}
+                        ),
+                        **({"operating_hours": dest.operating_hours} if getattr(dest, "operating_hours", None) else {}),
+                        **({"estimated_travel_time": dest.estimated_travel_time} if getattr(dest, "estimated_travel_time", None) else {}),
                     })
 
         rag_matches = []
@@ -1381,6 +1390,14 @@ class AIItineraryService:
             .order_by(Destination.destination_id)
         )
         active_destinations = list(active_dest_result.scalars().all())
+        acc_result = await self.session.execute(
+            select(Accommodation).where(Accommodation.is_available.is_(True))
+        )
+        available_accommodations = list(acc_result.scalars().all())
+        tr_result = await self.session.execute(
+            select(Transportation).where(Transportation.is_available.is_(True))
+        )
+        available_transportations = list(tr_result.scalars().all())
         names = [dest.name for dest in active_destinations]
         network = (
             network_from_links(await SeaLinkRepository(self.session).list_active_links())
@@ -1392,8 +1409,15 @@ class AIItineraryService:
                 "name": dest.name,
                 "district": dest.district,
                 "category": dest.category,
+                **(
+                    {"estimated_cost": str(dest.estimated_cost)}
+                    if getattr(dest, "estimated_cost", None) is not None and dest.estimated_cost > 0
+                    else {}
+                ),
                 **({"entrance_fee": dest.entrance_fee} if getattr(dest, "entrance_fee", None) else {}),
+                **({"overnight_fee": dest.overnight_fee} if getattr(dest, "overnight_fee", None) else {}),
                 **({"operating_hours": dest.operating_hours} if getattr(dest, "operating_hours", None) else {}),
+                **({"estimated_travel_time": dest.estimated_travel_time} if getattr(dest, "estimated_travel_time", None) else {}),
             }
             for dest in active_destinations[:TRIP_DRAFT_CATALOG_LIMIT]
         ]
@@ -1453,7 +1477,12 @@ class AIItineraryService:
             draft = _parse_trip_draft(completion.content)
             if draft is not None and active_destinations:
                 draft = _ground_trip_draft(
-                    draft, active_destinations, network=network,
+                    draft,
+                    active_destinations,
+                    network=network,
+                    request_text=data.message,
+                    accommodations=available_accommodations,
+                    transportations=available_transportations,
                 )
             await self.ai.update_generation_run(
                 run,
@@ -1586,6 +1615,16 @@ class AIItineraryService:
                     options=options,
                     destinations=destinations,
                     request_text=f"{getattr(data, 'title', None) or ''} {data.total_budget} {data.traveler_count}",
+                    accommodations=(
+                        planning_preview.accommodation_options
+                        if planning_preview is not None
+                        else None
+                    ),
+                    transportations=(
+                        planning_preview.transport_options
+                        if planning_preview is not None
+                        else None
+                    ),
                 )
             options = [
                 option.model_copy(update={"quality_warnings": list(quality_warnings or [])})
@@ -2634,39 +2673,67 @@ async def _build_planning_chat_result(
         # No price, distance, travel time or opening hour the facts do not hold, and a
         # sentence about one place only uses that place's own records.
         by_place = dict(support_by_place or {})
+        support_parts = [support_text, card_figures_text(recommendations)]
+        general_parts = [general_text] if general_text else []
         for item in recommendations:
             by_place[item.destination_id] = (
                 f"{by_place.get(item.destination_id, '')} {card_figures(item)}"
             )
-        if origin_coord is not None:
-            from app.features.routes.snap_policy import haversine_meters
+        rec_ids = {item.destination_id for item in recommendations}
+        matched_ids = {m.destination_id for m in match_destinations(data.message, catalog or [])}
+        all_place_ids = set(next_state.destination_ids) | matched_ids | rec_ids
+        if all_place_ids:
+            dest_rows = await AIItineraryRepository(session).list_active_destinations_by_ids(
+                list(all_place_ids),
+            )
+            haversine_fn = None
+            if origin_coord is not None:
+                from app.features.routes.snap_policy import haversine_meters
 
-            check_ids = (
-                set(next_state.destination_ids)
-                | {m.destination_id for m in match_destinations(data.message, catalog or [])}
-            ) - {item.destination_id for item in recommendations}
-            if check_ids:
-                dest_rows = await AIItineraryRepository(session).list_active_destinations_by_ids(
-                    list(check_ids),
+                haversine_fn = haversine_meters
+            for dest in dest_rows:
+                dest_support = _destination_support_text(
+                    dest,
+                    accommodations=preview.accommodation_options,
+                    transportations=preview.transport_options,
                 )
-                for dest in dest_rows:
-                    if dest.lat is None or dest.lng is None:
-                        continue
+                if dest_support:
+                    by_place[dest.destination_id] = (
+                        f"{by_place.get(dest.destination_id, '')} {dest_support}".strip()
+                    )
+                    support_parts.append(dest_support)
+                if (
+                    haversine_fn is not None
+                    and dest.destination_id not in rec_ids
+                    and dest.lat is not None
+                    and dest.lng is not None
+                ):
                     dist_km = (
-                        haversine_meters(
+                        haversine_fn(
                             (origin_coord.lat, origin_coord.lng),
                             (float(dest.lat), float(dest.lng)),
                         )
                         / 1000.0
                     )
                     est_mins = max(1, round((dist_km / 35.0) * 60))
+                    dist_text = f"{est_mins} minutes {round(dist_km, 1)} km"
                     by_place[dest.destination_id] = (
-                        f"{by_place.get(dest.destination_id, '')} {est_mins} minutes {round(dist_km, 1)} km"
+                        f"{by_place.get(dest.destination_id, '')} {dist_text}".strip()
                     )
+                    support_parts.append(dist_text)
+        preview_general, preview_by_place = _preview_support_fragments(preview)
+        if preview_general:
+            general_parts.append(preview_general)
+            support_parts.append(preview_general)
+        for dest_id, fragment in preview_by_place.items():
+            by_place[dest_id] = f"{by_place.get(dest_id, '')} {fragment}".strip()
+            support_parts.append(fragment)
+        merged_general = " ".join(part for part in general_parts if part)
+        merged_support = " ".join(part for part in support_parts if part)
         chat_response, _ = ground_figures(
             chat_response,
-            f"{support_text} {card_figures_text(recommendations)}",
-            general_text=general_text or "",
+            merged_support,
+            general_text=merged_general,
             by_place=by_place,
             names=catalog or [],
         )
@@ -2678,7 +2745,7 @@ async def _build_planning_chat_result(
             message=data.message,
             support_by_place=by_place,
             names=catalog or [],
-            extra_support=general_text or "",
+            extra_support=merged_general,
             log=_log_claims,
         )
     chat_response = _sanitize_chat_response(chat_response) or (
@@ -2814,11 +2881,179 @@ def _has_geo_violation(
     return False
 
 
+def _support_peso_text(value: Any) -> str | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float, Decimal)):
+        return f"₱{value}"
+    text = str(value).strip()
+    if not text:
+        return None
+    return f"₱{text}" if re.fullmatch(r"\d[\d,]*(?:\.\d+)?", text) else text
+
+
+def _strip_grounding_notes(text: str) -> str:
+    return (
+        text.replace(NO_DATA_ANSWER, "")
+        .replace(FIGURE_NOTE, "")
+        .replace(CLAIM_NOTE, "")
+        .strip()
+    )
+
+
+def _destination_support_text(
+    dest: Any,
+    *,
+    accommodations: list[Any] | None = None,
+    transportations: list[Any] | None = None,
+) -> str:
+    """Build full grounding support text for one catalog destination and linked options."""
+    dest_id = getattr(dest, "destination_id", None)
+    cost = getattr(dest, "estimated_cost", None)
+    cost_text = f"₱{cost}" if isinstance(cost, (int, float, Decimal)) and cost > 0 else None
+    raw_hours = getattr(dest, "operating_hours", None)
+    hours_text = raw_hours or ("Open 24 hours" if getattr(dest, "open_24_hours", False) else None)
+    parts: list[str] = [
+        str(v)
+        for v in (
+            getattr(dest, "name", None),
+            getattr(dest, "category", None),
+            getattr(dest, "location", None),
+            getattr(dest, "district", None),
+            hours_text,
+            _support_peso_text(getattr(dest, "entrance_fee", None)),
+            _support_peso_text(getattr(dest, "overnight_fee", None)),
+            cost_text,
+            getattr(dest, "how_to_get_there", None),
+            getattr(dest, "estimated_travel_time", None),
+            getattr(dest, "travel_notes", None),
+            getattr(dest, "description", None),
+        )
+        if v is not None and str(v).strip()
+    ]
+    for acc in accommodations or ():
+        if dest_id is None or getattr(acc, "destination_id", None) != dest_id:
+            continue
+        raw_price = getattr(acc, "price", None)
+        if raw_price is None:
+            raw_price = getattr(acc, "listed_price", None)
+        parts.extend(
+            str(v)
+            for v in (
+                getattr(acc, "name", None),
+                getattr(acc, "room_type", None),
+                _support_peso_text(raw_price),
+                getattr(acc, "charging_unit", None) or getattr(acc, "price_basis", None),
+            )
+            if v is not None and str(v).strip()
+        )
+    for tr in transportations or ():
+        if dest_id is None or getattr(tr, "destination_id", None) != dest_id:
+            continue
+        raw_price = getattr(tr, "price", None)
+        if raw_price is None:
+            raw_price = getattr(tr, "listed_price", None)
+        dur_mins = getattr(tr, "duration_minutes", None)
+        parts.extend(
+            str(v)
+            for v in (
+                getattr(tr, "vehicle_type", None),
+                getattr(tr, "transport_mode", None),
+                getattr(tr, "route_from", None),
+                getattr(tr, "route_to", None),
+                _support_peso_text(raw_price),
+                f"{dur_mins} minutes" if dur_mins is not None else None,
+                getattr(tr, "duration_text", None),
+            )
+            if v is not None and str(v).strip()
+        )
+    return " ".join(parts)
+
+
+def _preview_support_fragments(preview: Any) -> tuple[str, dict[int, str]]:
+    """Extract verified budget and route/OSRM figures computed by PlanningService."""
+    general_parts: list[str] = []
+    by_place: dict[int, list[str]] = {}
+
+    budget = getattr(preview, "budget", None)
+    for val in (
+        getattr(preview, "whole_trip_budget", None),
+        getattr(budget, "priced_subtotal", None),
+        getattr(budget, "total_estimate", None),
+        getattr(budget, "remaining_budget", None),
+        getattr(budget, "suggested_trip_funds", None),
+        getattr(budget, "over_budget_amount", None),
+        getattr(budget, "reserve_amount", None),
+    ):
+        peso = _support_peso_text(val)
+        if peso:
+            general_parts.append(peso)
+    for line in getattr(budget, "lines", None) or ():
+        for val in (getattr(line, "amount", None), getattr(line, "unit_amount", None)):
+            peso = _support_peso_text(val)
+            if peso:
+                general_parts.append(peso)
+
+    route = getattr(preview, "route", None)
+    summary = getattr(route, "summary", None)
+    if summary is not None:
+        if summary.total_distance_km is not None:
+            general_parts.append(f"{summary.total_distance_km} km")
+        if summary.total_duration_minutes is not None:
+            general_parts.append(f"{summary.total_duration_minutes} minutes")
+        for leg in getattr(summary, "legs", None) or ():
+            leg_text = f"{leg.distance_km} km {leg.duration_minutes} minutes"
+            general_parts.append(leg_text)
+            for did in (leg.from_destination_id, leg.to_destination_id):
+                if isinstance(did, int):
+                    by_place.setdefault(did, []).append(leg_text)
+            for crossing in getattr(leg, "sea_crossings", None) or ():
+                c_parts = [
+                    f"{crossing.distance_km} km",
+                    f"{crossing.crossing_minutes} minutes",
+                    f"{crossing.typical_wait_minutes} minutes",
+                    _support_peso_text(crossing.fare_passenger),
+                    _support_peso_text(crossing.fare_vehicle),
+                ]
+                c_text = " ".join(p for p in c_parts if p)
+                general_parts.append(c_text)
+                for did in (leg.from_destination_id, leg.to_destination_id):
+                    if isinstance(did, int):
+                        by_place.setdefault(did, []).append(c_text)
+        for crossing in getattr(summary, "sea_crossings", None) or ():
+            c_parts = [
+                f"{crossing.distance_km} km",
+                f"{crossing.crossing_minutes} minutes",
+                f"{crossing.typical_wait_minutes} minutes",
+                _support_peso_text(crossing.fare_passenger),
+                _support_peso_text(crossing.fare_vehicle),
+            ]
+            c_text = " ".join(p for p in c_parts if p)
+            general_parts.append(c_text)
+
+    fuel = getattr(preview, "fuel", None)
+    if fuel is not None:
+        for val in (
+            f"{fuel.distance_km} km" if getattr(fuel, "distance_km", None) is not None else None,
+            _support_peso_text(getattr(fuel, "amount", None)),
+        ):
+            if val:
+                general_parts.append(val)
+
+    return (
+        " ".join(general_parts),
+        {did: " ".join(parts) for did, parts in by_place.items()},
+    )
+
+
 def _ground_trip_draft(
     draft: dict,
     destinations: list[Destination],
     *,
     network=None,
+    request_text: str = "",
+    accommodations: list[Any] | None = None,
+    transportations: list[Any] | None = None,
 ) -> dict:
     """Resolve trip-draft stops to catalog rows, drop ungrounded attractions, and cluster days."""
     raw_days = draft.get("days")
@@ -2985,55 +3220,49 @@ def _ground_trip_draft(
         )
 
     # Scrub unsupported figures and claims in draft reply and activity descriptions.
-    def _dest_support(d: Destination) -> str:
-        fee = getattr(d, "entrance_fee", None)
-        fee_text = f"₱{fee}" if isinstance(fee, (int, float, Decimal)) else fee
-        return " ".join(
-            str(v)
-            for v in (
-                d.name,
-                d.category,
-                d.location,
-                getattr(d, "district", None),
-                getattr(d, "operating_hours", None),
-                fee_text,
-                getattr(d, "description", None),
-            )
-            if v is not None
+    dest_support_by_place = {
+        d.destination_id: _destination_support_text(
+            d, accommodations=accommodations, transportations=transportations,
         )
-
-    dest_support_by_place = {d.destination_id: _dest_support(d) for d in destinations}
+        for d in destinations
+    }
     name_by_id = {d.destination_id: d.name for d in destinations}
-    dest_support_text = " ".join(dest_support_by_place.values())
+    dest_support_text = " ".join([request_text, *dest_support_by_place.values()]).strip()
     if isinstance(updated.get("reply"), str) and updated["reply"].strip():
         scrubbed_reply, _ = ground_figures(
             updated["reply"],
             dest_support_text,
+            general_text=request_text,
             by_place=dest_support_by_place,
             names=catalog_pairs,
         )
         scrubbed_reply, _ = check_claims(
             scrubbed_reply,
             mode="enforce",
-            message="",
+            message=request_text,
             support_by_place=dest_support_by_place,
             names=catalog_pairs,
+            extra_support=request_text,
         )
-        updated["reply"] = scrubbed_reply
+        updated["reply"] = (
+            _strip_grounding_notes(scrubbed_reply)
+            or "Here is your Davao Region trip plan built from Lakbay's verified catalog."
+        )
     for day in updated.get("days") or []:
         for act in day.get("activities") or []:
             desc = act.get("description")
             if isinstance(desc, str) and desc.strip():
                 dest_id = act.get("destination_id")
                 scoped_support = (
-                    dest_support_by_place.get(dest_id, dest_support_text)
-                    if isinstance(dest_id, int)
+                    f"{request_text} {dest_support_by_place[dest_id]}".strip()
+                    if isinstance(dest_id, int) and dest_id in dest_support_by_place
                     else dest_support_text
                 )
-                focus_msg = name_by_id.get(dest_id, "") if isinstance(dest_id, int) else ""
+                focus_msg = name_by_id.get(dest_id, request_text) if isinstance(dest_id, int) else request_text
                 cleaned, _ = ground_figures(
                     desc,
                     scoped_support,
+                    general_text=request_text,
                     by_place=dest_support_by_place,
                     names=catalog_pairs,
                 )
@@ -3043,13 +3272,9 @@ def _ground_trip_draft(
                     message=focus_msg,
                     support_by_place=dest_support_by_place,
                     names=catalog_pairs,
+                    extra_support=request_text,
                 )
-                cleaned = (
-                    cleaned.replace(NO_DATA_ANSWER, "")
-                    .replace(FIGURE_NOTE, "")
-                    .replace(CLAIM_NOTE, "")
-                    .strip()
-                )
+                cleaned = _strip_grounding_notes(cleaned)
                 act["description"] = cleaned or str(act.get("title") or "")
     return updated
 
@@ -3059,27 +3284,15 @@ def _scrub_itinerary_options(
     options: list[AIItineraryOption],
     destinations: list[Destination],
     request_text: str = "",
+    accommodations: list[Any] | None = None,
+    transportations: list[Any] | None = None,
 ) -> list[AIItineraryOption]:
     """Scrub free-text itinerary fields against catalog facts so tips/notes cannot hallucinate."""
     names = [(d.destination_id, d.name) for d in destinations]
     name_by_id = {d.destination_id: d.name for d in destinations}
     support_by_place = {
-        d.destination_id: " ".join(
-            str(v)
-            for v in (
-                d.name,
-                d.category,
-                d.location,
-                getattr(d, "district", None),
-                getattr(d, "operating_hours", None),
-                (
-                    f"₱{getattr(d, 'entrance_fee')}"
-                    if isinstance(getattr(d, "entrance_fee", None), (int, float, Decimal))
-                    else getattr(d, "entrance_fee", None)
-                ),
-                getattr(d, "description", None),
-            )
-            if v is not None
+        d.destination_id: _destination_support_text(
+            d, accommodations=accommodations, transportations=transportations,
         )
         for d in destinations
     }
@@ -3109,12 +3322,7 @@ def _scrub_itinerary_options(
             names=names,
             extra_support=request_text,
         )
-        cleaned = (
-            cleaned.replace(NO_DATA_ANSWER, "")
-            .replace(FIGURE_NOTE, "")
-            .replace(CLAIM_NOTE, "")
-            .strip()
-        )
+        cleaned = _strip_grounding_notes(cleaned)
         return cleaned or None
 
     cleaned_options: list[AIItineraryOption] = []

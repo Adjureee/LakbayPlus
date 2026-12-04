@@ -194,3 +194,123 @@ def test_the_travelers_own_budget_is_not_flagged(client, monkeypatch) -> None:
     })
     body = _chat(client, "600", reply, use_rag=False)
     assert "₱600" in body["chat_response"]
+
+
+def test_planning_chat_preserves_picked_destination_fees_hours_and_preview_totals(
+    client, monkeypatch,
+) -> None:
+    configure_ai(monkeypatch)
+    admin = admin_headers(client)
+    eden = create_destination(
+        client,
+        headers=admin,
+        name="Eden Nature Park",
+        district="Toril",
+        lat=7.0321,
+        lng=125.4391,
+        entrance_fee="PHP 350",
+        overnight_fee="₱1,200",
+        estimated_cost="650.00",
+        operating_hours="8:00 AM - 5:00 PM",
+    )
+    eagle = create_destination(
+        client,
+        headers=admin,
+        name="Philippine Eagle Center",
+        district="Calinan",
+        lat=7.1890,
+        lng=125.4150,
+        entrance_fee="PHP 150",
+        estimated_cost="400.00",
+        operating_hours="8:00 AM - 4:00 PM",
+    )
+    state = {
+        "origin": {"label": "Davao City", "lat": 7.0731, "lng": 125.6128},
+        "destination_ids": [eden["destination_id"], eagle["destination_id"]],
+        "day_count": 2,
+        "night_count": 1,
+        "traveler_count": 1,
+        "total_budget": 5000,
+        "return_to_origin": False,
+        "selected_transport_option_ids": ["mode:personal_vehicle"],
+        "route_preferences": {"optimize_order": False},
+    }
+    headers = user_headers(client)
+    preview_resp = client.post(
+        "/api/v1/planning/preview",
+        headers=headers,
+        json={"input_revision": 0, "state": state},
+    )
+    assert preview_resp.status_code == 200, preview_resp.text
+    preview_data = preview_resp.json()
+    summary = preview_data["route"]["summary"]
+    assert summary is not None
+    total_km = summary["total_distance_km"]
+    total_mins = summary["total_duration_minutes"]
+    subtotal = preview_data["budget"]["priced_subtotal"]
+
+    reply = json.dumps({
+        "chat_response": (
+            f"Eden Nature Park charges ₱350 entrance (₱1,200 overnight, ~₱650 est.) "
+            f"and is open 8:00 AM to 5:00 PM. "
+            f"Philippine Eagle Center opens 8:00 AM to 4:00 PM with ₱150 entry. "
+            f"Your {total_km} km route takes {total_mins} minutes with a ₱{subtotal} catalog subtotal."
+        ),
+        "state_updates": {},
+        "intent": "plan_trip",
+    })
+    fake = FakeGroqClient([reply])
+    client.app.dependency_overrides[get_groq_client] = lambda: fake
+    resp = client.post(
+        "/api/v1/ai/chat",
+        headers=headers,
+        json={"message": "Show fees, hours and route time for my chosen places", "planning_state": state},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    text = body["chat_response"]
+    assert FIGURE_NOTE not in text
+    assert NO_DATA_ANSWER not in text
+    assert "₱350" in text
+    assert "₱1,200" in text
+    assert "₱650" in text
+    assert "8:00 AM to 5:00 PM" in text
+    assert f"{total_km} km" in text
+    assert f"{total_mins} minutes" in text
+
+    sent_payload = json.loads(fake.calls[0]["messages"][-1]["content"])
+    picked_by_id = {item["destination_id"]: item for item in sent_payload["picked_places"]}
+    assert picked_by_id[eden["destination_id"]]["entrance_fee"] == "PHP 350"
+    assert picked_by_id[eden["destination_id"]]["overnight_fee"] == "₱1,200"
+    assert picked_by_id[eden["destination_id"]]["operating_hours"] == "8:00 AM - 5:00 PM"
+
+
+def test_planning_chat_still_drops_unconfirmed_price_for_picked_place(
+    client, monkeypatch,
+) -> None:
+    configure_ai(monkeypatch)
+    eden = create_destination(
+        client,
+        headers=admin_headers(client),
+        name="Eden Nature Park",
+        lat=7.0321,
+        lng=125.4391,
+        entrance_fee="PHP 350",
+        estimated_cost="650.00",
+        operating_hours="8:00 AM - 5:00 PM",
+    )
+    state = {
+        "origin": {"label": "Davao City", "lat": 7.0731, "lng": 125.6128},
+        "destination_ids": [eden["destination_id"]],
+        "day_count": 1,
+        "traveler_count": 1,
+    }
+    reply = json.dumps({
+        "chat_response": "Eden Nature Park costs ₱9,999 per person. Bring water.",
+        "state_updates": {},
+        "intent": "question",
+    })
+    body = _chat(client, "How much is Eden Nature Park?", reply, state=state)
+    assert "₱9,999" not in body["chat_response"]
+    assert "Bring water." in body["chat_response"]
+    assert FIGURE_NOTE in body["chat_response"]

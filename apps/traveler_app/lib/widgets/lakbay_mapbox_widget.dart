@@ -88,6 +88,9 @@ class LakbayMapboxMap extends StatefulWidget {
   /// Live GPS fix drawn as a moving dot with heading and accuracy circle.
   final LivePosition? livePosition;
 
+  /// Optional walked/driven GPS breadcrumb path drawn behind [livePosition].
+  final List<GeoPoint> liveBreadcrumb;
+
   /// Keep the camera centered on [livePosition]. Panning the map turns it off
   /// through [onFollowUserChanged].
   final bool followUser;
@@ -132,6 +135,7 @@ class LakbayMapboxMap extends StatefulWidget {
     this.routeNotice,
     this.markers = const [],
     this.livePosition,
+    this.liveBreadcrumb = const [],
     this.followUser = false,
     this.onFollowUserChanged,
     this.selectedMarkerId,
@@ -174,6 +178,10 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
 
   late AnimationController _cameraAnimController;
   late AnimationController _pulseController;
+  late AnimationController _liveDotAnimController;
+  LivePosition? _fromLivePos;
+  LivePosition? _toLivePos;
+  LivePosition? _renderedLivePos;
   late RouteTrail _trail;
   late RouteTrailController _trailController;
   bool _trailInitializedDeps = false;
@@ -323,6 +331,42 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
       vsync: this,
       duration: const Duration(milliseconds: 1600),
     )..repeat();
+
+    _toLivePos = widget.livePosition;
+    _renderedLivePos = widget.livePosition;
+    _liveDotAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 450),
+    )..addListener(_onLiveDotTick);
+  }
+
+  void _onLiveDotTick() {
+    final from = _fromLivePos;
+    final to = _toLivePos;
+    if (to == null) return;
+    if (from == null) {
+      setState(() => _renderedLivePos = to);
+      return;
+    }
+    final t = Curves.easeOutCubic.transform(_liveDotAnimController.value);
+    double? heading = to.headingDegrees ?? from.headingDegrees;
+    if (from.headingDegrees != null && to.headingDegrees != null) {
+      var diff = (to.headingDegrees! - from.headingDegrees!) % 360.0;
+      if (diff > 180.0) diff -= 360.0;
+      if (diff < -180.0) diff += 360.0;
+      heading = (from.headingDegrees! + diff * t + 360.0) % 360.0;
+    }
+    setState(() {
+      _renderedLivePos = LivePosition(
+        lat: from.lat + (to.lat - from.lat) * t,
+        lng: from.lng + (to.lng - from.lng) * t,
+        accuracyMeters:
+            from.accuracyMeters + (to.accuracyMeters - from.accuracyMeters) * t,
+        headingDegrees: heading,
+        speedMetersPerSecond: to.speedMetersPerSecond,
+        timestamp: to.timestamp,
+      );
+    });
   }
 
   @override
@@ -366,13 +410,27 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     }
     final live = widget.livePosition;
     final followJustEnabled = widget.followUser && !oldWidget.followUser;
+    if (live != oldWidget.livePosition) {
+      if (live == null) {
+        _fromLivePos = null;
+        _toLivePos = null;
+        _renderedLivePos = null;
+      } else {
+        _fromLivePos = _renderedLivePos ?? oldWidget.livePosition ?? live;
+        _toLivePos = live;
+        _liveDotAnimController.forward(from: 0);
+      }
+    }
     if (live != null &&
         widget.followUser &&
         (followJustEnabled ||
             live.lat != oldWidget.livePosition?.lat ||
             live.lng != oldWidget.livePosition?.lng)) {
-      flyTo(live.lat, live.lng,
-          zoom: followJustEnabled ? math.max(_zoom, 15.0) : _zoom);
+      flyTo(
+        live.lat - (widget.followUser ? widget.followLatOffset : 0.0),
+        live.lng,
+        zoom: followJustEnabled ? math.max(_zoom, 15.0) : _zoom,
+      );
     }
 
     final disableSystemAnim = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -489,6 +547,8 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     _trailController.removeListener(_onTrailTick);
     _trailController.dispose();
     _pulseController.dispose();
+    _liveDotAnimController.removeListener(_onLiveDotTick);
+    _liveDotAnimController.dispose();
     super.dispose();
   }
 
@@ -1086,9 +1146,21 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                     ),
                   ),
 
-                // 5b. Live GPS position: accuracy circle, dot, heading arrow.
-                if (widget.livePosition != null)
-                  _buildLivePositionLayer(widget.livePosition!, size),
+                // 5b. Live GPS breadcrumb + position: accuracy circle, pulse halo, dot, heading cone.
+                if (widget.liveBreadcrumb.length >= 2)
+                  IgnorePointer(
+                    child: CustomPaint(
+                      size: size,
+                      painter: _LiveBreadcrumbPainter(
+                        points: [
+                          for (final p in widget.liveBreadcrumb)
+                            _latLngToViewportOffset(p.lat, p.lng, size),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_renderedLivePos != null)
+                  _buildLivePositionLayer(_renderedLivePos!, size),
 
                 // 5c. Top-Right Route Loading / Error Retry Status Pill
                 if (widget.isLoadingRoute || widget.routeError != null)
@@ -1130,6 +1202,9 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                             tooltip: widget.followUser
                                 ? 'Stop Following Me'
                                 : 'Follow My Location',
+                            activeColor: widget.followUser
+                                ? const Color(0xFF1A73E8)
+                                : null,
                             onTap: () => widget.onFollowUserChanged!
                                 .call(!widget.followUser),
                           ),
@@ -1450,7 +1525,31 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          for (final d in dayNums.take(4))
+          if (widget.travelMode == 'public_transport')
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 12,
+                  height: 3.5,
+                  decoration: BoxDecoration(
+                    color: LakbayColors.cocoaOrange,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Text(
+                  'Transit',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            )
+          else
+            for (final d in dayNums.take(4))
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2231,24 +2330,29 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
         (live.accuracyMeters / metersPerPixel).clamp(0.0, 400.0);
     const liveBlue = Color(0xFF1A73E8);
     return IgnorePointer(
-      child: CustomPaint(
-        size: size,
-        painter: _LivePositionPainter(
-          center: center,
-          accuracyRadius: accuracyRadius,
-          headingRadians: live.headingDegrees == null
-              ? null
-              : live.headingDegrees! * math.pi / 180,
-          color: liveBlue,
+      child: AnimatedBuilder(
+        animation: _pulseController,
+        builder: (_, _) => CustomPaint(
+          size: size,
+          painter: _LivePositionPainter(
+            center: center,
+            accuracyRadius: accuracyRadius,
+            headingRadians: live.headingDegrees == null
+                ? null
+                : live.headingDegrees! * math.pi / 180,
+            pulseValue: _pulseController.value,
+            color: liveBlue,
+          ),
         ),
       ),
     );
   }
 
-  /// Satellite and recenter, the only two controls the Discover map needs.
+  /// Satellite and Google-Maps follow/recenter controls for compact map overlays.
   Widget _buildCompactCornerCluster() {
     final satellite =
         widget.repo.activeMapStyle == MapboxStylePreset.satelliteStreets;
+    final hasLive = _renderedLivePos != null || widget.repo.hasUserLocation;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -2266,13 +2370,28 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
         ),
         const SizedBox(height: 6),
         _buildMapIconButton(
-          icon: Icons.my_location_rounded,
-          tooltip: 'Recenter',
+          icon: widget.followUser
+              ? Icons.navigation_rounded
+              : (hasLive ? Icons.my_location_rounded : Icons.location_searching_rounded),
+          tooltip: widget.followUser
+              ? 'Following your live location'
+              : 'Follow my live location',
+          activeColor: widget.followUser ? const Color(0xFF1A73E8) : null,
           onTap: () {
-            final lat = widget.repo.userLat;
-            final lng = widget.repo.userLng;
-            if (widget.repo.hasUserLocation && lat != null && lng != null) {
-              flyTo(lat, lng, zoom: math.max(_zoom, 10.6));
+            if (widget.onFollowUserChanged != null && hasLive) {
+              final nextFollow = !widget.followUser;
+              widget.onFollowUserChanged!(nextFollow);
+              final lat = _renderedLivePos?.lat ?? widget.repo.userLat;
+              final lng = _renderedLivePos?.lng ?? widget.repo.userLng;
+              if (nextFollow && lat != null && lng != null) {
+                flyTo(lat, lng, zoom: math.max(_zoom, 15.0));
+              }
+              return;
+            }
+            final lat = _renderedLivePos?.lat ?? widget.repo.userLat;
+            final lng = _renderedLivePos?.lng ?? widget.repo.userLng;
+            if (hasLive && lat != null && lng != null) {
+              flyTo(lat, lng, zoom: math.max(_zoom, 13.5));
             } else {
               fitBounds();
             }
@@ -2286,9 +2405,10 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
+    Color? activeColor,
   }) {
     return Material(
-      color: Colors.black.withValues(alpha: 0.72),
+      color: activeColor ?? Colors.black.withValues(alpha: 0.72),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
@@ -2331,21 +2451,68 @@ class _PinTrianglePainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
+class _LiveBreadcrumbPainter extends CustomPainter {
+  final List<Offset> points;
+
+  const _LiveBreadcrumbPainter({required this.points});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      path.lineTo(points[i].dx, points[i].dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF1A73E8).withValues(alpha: 0.78)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiveBreadcrumbPainter oldDelegate) =>
+      oldDelegate.points != points;
+}
+
 class _LivePositionPainter extends CustomPainter {
   final Offset center;
   final double accuracyRadius;
   final double? headingRadians;
+  final double pulseValue;
   final Color color;
 
   const _LivePositionPainter({
     required this.center,
     required this.accuracyRadius,
     required this.headingRadians,
+    this.pulseValue = 0.0,
     required this.color,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Subtle pulsing GPS halo so live location feels alive like Google Maps.
+    final haloRadius = 14.0 + (pulseValue * 14.0);
+    final haloAlpha = ((1.0 - pulseValue) * 0.28).clamp(0.0, 0.28);
+    canvas.drawCircle(
+      center,
+      haloRadius,
+      Paint()..color = color.withValues(alpha: haloAlpha),
+    );
     if (accuracyRadius > 10) {
       canvas.drawCircle(
           center, accuracyRadius, Paint()..color = color.withValues(alpha: 0.12));
@@ -2364,7 +2531,7 @@ class _LivePositionPainter extends CustomPainter {
       final cone = Path()
         ..moveTo(center.dx, center.dy)
         ..arcTo(
-          Rect.fromCircle(center: center, radius: 30),
+          Rect.fromCircle(center: center, radius: 32),
           heading - math.pi / 2 - 0.45,
           0.9,
           false,
@@ -2374,11 +2541,18 @@ class _LivePositionPainter extends CustomPainter {
         cone,
         Paint()
           ..shader = RadialGradient(colors: [
-            color.withValues(alpha: 0.55),
+            color.withValues(alpha: 0.6),
             color.withValues(alpha: 0.0),
-          ]).createShader(Rect.fromCircle(center: center, radius: 30)),
+          ]).createShader(Rect.fromCircle(center: center, radius: 32)),
       );
     }
+    canvas.drawCircle(
+      center,
+      11.5,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.18)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
     canvas.drawCircle(center, 11, Paint()..color = Colors.white);
     canvas.drawCircle(center, 8, Paint()..color = color);
   }
@@ -2387,7 +2561,8 @@ class _LivePositionPainter extends CustomPainter {
   bool shouldRepaint(covariant _LivePositionPainter oldDelegate) =>
       oldDelegate.center != center ||
       oldDelegate.accuracyRadius != accuracyRadius ||
-      oldDelegate.headingRadians != headingRadians;
+      oldDelegate.headingRadians != headingRadians ||
+      oldDelegate.pulseValue != pulseValue;
 }
 
 /// Stop-order connectors shown when no road route is available. Thin, grey

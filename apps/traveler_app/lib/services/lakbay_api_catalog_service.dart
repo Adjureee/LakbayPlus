@@ -1617,16 +1617,26 @@ class LakbayApiCatalogService {
         if (seg.toGeometry() != null) seg.toGeometry()!,
     ];
 
-    // Only provider road geometry counts as a route. Estimated responses
-    // (Haversine) have no polyline; joining their stops would draw a line
-    // straight across the sea, so leave the geometry empty instead.
+    // Only provider road geometry counts as a route. Estimated Haversine / stored
+    // corridor fallbacks have no street polyline; however public_transport returns
+    // real street geometry while keeping top-level is_estimated=true for schedule times.
+    final provider = (decoded['route_provider'] ?? 'osrm').toString();
+    final isRealRouter =
+        provider != 'haversine' &&
+        provider != 'none' &&
+        provider != 'stored_transportation_estimate';
+    final hasRoutedSegment = segments.any((seg) => !seg.isEstimated);
+    final hasEstimatedSegment = segments.any((seg) => seg.isEstimated);
     var decodedPts =
-        encodedPolyline.isNotEmpty && decoded['is_estimated'] != true
+        encodedPolyline.isNotEmpty &&
+                !hasEstimatedSegment &&
+                (decoded['is_estimated'] != true ||
+                    hasRoutedSegment ||
+                    isRealRouter)
             ? decodePolyline5(encodedPolyline)
             : const <GeoPoint>[];
     if (decodedPts.isEmpty &&
-        decoded['is_estimated'] != true &&
-        segments.isNotEmpty) {
+        hasRoutedSegment) {
       decodedPts = [
         for (final seg in segments)
           if (!seg.isEstimated) ...seg.points,

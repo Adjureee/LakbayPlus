@@ -921,8 +921,9 @@ class RouteTrailPainter extends CustomPainter {
           : RouteTrail.trimmedPath(fullPath, legProgress);
       final isDimmed = highlightedDayNumber != null &&
           leg.dayNumber != highlightedDayNumber;
-      final rawColor =
-          RouteTrail.colorForDay(leg.dayNumber, leg.mode, isDark: isDark);
+      final rawColor = (isPublicTransit && leg.mode == RouteTrailMode.road)
+          ? const Color(0xFFD66F29)
+          : RouteTrail.colorForDay(leg.dayNumber, leg.mode, isDark: isDark);
       final legColor =
           isDimmed ? rawColor.withValues(alpha: 0.24) : rawColor;
 

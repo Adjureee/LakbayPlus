@@ -163,12 +163,20 @@ class RouteService:
                     dur = round(leg.duration_minutes * 1.35) if not leg.is_estimated else leg.duration_minutes
                     total_min += dur
                     scaled_legs.append(leg.model_copy(update={"duration_minutes": dur}))
+                segments = list(road_resp.segments)
+                if not segments and len(road_results) == 1:
+                    segments, _ = build_road_run_segments(
+                        stops,
+                        road_results[0],
+                        emit_when_plain=True,
+                    )
                 transit_resp = road_resp.model_copy(
                     update={
                         "travel_mode": "public_transport",
                         "is_estimated": True,
                         "total_duration_minutes": total_min,
                         "legs": scaled_legs,
+                        "segments": segments,
                     }
                 )
                 return self._apply_traffic_metadata(

@@ -363,3 +363,136 @@ def test_strip_missing_catalog_claims_prevents_sky_deck_auto_add_contradiction()
     cleaned = strip_missing_catalog_claims(llm_reply)
     assert "don't have a record" not in cleaned.lower()
     assert "How many people are joining?" in cleaned
+
+
+def test_ground_trip_draft_preserves_estimated_cost_overnight_fee_and_budget() -> None:
+    from decimal import Decimal
+    from app.features.ai.grounding import FIGURE_NOTE, NO_DATA_ANSWER
+
+    dest_a = SimpleNamespace(
+        destination_id=1,
+        name="Eden Nature Park",
+        category="nature",
+        location="Toril, Davao City",
+        district="Toril",
+        lat=7.0321,
+        lng=125.4391,
+        island_group="mainland",
+        stay_duration_type="half_day",
+        operating_hours="8:00 AM - 5:00 PM",
+        entrance_fee=None,
+        overnight_fee="₱1,800",
+        estimated_cost=Decimal("650.00"),
+        estimated_travel_time="45 minutes from downtown",
+        how_to_get_there=None,
+        travel_notes=None,
+        description="Mountain resort.",
+    )
+    draft = {
+        "reply": (
+            "Your ₱5,000 budget fits Eden Nature Park (~₱650 day estimate, ₱1,800 overnight, "
+            "open 8:00 AM - 5:00 PM, about 45 minutes from downtown). "
+            "A VIP helicopter transfer costs ₱9,999."
+        ),
+        "should_create_itinerary": True,
+        "days": [
+            {
+                "day": 1,
+                "title": "Day 1",
+                "summary": "Toril",
+                "activities": [
+                    {
+                        "time": "09:00 AM",
+                        "title": "Eden Nature Park",
+                        "description": "Day pass estimate is ₱650 and overnight rooms start at ₱1,800.",
+                        "destination_id": 1,
+                        "category": "sightseeing",
+                    },
+                ],
+            }
+        ],
+    }
+    grounded = _ground_trip_draft(
+        draft, [dest_a], request_text="Plan a 2-day Davao trip under ₱5,000",
+    )
+    assert FIGURE_NOTE not in grounded["reply"]
+    assert NO_DATA_ANSWER not in grounded["reply"]
+    assert "₱5,000" in grounded["reply"]
+    assert "₱650" in grounded["reply"]
+    assert "₱1,800" in grounded["reply"]
+    assert "45 minutes" in grounded["reply"]
+    assert "₱9,999" not in grounded["reply"]
+    assert "₱650" in grounded["days"][0]["activities"][0]["description"]
+
+
+def test_audit_catalog_gaps_counts_missing_fields() -> None:
+    from decimal import Decimal
+    from scripts.audit_catalog_gaps import compute_catalog_gap_report
+
+    destinations = [
+        SimpleNamespace(
+            destination_id=1, name="Spot A", category="park", is_active=True,
+            lat=7.0, lng=125.5, operating_hours="8 AM - 5 PM",
+            entrance_fee="₱100", overnight_fee=None, estimated_cost=Decimal("200"),
+            how_to_get_there="Take bus", estimated_travel_time="30 mins",
+            typical_visit_min_minutes=90,
+        ),
+        SimpleNamespace(
+            destination_id=2, name="Spot B", category="beach", is_active=True,
+            lat=7.1, lng=125.6, operating_hours=None,
+            entrance_fee=None, overnight_fee=None, estimated_cost=Decimal("0"),
+            how_to_get_there=None, estimated_travel_time=None,
+            typical_visit_min_minutes=None,
+        ),
+    ]
+    report = compute_catalog_gap_report(
+        destinations=destinations,
+        accommodation_rows=[],
+        transportation_rows=[SimpleNamespace(destination_id=1, is_available=True)],
+        price_dest_ids=set(),
+        activity_dest_ids=set(),
+        hours_dest_ids=set(),
+    )
+    assert report["counts"]["active_destinations"] == 2
+    assert report["counts"]["with_any_cost"] == 1
+    assert [row["id"] for row in report["missing_fee_and_cost"]] == [2]
+    assert [row["id"] for row in report["missing_hours"]] == [2]
+    assert [row["id"] for row in report["missing_transport"]] == [2]
+
+
+def test_backfill_catalog_gaps_corridors_and_non_clobbering_patches() -> None:
+    from decimal import Decimal
+    from scripts.backfill_catalog_gaps import (
+        DESTINATION_FIELD_PATCHES,
+        _apply_patch_to_destination,
+        derive_corridor_transportation,
+        load_regional_routes,
+    )
+
+    routes = load_regional_routes()
+    samal = SimpleNamespace(
+        destination_id=85,
+        name="Hagimit Falls",
+        district="Davao del Norte",
+        location="Peñaplata, Island Garden City of Samal",
+        island_group="samal",
+    )
+    corridor = derive_corridor_transportation(samal, routes)
+    assert corridor is not None
+    assert corridor["transport_mode"] == "public_transport"
+    assert corridor["price"] == Decimal("20")
+    assert corridor["charging_unit"] == "per_person"
+
+    dest_35 = SimpleNamespace(
+        destination_id=35,
+        name="Bukid Amara",
+        entrance_fee="Existing custom rate",
+        overnight_fee=None,
+        estimated_cost=Decimal("0"),
+        operating_hours="Mo-Su 08:00-17:30",
+        open_24_hours=False,
+    )
+    changed = _apply_patch_to_destination(dest_35, DESTINATION_FIELD_PATCHES[35])
+    assert dest_35.entrance_fee == "Existing custom rate"  # Never clobber existing
+    assert dest_35.estimated_cost == Decimal("150.00")
+    assert changed == ["estimated_cost"]

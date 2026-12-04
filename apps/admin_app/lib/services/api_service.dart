@@ -52,6 +52,7 @@ class ApiService {
     void Function(double progress)? onProgress,
     bool authenticated = true,
     bool retryOnUnauthorized = true,
+    Duration? timeout,
   }) async {
     final headers = <String, String>{'Accept': 'application/json'};
     if (data != null) headers['Content-Type'] = 'application/json';
@@ -76,7 +77,7 @@ class ApiService {
       };
       // Media uploads go on to Cloudinary from the API, so allow longer.
       final response = await request.timeout(
-        Duration(seconds: file != null ? 120 : 20),
+        timeout ?? Duration(seconds: file != null ? 120 : 20),
       );
       if (response.statusCode == 401 && authenticated && retryOnUnauthorized) {
         final refreshed = await _refreshAccess();
@@ -748,6 +749,48 @@ class ApiService {
     }
     return _list(res);
   }
+
+  Future<Map<String, dynamic>> getCatalogSyncStatus() async =>
+      _object(await _request('GET', '/admin/catalog-sync'));
+
+  Future<Map<String, dynamic>> updateCatalogSyncPolicy({
+    int? syncIntervalDays,
+    bool? serpapiEnabled,
+    bool? osmEnabled,
+    int? maxCallsPerRun,
+    int? maxPriceDeltaPct,
+  }) async => _object(
+    await _request(
+      'PATCH',
+      '/admin/catalog-sync',
+      data: <String, dynamic>{
+        if (syncIntervalDays != null) 'sync_interval_days': syncIntervalDays,
+        if (serpapiEnabled != null) 'serpapi_enabled': serpapiEnabled,
+        if (osmEnabled != null) 'osm_enabled': osmEnabled,
+        if (maxCallsPerRun != null) 'max_calls_per_run': maxCallsPerRun,
+        if (maxPriceDeltaPct != null) 'max_price_delta_pct': maxPriceDeltaPct,
+      },
+    ),
+  );
+
+  Future<Map<String, dynamic>> runCatalogSync({
+    bool dryRun = false,
+    bool force = false,
+    String source = 'all',
+    int? maxCalls,
+  }) async => _object(
+    await _request(
+      'POST',
+      '/admin/catalog-sync/run',
+      timeout: const Duration(seconds: 90),
+      data: <String, dynamic>{
+        'dry_run': dryRun,
+        'force': force,
+        'source': source,
+        if (maxCalls != null) 'max_calls': maxCalls,
+      },
+    ),
+  );
 
   void close() => _client.close();
 }

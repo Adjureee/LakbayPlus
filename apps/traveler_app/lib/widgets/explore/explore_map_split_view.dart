@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/travel_models.dart';
+import '../../services/location_service.dart';
 import '../../services/mapbox_service.dart';
 import '../../services/travel_repository.dart';
 import '../../services/trip_itinerary_controller.dart';
@@ -43,9 +44,47 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
   String _districtFilter = 'All';
   String _budgetFilter = 'All'; // All | Free | Budget (<₱500) | Premium
   bool _showMobileSheet = false;
+  bool _followUser = false;
+  bool _liveTracking = false;
+  LivePosition? _lastLivePos;
+  final List<GeoPoint> _liveBreadcrumb = [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.repo.addListener(_onRepoLiveChanged);
+    widget.repo.startLiveTracking().then((started) {
+      if (!started) return;
+      if (!mounted) {
+        widget.repo.stopLiveTracking();
+        return;
+      }
+      setState(() => _liveTracking = true);
+    });
+  }
+
+  void _onRepoLiveChanged() {
+    if (!mounted) return;
+    final pos = widget.repo.livePosition;
+    if (identical(pos, _lastLivePos)) return;
+    _lastLivePos = pos;
+    if (pos != null) {
+      final last = _liveBreadcrumb.isEmpty ? null : _liveBreadcrumb.last;
+      if (last == null ||
+          MapboxService.haversineKm(last.lat, last.lng, pos.lat, pos.lng) *
+                  1000.0 >=
+              4.0) {
+        _liveBreadcrumb.add(GeoPoint(lat: pos.lat, lng: pos.lng));
+        if (_liveBreadcrumb.length > 250) _liveBreadcrumb.removeAt(0);
+      }
+    }
+    setState(() {});
+  }
 
   @override
   void dispose() {
+    widget.repo.removeListener(_onRepoLiveChanged);
+    if (_liveTracking) widget.repo.stopLiveTracking();
     _carouselController.dispose();
     _desktopListController.dispose();
     super.dispose();
@@ -369,12 +408,17 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       initialLng: startLng,
       initialZoom: activePlace != null ? 10.2 : 8.5,
       markers: markers,
+      livePosition: widget.repo.livePosition,
+      liveBreadcrumb: _liveBreadcrumb,
+      followUser: _followUser,
+      onFollowUserChanged: (follow) => setState(() => _followUser = follow),
       selectedMarkerId: activePlace?.id,
       controlsBottomOffset: 168,
       compactControls: true,
       pinStyle: LakbayPinStyle.dots,
       animateRoute: false,
       onMarkerTap: (m) {
+        if (_followUser) setState(() => _followUser = false);
         final targetId = m.id.startsWith('cluster:')
             ? m.id.substring('cluster:'.length)
             : m.id;

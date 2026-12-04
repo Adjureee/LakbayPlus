@@ -124,6 +124,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
   RouteProjection? _progress;
   int _reachedDays = 0;
   final OffRouteDetector _offRoute = OffRouteDetector();
+  final List<GeoPoint> _liveBreadcrumb = [];
 
   @override
   void initState() {
@@ -142,7 +143,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       _loadRoadRoute(optimize: false);
     }
     widget.repo.addListener(_onRepoChanged);
-    widget.repo.startLiveTracking().then((started) {
+    widget.repo.startLiveTracking(navigation: true).then((started) {
       if (!started) return;
       if (!mounted) {
         widget.repo.stopLiveTracking();
@@ -160,12 +161,15 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     final route = _backendRoute;
     if (route == null) return const [];
     if (route.segments.isNotEmpty) {
-      if (route.isEstimated) return const [];
-      return [
+      final routed = [
         for (final segment in route.segments)
           if (!segment.isEstimated) ...segment.points,
       ];
+      if (routed.isNotEmpty) return routed;
+      if (route.isEstimated) return const [];
+      return const [];
     }
+    if (route.isEstimated && route.geometryPoints.isEmpty) return const [];
     return route.geometryPoints;
   }
 
@@ -214,6 +218,14 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     final fix = widget.repo.livePosition;
     if (fix == null || identical(fix, _lastHandledFix)) return;
     _lastHandledFix = fix;
+    final prevPt = _liveBreadcrumb.isEmpty ? null : _liveBreadcrumb.last;
+    if (prevPt == null ||
+        MapboxService.haversineKm(prevPt.lat, prevPt.lng, fix.lat, fix.lng) *
+                1000.0 >=
+            4.0) {
+      _liveBreadcrumb.add(GeoPoint(lat: fix.lat, lng: fix.lng));
+      if (_liveBreadcrumb.length > 250) _liveBreadcrumb.removeAt(0);
+    }
 
     final days = _activeTrip.days;
     final arrived = detectArrival(
@@ -1215,6 +1227,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       trailNotice: trailData.notice,
       markers: allMarkers,
       livePosition: widget.repo.livePosition,
+      liveBreadcrumb: _liveBreadcrumb,
       followUser: _followUser,
       onFollowUserChanged: (follow) => setState(() => _followUser = follow),
       selectedMarkerId: _selectedMarkerId,
@@ -2570,11 +2583,13 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                         color: LakbayColors.cocoaOrange.withValues(alpha: 0.22),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Text(
-                        'Estimated transit corridor',
+                      child: Text(
+                        _followableRoute.isNotEmpty
+                            ? 'Public transit route'
+                            : 'Estimated transit corridor',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,

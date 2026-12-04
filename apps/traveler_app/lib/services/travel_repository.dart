@@ -317,11 +317,30 @@ class TravelRepository extends ChangeNotifier {
 
   void _onLivePosition(LivePosition position) {
     if (!locationSharingEnabled) return;
-    _livePosition = position;
+    final prev = _livePosition;
+    var resolved = position;
+    if (resolved.headingDegrees == null && prev != null) {
+      final movedMeters =
+          MapboxService.haversineKm(prev.lat, prev.lng, resolved.lat, resolved.lng) *
+              1000.0;
+      if (movedMeters >= 3.0) {
+        resolved = resolved.copyWith(
+          headingDegrees: LivePosition.bearingDegreesBetween(
+            prev.lat,
+            prev.lng,
+            resolved.lat,
+            resolved.lng,
+          ),
+        );
+      } else if (prev.headingDegrees != null) {
+        resolved = resolved.copyWith(headingDegrees: prev.headingDegrees);
+      }
+    }
+    _livePosition = resolved;
     // Routing uses the freshest position as its origin. Not persisted per fix;
     // the next regular save stores the last one.
-    _userLat = position.lat;
-    _userLng = position.lng;
+    _userLat = resolved.lat;
+    _userLng = resolved.lng;
     notifyListeners();
   }
   String temperatureUnit = 'C'; // 'C' or 'F'
