@@ -647,4 +647,94 @@ void main() {
     expect(repo.chatMessages.last.recommendedPlaces.map((p) => p.name),
         ['Hidden Test Falls']);
   });
+
+  test('aiChat retries transparently on short <= 8s 429 responses', () async {
+    var calls = 0;
+    final recordedWaits = <int>[];
+    final recordedDelays = <Duration>[];
+    final catalog = LakbayApiCatalogService(
+      baseUrlOverride: 'https://api.lakbay.test/api/v1',
+      client: MockClient((request) async {
+        calls++;
+        if (calls == 1) {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'groq_rate_limit_exceeded',
+                'message': 'Busy',
+                'details': {'retry_after_seconds': 5},
+              },
+            }),
+            429,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'chat_response': 'Recovered seamlessly!',
+            'model_id': 'gemini-3.5-flash-lite',
+            'ai_generation_run_id': 7,
+          }),
+          200,
+        );
+      }),
+    );
+
+    final result = await catalog.aiChat(
+      null,
+      message: 'Show waterfalls',
+      onRateLimitRetry: recordedWaits.add,
+      retryDelay: (delay) async => recordedDelays.add(delay),
+    );
+
+    expect(calls, 2);
+    expect(recordedWaits, [5]);
+    expect(recordedDelays, [const Duration(seconds: 5)]);
+    expect(result, isA<AiChatSuccess>());
+    expect((result as AiChatSuccess).replyText, 'Recovered seamlessly!');
+  });
+
+  test('repository preserves retryAfterSeconds on longer 429 failures',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = TravelRepository(
+      apiCatalog: LakbayApiCatalogService(
+        baseUrlOverride: 'https://api.lakbay.test/api/v1',
+        client: MockClient((request) async {
+          final path = request.url.path.replaceFirst('/api/v1', '');
+          if (path == '/destinations/facets') {
+            return http.Response(jsonEncode(_facets), 200);
+          }
+          if (path == '/destinations') return http.Response('[]', 200);
+          if (path == '/ai/chat/guest') {
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'code': 'groq_rate_limit_exceeded',
+                  'message': 'Lakbay AI is busy right now.',
+                  'details': {'retry_after_seconds': 16},
+                },
+              }),
+              429,
+            );
+          }
+          return http.Response('{}', 200);
+        }),
+      ),
+      locationService: LocationService(
+        customFetcher: () async => const LocationResult(
+          granted: false,
+          statusMessage: 'Declined',
+        ),
+      ),
+    );
+    await repo.initialize();
+
+    await repo.sendChatMessage('Show waterfalls');
+
+    final last = repo.chatMessages.last;
+    expect(last.isError, isTrue);
+    expect(last.errorCode, 'groq_rate_limit_exceeded');
+    expect(last.retryAfterSeconds, 16);
+    expect(last.text, contains('16s'));
+  });
 }

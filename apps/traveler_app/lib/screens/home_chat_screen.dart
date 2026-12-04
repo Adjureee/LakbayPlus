@@ -204,6 +204,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   @override
   void dispose() {
     _undoTimer?.cancel();
+    _rateLimitCountdownTimer?.cancel();
     _scrollController.removeListener(_onChatScroll);
     widget.repo.chatNavHidden.value = false;
     _inputController.dispose();
@@ -864,6 +865,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         widget.repo.chatMessages.last.timeline != null;
     final latestAi =
         messages.where((m) => !m.isUser).lastOrNull;
+    _syncRateLimitCountdown(messages.lastOrNull);
     final hasInlineChosenCard = latestAi != null &&
         widget.repo.chatPickCount > 0 &&
         latestAi.timeline == null &&
@@ -1302,6 +1304,65 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   // under the drawer's dark overlay, where its Undo cannot be tapped).
   ({ChatSession session, int index})? _lastDeleted;
   Timer? _undoTimer;
+  Timer? _rateLimitCountdownTimer;
+  String? _countdownMessageId;
+  int _countdownRemaining = 0;
+  String? _cancelledCountdownMessageId;
+
+  void _cancelRateLimitCountdown({String? suppressMessageId}) {
+    _rateLimitCountdownTimer?.cancel();
+    _rateLimitCountdownTimer = null;
+    _countdownMessageId = null;
+    _countdownRemaining = 0;
+    if (suppressMessageId != null) {
+      _cancelledCountdownMessageId = suppressMessageId;
+    }
+  }
+
+  void _syncRateLimitCountdown(ChatMessage? latest) {
+    final eligible = latest != null &&
+        latest.isError &&
+        latest.retryText != null &&
+        (latest.retryAfterSeconds ?? 0) > 0 &&
+        latest.id != _cancelledCountdownMessageId &&
+        !widget.repo.isAiTyping;
+    if (!eligible) {
+      if (_rateLimitCountdownTimer != null || _countdownMessageId != null) {
+        _cancelRateLimitCountdown();
+      }
+      return;
+    }
+    if (_countdownMessageId == latest.id && _rateLimitCountdownTimer != null) {
+      return;
+    }
+    _rateLimitCountdownTimer?.cancel();
+    _countdownMessageId = latest.id;
+    _countdownRemaining = latest.retryAfterSeconds!.clamp(1, 120);
+    _rateLimitCountdownTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (_countdownRemaining <= 1) {
+          final target = latest;
+          timer.cancel();
+          setState(() {
+            _rateLimitCountdownTimer = null;
+            _countdownMessageId = null;
+            _countdownRemaining = 0;
+            _cancelledCountdownMessageId = target.id;
+          });
+          _retryChatError(target);
+          return;
+        }
+        setState(() {
+          _countdownRemaining -= 1;
+        });
+      },
+    );
+  }
 
   void _deleteChat(BuildContext context, ChatSession session) {
     final removed = widget.repo.deleteChatSession(session.id);
@@ -1592,7 +1653,47 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                       _showRemovePickSheet(context),
                                 ),
                             ],
-                            if (msg.retryText != null)
+                            if (msg.retryText != null &&
+                                _countdownMessageId == msg.id &&
+                                _countdownRemaining > 0) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  'Retrying automatically in ${_countdownRemaining}s...',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Retry now'),
+                                onPressed: () {
+                                  _cancelRateLimitCountdown(
+                                    suppressMessageId: msg.id,
+                                  );
+                                  _retryChatError(msg);
+                                },
+                              ),
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Cancel auto-retry'),
+                                onPressed: () => setState(
+                                  () => _cancelRateLimitCountdown(
+                                    suppressMessageId: msg.id,
+                                  ),
+                                ),
+                              ),
+                            ] else if (msg.retryText != null)
                               ActionChip(
                                 avatar: const Icon(
                                   Icons.refresh_rounded,

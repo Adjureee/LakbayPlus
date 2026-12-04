@@ -5956,6 +5956,7 @@ class TravelRepository extends ChangeNotifier {
     String retryText,
     String message, {
     String? errorCode,
+    int? retryAfterSeconds,
   }) {
     _aiTypingStatus = null;
     _chatMessages.add(
@@ -5967,6 +5968,7 @@ class TravelRepository extends ChangeNotifier {
         isError: true,
         retryText: retryText,
         errorCode: errorCode,
+        retryAfterSeconds: retryAfterSeconds,
       ),
     );
     _isAiTyping = false;
@@ -6109,12 +6111,23 @@ class TravelRepository extends ChangeNotifier {
         inputRevision: _planningRevision,
         language: _aiLanguage,
         isOnboarding: isOnboarding,
+        onRateLimitRetry: (waitSeconds) {
+          _aiTypingStatus =
+              'Lakbay AI is catching up. Trying again in ${waitSeconds}s...';
+          notifyListeners();
+        },
       );
       if (chatResult is! AiChatSuccess) {
-        final errorMsg = chatResult is AiChatFailure
-            ? chatResult.userFacingMessage()
+        final failure = chatResult is AiChatFailure ? chatResult : null;
+        final errorMsg = failure != null
+            ? failure.userFacingMessage()
             : "I couldn't reach Lakbay AI just now. Check your connection and try again.";
-        _addChatError(trimmed, errorMsg);
+        _addChatError(
+          trimmed,
+          errorMsg,
+          errorCode: failure?.code,
+          retryAfterSeconds: failure?.retryAfterSeconds,
+        );
         return;
       }
       final serverAi = chatResult;

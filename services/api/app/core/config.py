@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     guest_ai_requests_per_day: int = Field(default=40, ge=1, le=1000)
     guest_ai_global_requests_per_day: int = Field(default=1000, ge=1, le=100000)
     groq_max_tokens: int = Field(default=4096, ge=256, le=32768)
+    groq_chat_max_tokens: int = Field(default=1024, ge=256, le=8192)
     groq_itinerary_max_tokens: int = Field(default=6000, ge=256, le=32768)
     groq_user_requests_per_minute: int = Field(default=20, ge=1, le=120)
     # Daily AI requests per user, so one account cannot use up the shared free quotas.

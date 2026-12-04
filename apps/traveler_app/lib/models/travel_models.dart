@@ -1764,6 +1764,7 @@ class ChatMessage {
   final bool isError;
   final String? retryText;
   final String? errorCode;
+  final int? retryAfterSeconds;
 
   /// The detail the AI is asking for next (for example `activity_level`), so
   /// the answer buttons can show under the reply. Not saved: only the latest
@@ -1786,6 +1787,7 @@ class ChatMessage {
     this.isError = false,
     this.retryText,
     this.errorCode,
+    this.retryAfterSeconds,
     this.askNext,
     this.offerPriorities = false,
   });
@@ -1806,6 +1808,7 @@ class ChatMessage {
         if (isError) 'isError': true,
         if (retryText != null) 'retryText': retryText,
         if (errorCode != null) 'errorCode': errorCode,
+        if (retryAfterSeconds != null) 'retryAfterSeconds': retryAfterSeconds,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(

@@ -620,5 +620,98 @@ void main() {
         expect(find.text('Updated for 3 days!'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'rate-limit 429 shows live countdown and auto-resends cleanly at 0s',
+      (tester) async {
+        var chatCalls = 0;
+        final repo = TravelRepository(
+          apiCatalog: LakbayApiCatalogService(
+            baseUrlOverride: 'https://api.lakbay.test/api/v1',
+            client: MockClient((request) async {
+              final path = request.url.path.replaceFirst('/api/v1', '');
+              if (path == '/destinations/facets') {
+                return http.Response(
+                  jsonEncode({'total_places': 0, 'groups': []}),
+                  200,
+                );
+              }
+              if (path == '/destinations') return http.Response('[]', 200);
+              if (path == '/ai/chat/guest') {
+                chatCalls++;
+                if (chatCalls == 1) {
+                  return http.Response(
+                    jsonEncode({
+                      'error': {
+                        'code': 'groq_rate_limit_exceeded',
+                        'message': 'Busy right now.',
+                        'details': {'retry_after_seconds': 10},
+                      },
+                    }),
+                    429,
+                  );
+                }
+                final body = jsonDecode(request.body) as Map<String, dynamic>;
+                return http.Response(
+                  jsonEncode(
+                    _chatResponse(body, text: 'Auto-retried cleanly!'),
+                  ),
+                  200,
+                );
+              }
+              return http.Response('{}', 200);
+            }),
+          ),
+          locationService: LocationService(
+            customFetcher: () async => const LocationResult(
+              granted: false,
+              statusMessage: 'Declined',
+            ),
+          ),
+        );
+        await tester.runAsync(() => repo.initialize());
+
+        await tester.pumpWidget(MaterialApp(home: HomeChatScreen(repo: repo)));
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField).first, 'Show waterfalls');
+        await tester.tap(find.text('Plan it'));
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 80)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(
+          find.text('Retrying automatically in 10s...'),
+          findsOneWidget,
+        );
+        expect(find.text('Retry now'), findsOneWidget);
+        expect(find.text('Cancel auto-retry'), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+          find.text('Retrying automatically in 9s...'),
+          findsOneWidget,
+        );
+
+        for (var i = 0; i < 9; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 80)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(chatCalls, 2);
+        expect(find.text('Auto-retried cleanly!'), findsOneWidget);
+
+        // Dispose widget tree cleanly without pending timer errors.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
   });
 }

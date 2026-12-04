@@ -292,8 +292,9 @@ def build_geo_analytics_context(
 
 
 CHAT_HISTORY_MESSAGES = 12
-PLANNING_CHAT_HISTORY_MESSAGES = 6
+PLANNING_CHAT_HISTORY_MESSAGES = 4
 CHAT_HISTORY_MESSAGE_CHARS = 800
+PLANNING_CHAT_HISTORY_MESSAGE_CHARS = 450
 
 
 def build_chat_messages(
@@ -569,9 +570,14 @@ def build_chat_messages(
         if request.planning_state is not None
         else CHAT_HISTORY_MESSAGES
     )
+    history_chars = (
+        PLANNING_CHAT_HISTORY_MESSAGE_CHARS
+        if request.planning_state is not None
+        else CHAT_HISTORY_MESSAGE_CHARS
+    )
     for item in request.history[-history_limit:]:
         messages.append(
-            {"role": item.role, "content": item.content[:CHAT_HISTORY_MESSAGE_CHARS]}
+            {"role": item.role, "content": item.content[:history_chars]}
         )
 
     context_payload = {

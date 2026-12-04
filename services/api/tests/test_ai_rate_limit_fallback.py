@@ -425,3 +425,148 @@ def test_stateless_rag_chat_uses_ttl_cache_on_repeat(client, monkeypatch):
     assert second.status_code == 200
     assert first.json()["chat_response"] == second.json()["chat_response"]
     assert len(fake.calls) == 1
+
+
+def test_fallback_chain_supports_comma_separated_groq_models():
+    settings = Settings(
+        groq_model_default="primary",
+        groq_model_fallback="primary, groq-b, groq-c, groq-b",
+        fallback_llm_api_key="key",
+        fallback_llm_model="gemini-a",
+    )
+
+    chain = select_fallback_models(
+        settings=settings,
+        primary_model_id=settings.groq_model_default,
+        for_itinerary=False,
+    )
+
+    assert [(item.provider, item.model_id) for item in chain] == [
+        ("groq", "groq-b"),
+        ("groq", "groq-c"),
+        ("fallback_llm", "gemini-a"),
+    ]
+
+
+def test_chat_uses_dedicated_groq_chat_max_tokens(client, monkeypatch):
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "false")
+    get_settings.cache_clear()
+    recorded_max_tokens: list[int | None] = []
+
+    class RecordingClient:
+        async def create_chat_completion(self, *, model, max_tokens=None, **_kwargs):
+            recorded_max_tokens.append(max_tokens)
+            return GroqChatCompletion(
+                model=model,
+                content="Davao offers parks, beaches, and mountain views.",
+                prompt_tokens=10,
+                completion_tokens=10,
+                total_tokens=20,
+            )
+
+    client.app.dependency_overrides[get_groq_client] = lambda: RecordingClient()
+    response = client.post(
+        "/api/v1/ai/chat/guest",
+        json={"message": "Tell me about Davao.", "history": [], "use_rag": False},
+    )
+
+    assert response.status_code == 200
+    assert recorded_max_tokens == [1024]
+
+
+class _AlwaysRateLimitedClient:
+    async def create_chat_completion(self, **_kwargs):
+        raise GroqRateLimitError("Rate limited.", retry_after_seconds=16)
+
+
+def test_chat_429_rescues_browse_and_named_place_pick_during_planning(client, monkeypatch):
+    from tests.test_phase5_ai_itineraries import admin_headers, create_destination
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "false")
+    get_settings.cache_clear()
+
+    admin = admin_headers(client)
+    bemwa = create_destination(
+        client,
+        headers=admin,
+        name="Bemwa Farm",
+        category="farm",
+        vibes="nature",
+        activities="sightseeing",
+    )
+
+    client.app.dependency_overrides[get_groq_client] = lambda: _AlwaysRateLimitedClient()
+    headers = user_headers(client)
+
+    browse_res = client.post(
+        "/api/v1/ai/chat",
+        headers=headers,
+        json={
+            "message": "Show me farms",
+            "history": [],
+            "planning_state": {"destination_ids": []},
+        },
+    )
+    assert browse_res.status_code == 200
+    browse_body = browse_res.json()
+    assert browse_body["model_id"] == "lakbay-fastpath"
+    assert any(
+        item["destination_id"] == bemwa["destination_id"]
+        for item in browse_body["planning"]["recommendations"]
+    )
+
+    pick_res = client.post(
+        "/api/v1/ai/chat",
+        headers=headers,
+        json={
+            "message": "Add Bemwa Farm",
+            "history": [],
+            "planning_state": {"destination_ids": []},
+        },
+    )
+    assert pick_res.status_code == 200
+    pick_body = pick_res.json()
+    assert pick_body["model_id"] == "lakbay-fastpath"
+    assert bemwa["destination_id"] in pick_body["planning"]["state_updates"]["destination_ids"]
+
+
+def test_chat_429_rescues_rag_factual_question_and_preserves_unrescued_429(client, monkeypatch):
+    from tests.test_phase5_ai_itineraries import admin_headers, create_destination
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "false")
+    get_settings.cache_clear()
+
+    admin = admin_headers(client)
+    create_destination(
+        client,
+        headers=admin,
+        name="Eden Nature Park",
+        category="nature",
+        entrance_fee="PHP 350",
+        operating_hours="8:00 AM - 5:00 PM",
+    )
+
+    client.app.dependency_overrides[get_groq_client] = lambda: _AlwaysRateLimitedClient()
+    headers = user_headers(client)
+
+    rag_res = client.post(
+        "/api/v1/ai/chat",
+        headers=headers,
+        json={"message": "How much is the entrance fee for Eden Nature Park?", "history": []},
+    )
+    assert rag_res.status_code == 200
+    rag_body = rag_res.json()
+    assert rag_body["model_id"] == "lakbay-fastpath"
+    assert "Eden Nature Park" in rag_body["chat_response"]
+    assert "350" in rag_body["chat_response"]
+
+    hi_res = client.post(
+        "/api/v1/ai/chat",
+        headers=headers,
+        json={"message": "hi", "history": [], "use_rag": False},
+    )
+    assert hi_res.status_code == 429
+

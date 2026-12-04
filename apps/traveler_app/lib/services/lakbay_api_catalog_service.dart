@@ -1744,6 +1744,8 @@ class LakbayApiCatalogService {
     String modelRole = 'default',
     String language = 'auto',
     bool isOnboarding = false,
+    void Function(int waitSeconds)? onRateLimitRetry,
+    Future<void> Function(Duration delay)? retryDelay,
   }) async {
     final base = _base;
     if (base.isEmpty) {
@@ -1764,14 +1766,37 @@ class LakbayApiCatalogService {
         'planning_state': ?planningState,
         if (planningState != null) 'input_revision': inputRevision,
       };
-      final res = await _postAuthedOrGuest(
-        accessToken: accessToken,
-        authedPath: '/ai/chat',
-        guestPath: '/ai/chat/guest',
-        encodedBody: jsonEncode(payload),
-        timeout: const Duration(seconds: 45),
-      );
-      final decoded = _tryDecodeJson(res.body);
+      final encodedBody = jsonEncode(payload);
+      Future<http.Response> sendOnce() => _postAuthedOrGuest(
+            accessToken: accessToken,
+            authedPath: '/ai/chat',
+            guestPath: '/ai/chat/guest',
+            encodedBody: encodedBody,
+            timeout: const Duration(seconds: 45),
+          );
+      var res = await sendOnce();
+      var decoded = _tryDecodeJson(res.body);
+      final retryRunner = retryDelay ?? retryDelayOverride;
+      if (res.statusCode == 429 &&
+          (onRateLimitRetry != null || retryRunner != null)) {
+        final errorCode = _extractErrorCode(decoded);
+        final isRateLimit = errorCode == null ||
+            errorCode == 'groq_rate_limit_exceeded' ||
+            errorCode == 'ai_rate_limit_exceeded';
+        final retryAfter = _extractRetryAfterSeconds(decoded, res.headers);
+        if (isRateLimit &&
+            retryAfter != null &&
+            retryAfter >= 0 &&
+            retryAfter <= 8) {
+          final waitSeconds = retryAfter.clamp(1, 8);
+          onRateLimitRetry?.call(waitSeconds);
+          await (retryRunner ?? Future<void>.delayed)(
+            Duration(seconds: waitSeconds),
+          );
+          res = await sendOnce();
+          decoded = _tryDecodeJson(res.body);
+        }
+      }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         final errorCode = _extractErrorCode(decoded);
         return AiChatFailure(

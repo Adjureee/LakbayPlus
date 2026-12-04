@@ -29,10 +29,20 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      - key: GROQ_MODEL_FALLBACK
+        value: openai/gpt-oss-20b,llama-3.3-70b-versatile
+      - key: GROQ_RATE_LIMIT_MAX_WAIT_SECONDS
+        value: "6"
       - key: FALLBACK_LLM_API_KEY
         sync: false
       - key: FALLBACK_LLM_MODEL
-        value: gemini-3.5-flash-lite
+        value: gemini-3.5-flash-lite,gemini-2.5-flash-lite,gemini-2.5-flash
+      - key: FALLBACK_LLM_PRIMARY_FOR_CHAT
+        value: "true"
+      - key: FALLBACK_LLM_PRIMARY_FOR_ITINERARIES
+        value: "true"
+      - key: AI_FAST_PATH_ENABLED
+        value: "true"
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

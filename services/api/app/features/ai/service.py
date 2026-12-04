@@ -830,6 +830,7 @@ class AIItineraryService:
                     messages=messages,
                     response_format=response_format,
                     provider=selection.provider,
+                    max_tokens=settings.groq_chat_max_tokens,
                     temperature=settings.groq_chat_temperature,
                 )
                 response_time_ms = _elapsed_ms(started_at)
@@ -923,6 +924,7 @@ class AIItineraryService:
                             messages=nudge_messages,
                             response_format={"type": "json_object"},
                             provider=selection.provider,
+                            max_tokens=settings.groq_chat_max_tokens,
                             temperature=settings.groq_chat_temperature,
                         )
                         response_time_ms = _elapsed_ms(started_at)
@@ -1052,25 +1054,17 @@ class AIItineraryService:
                 )
 
         if rate_limit_error is not None:
-            if data.planning_state is not None:
-                catalog_rescue = await self.ai.list_active_destination_names()
-                rescue_content = self._try_short_answer_fast_path_content(
-                    data, last_assistant, catalog_rescue,
-                )
-                if rescue_content is not None:
-                    return await self._respond_synthetic_chat(
-                        user=user,
-                        guest_key=guest_key,
-                        data=data,
-                        chat_started=chat_started,
-                        model_role="fastpath",
-                        model_id="lakbay-fastpath",
-                        chat_response="",
-                        rag_matches=rag_matches,
-                        retrieval_coverage=retrieval_coverage,
-                        planning_content=rescue_content,
-                        catalog=catalog_rescue,
-                    )
+            rescued = await self._try_deterministic_429_rescue(
+                user=user,
+                guest_key=guest_key,
+                data=data,
+                chat_started=chat_started,
+                last_assistant=last_assistant,
+                rag_matches=rag_matches,
+                retrieval_coverage=retrieval_coverage,
+            )
+            if rescued is not None:
+                return rescued
             raise _groq_rate_limit_response(rate_limit_error) from rate_limit_error
 
         raise LakbayAPIError(
@@ -1079,6 +1073,125 @@ class AIItineraryService:
             status_code=status.HTTP_502_BAD_GATEWAY,
             details={"model_runs": failed_runs},
         )
+
+    async def _try_deterministic_429_rescue(
+        self,
+        *,
+        user: Any,
+        guest_key: str | None,
+        data: AIChatRequest,
+        chat_started: float,
+        last_assistant: str,
+        rag_matches: list[Any],
+        retrieval_coverage: dict[str, Any],
+    ) -> AIChatResponse | None:
+        catalog = await self.ai.list_active_destination_names()
+        planning_state = data.planning_state
+
+        if planning_state is not None:
+            rescue_content = self._try_short_answer_fast_path_content(
+                data, last_assistant, catalog,
+            )
+            if rescue_content is not None:
+                return await self._respond_synthetic_chat(
+                    user=user,
+                    guest_key=guest_key,
+                    data=data,
+                    chat_started=chat_started,
+                    model_role="fastpath",
+                    model_id="lakbay-fastpath",
+                    chat_response="",
+                    rag_matches=rag_matches,
+                    retrieval_coverage=retrieval_coverage,
+                    planning_content=rescue_content,
+                    catalog=catalog,
+                )
+
+            is_question = _looks_like_question(data.message)
+            is_browse = _looks_like_browse(data.message)
+            if not is_question and pick_named_destinations(data.message, catalog):
+                return await self._respond_synthetic_chat(
+                    user=user,
+                    guest_key=guest_key,
+                    data=data,
+                    chat_started=chat_started,
+                    model_role="fastpath",
+                    model_id="lakbay-fastpath",
+                    chat_response="",
+                    rag_matches=rag_matches,
+                    retrieval_coverage=retrieval_coverage,
+                    planning_content=json.dumps({"chat_response": "", "intent": "plan_trip"}),
+                    catalog=catalog,
+                )
+
+            requested_locations = [
+                str(loc).strip()
+                for loc in (retrieval_coverage.get("requested_locations") or [])
+                if str(loc).strip()
+            ]
+            retrieval_interest = retrieval_coverage.get("interest")
+            msg_lower = data.message.lower()
+            explicit_browse = (
+                is_browse
+                or bool(retrieval_interest)
+                or any(kw in msg_lower for kw in ("show ", "suggest", "recommend"))
+            )
+            specific_rag_question = is_question and not explicit_browse and bool(rag_matches)
+            if not specific_rag_question and (
+                explicit_browse
+                or bool(requested_locations)
+                or (planning_state.interests and not rag_matches)
+            ):
+                categories = (
+                    [str(retrieval_interest)]
+                    if retrieval_interest
+                    else list(planning_state.interests or [])[:3]
+                )
+                synthetic = json.dumps({
+                    "chat_response": "Here are matching spots from Lakbay's catalog:",
+                    "intent": "show_places",
+                    "place_query": {
+                        "categories": categories,
+                        "province": requested_locations[0] if requested_locations else None,
+                        "limit": 5,
+                    },
+                })
+                return await self._respond_synthetic_chat(
+                    user=user,
+                    guest_key=guest_key,
+                    data=data,
+                    chat_started=chat_started,
+                    model_role="fastpath",
+                    model_id="lakbay-fastpath",
+                    chat_response="",
+                    rag_matches=rag_matches,
+                    retrieval_coverage=retrieval_coverage,
+                    planning_content=synthetic,
+                    catalog=catalog,
+                )
+
+        if rag_matches:
+            rag_reply = _format_rag_rescue_reply(rag_matches)
+            if rag_reply:
+                return await self._respond_synthetic_chat(
+                    user=user,
+                    guest_key=guest_key,
+                    data=data,
+                    chat_started=chat_started,
+                    model_role="fastpath",
+                    model_id="lakbay-fastpath",
+                    chat_response=rag_reply if planning_state is None else "",
+                    rag_matches=rag_matches,
+                    retrieval_coverage=retrieval_coverage,
+                    planning_content=(
+                        json.dumps({"chat_response": rag_reply, "intent": "question"})
+                        if planning_state is not None
+                        else None
+                    ),
+                    catalog=catalog,
+                )
+
+        return None
 
     @staticmethod
     def _build_model_chain(
@@ -1244,6 +1357,7 @@ class AIItineraryService:
                     messages=messages,
                     response_format={"type": "json_object"},
                     provider=selection.provider,
+                    max_tokens=settings.groq_chat_max_tokens,
                     temperature=settings.groq_chat_temperature,
                 )
             except GroqClientError as exc:
@@ -1278,25 +1392,17 @@ class AIItineraryService:
                 )
 
         if rate_limit_error is not None:
-            if data.planning_state is not None:
-                catalog_rescue = await self.ai.list_active_destination_names()
-                rescue_content = self._try_short_answer_fast_path_content(
-                    data, last_assistant, catalog_rescue,
-                )
-                if rescue_content is not None:
-                    return await self._respond_synthetic_chat(
-                        user=user,
-                        guest_key=guest_key,
-                        data=data,
-                        chat_started=chat_started,
-                        model_role="fastpath",
-                        model_id="lakbay-fastpath",
-                        chat_response="",
-                        rag_matches=rag_matches,
-                        retrieval_coverage=retrieval_coverage,
-                        planning_content=rescue_content,
-                        catalog=catalog_rescue,
-                    )
+            rescued = await self._try_deterministic_429_rescue(
+                user=user,
+                guest_key=guest_key,
+                data=data,
+                chat_started=chat_started,
+                last_assistant=last_assistant,
+                rag_matches=rag_matches,
+                retrieval_coverage=retrieval_coverage,
+            )
+            if rescued is not None:
+                return rescued
             raise _groq_rate_limit_response(rate_limit_error) from rate_limit_error
         raise LakbayAPIError(
             "AI trip draft failed.",
@@ -3035,6 +3141,60 @@ _BROWSE_PATTERNS = (
 def _looks_like_browse(message: str) -> bool:
     """A request to be shown places (not a question about one named place)."""
     return any(pattern.search(message) for pattern in _BROWSE_PATTERNS)
+
+
+def _format_rag_rescue_reply(rag_matches: list[Any]) -> str | None:
+    """Format verified catalog records from RAG matches when all live LLMs hit 429."""
+    lines: list[str] = []
+    for match in rag_matches[:3]:
+        payload = getattr(match, "payload", None)
+        if not isinstance(payload, dict) or not payload:
+            continue
+        source = getattr(match, "source", "")
+        title = str(payload.get("name") or getattr(match, "title", "") or "").strip()
+        if not title:
+            continue
+        if source == "destination":
+            details: list[str] = []
+            loc_parts = [
+                str(part).strip()
+                for part in (payload.get("location"), payload.get("district"))
+                if isinstance(part, str) and part.strip()
+            ]
+            if loc_parts:
+                details.append(", ".join(dict.fromkeys(loc_parts)))
+            if isinstance(cat := payload.get("category"), str) and cat.strip():
+                details.append(cat.strip())
+            if isinstance(hours := payload.get("operating_hours"), str) and hours.strip():
+                details.append(f"hours: {hours.strip()}")
+            if isinstance(fee := payload.get("entrance_fee"), str) and fee.strip():
+                details.append(f"entrance: {fee.strip()}")
+            elif (cost := payload.get("estimated_cost")) is not None:
+                details.append(f"est. cost: PHP {cost}")
+            lines.append(f"- {title}" + (f" ({'; '.join(details)})" if details else ""))
+        elif source == "accommodation":
+            dest = str(payload.get("destination_name") or "").strip()
+            parts = [
+                str(p).strip()
+                for p in (payload.get("room_type"),)
+                if isinstance(p, str) and p.strip()
+            ]
+            if (price := payload.get("price")) is not None:
+                parts.append(f"PHP {price}")
+            suffix = f" at {dest}" if dest else ""
+            lines.append(f"- {title}{suffix}" + (f" ({'; '.join(parts)})" if parts else ""))
+        elif source == "transportation":
+            dest = str(payload.get("destination_name") or "").strip()
+            parts: list[str] = []
+            if (price := payload.get("price")) is not None:
+                parts.append(f"PHP {price}")
+            if isinstance(dur := payload.get("duration_text"), str) and dur.strip():
+                parts.append(dur.strip())
+            suffix = f" for {dest}" if dest else ""
+            lines.append(f"- {title}{suffix}" + (f" ({'; '.join(parts)})" if parts else ""))
+    if not lines:
+        return None
+    return "Here is what I found in Lakbay's verified catalog:\n" + "\n".join(lines)
 
 
 _CLAIMS_A_CHANGE = re.compile(

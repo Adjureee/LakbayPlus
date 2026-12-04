@@ -65,16 +65,21 @@ def select_fallback_models(
 
     if (
         settings.groq_model_fallback
-        and settings.groq_model_fallback != primary_model_id
         and (not for_itinerary or settings.groq_fallback_for_itineraries)
     ):
-        chain.append(
-            ModelSelection(
-                model_role="fallback",
-                model_id=settings.groq_model_fallback,
-                fallback_used=True,
+        seen: set[str] = {primary_model_id}
+        for raw in settings.groq_model_fallback.split(","):
+            model_id = raw.strip()
+            if not model_id or model_id in seen:
+                continue
+            seen.add(model_id)
+            chain.append(
+                ModelSelection(
+                    model_role="fallback",
+                    model_id=model_id,
+                    fallback_used=True,
+                )
             )
-        )
 
     chain.extend(select_fallback_llm_models(settings=settings))
 
