@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/timeline_labels.dart';
 import '../models/timeline_models.dart';
+import '../models/weather_models.dart';
 import '../services/pdf_share.dart';
 import '../services/timeline_pdf.dart';
 import '../models/travel_models.dart';
@@ -197,23 +198,85 @@ class TimelineCard extends StatelessWidget {
 
 /// The full day-by-day timeline with the checks, problems and costs.
 class TimelineScreen extends StatelessWidget {
-  const TimelineScreen({super.key, required this.timeline, required this.repo});
+  const TimelineScreen({
+    super.key,
+    required this.timeline,
+    required this.repo,
+    this.trip,
+  });
 
   final TimelineData timeline;
   final TravelRepository repo;
+  final ItineraryTrip? trip;
 
   @override
   Widget build(BuildContext context) {
+    final matchingTrip = trip ??
+        repo.chatMessages
+            .where((m) => m.timeline == timeline && m.attachedTrip != null)
+            .map((m) => m.attachedTrip)
+            .firstOrNull;
     return Scaffold(
       appBar: AppBar(title: const Text('Your itinerary')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (matchingTrip != null && matchingTrip.avgTemp.trim().isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: LakbayColors.tealWash.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  if (matchingTrip.wmoWeatherCode != null)
+                    Image.asset(
+                      'assets/png/weather/${matchingTrip.wmoWeatherCode}.png',
+                      width: 22,
+                      height: 22,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.wb_sunny_rounded,
+                        size: 20,
+                        color: LakbayColors.primary,
+                      ),
+                    )
+                  else
+                    const Icon(
+                      Icons.wb_sunny_rounded,
+                      size: 20,
+                      color: LakbayColors.primary,
+                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Weather: ${matchingTrip.avgTemp}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (timeline.conflicts.isNotEmpty) ...[
             _ConflictCard(timeline: timeline, repo: repo),
             const SizedBox(height: 16),
           ],
-          for (final day in timeline.days) _DaySection(day: day, timeline: timeline),
+          for (final day in timeline.days)
+            _DaySection(
+              day: day,
+              timeline: timeline,
+              tripDay: matchingTrip?.days
+                  .where((d) => d.dayNumber == day.day)
+                  .firstOrNull,
+              temperatureUnit: repo.temperatureUnit,
+            ),
           const SizedBox(height: 8),
           _ChecksPanel(checks: timeline.checks, timeline: timeline, repo: repo),
           const SizedBox(height: 16),
@@ -298,10 +361,17 @@ class _ConflictCard extends StatelessWidget {
 }
 
 class _DaySection extends StatelessWidget {
-  const _DaySection({required this.day, required this.timeline});
+  const _DaySection({
+    required this.day,
+    required this.timeline,
+    this.tripDay,
+    this.temperatureUnit = 'C',
+  });
 
   final TimelineDay day;
   final TimelineData timeline;
+  final ItineraryDay? tripDay;
+  final String temperatureUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -325,6 +395,25 @@ class _DaySection extends StatelessWidget {
                   ),
                 ),
               ),
+              if (tripDay?.wmoWeatherCode != null &&
+                  tripDay?.tempCelsius != null) ...[
+                Image.asset(
+                  'assets/png/weather/${tripDay!.wmoWeatherCode}.png',
+                  width: 20,
+                  height: 20,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  formatTemperature(tripDay!.tempCelsius, temperatureUnit),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: LakbayColors.tealDeep,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               if (allProvisional) const _BasisChip(basis: 'provisional'),
             ],
           ),

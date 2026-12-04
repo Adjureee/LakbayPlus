@@ -62,6 +62,16 @@ def compute_catalog_gap_report(
         "with_how_to_get_there": 0,
         "with_est_travel_time": 0,
         "with_visit_mins": 0,
+        "with_activities": 0,
+        "with_difficulty": 0,
+        "with_stay_duration": 0,
+        "with_crowd_level": 0,
+        "with_transport_accessibility": 0,
+        "with_operating_status": 0,
+        "with_budget_class": 0,
+        "destinations_with_hours": 0,
+        "destinations_with_prices": 0,
+        "destinations_with_activities": 0,
         "accommodation_rows": sum(1 for r in accommodation_rows if r.is_available),
         "destinations_with_accommodations": len(acc_dest_ids),
         "transportation_rows": sum(1 for r in transportation_rows if r.is_available),
@@ -101,6 +111,26 @@ def compute_catalog_gap_report(
             counts["with_est_travel_time"] += 1
         if dest.typical_visit_min_minutes is not None:
             counts["with_visit_mins"] += 1
+        if _has_text(getattr(dest, "activities", None)):
+            counts["with_activities"] += 1
+        if _has_text(getattr(dest, "difficulty_level", None)):
+            counts["with_difficulty"] += 1
+        if _has_text(getattr(dest, "stay_duration_type", None)):
+            counts["with_stay_duration"] += 1
+        if _has_text(getattr(dest, "crowd_level", None)):
+            counts["with_crowd_level"] += 1
+        if _has_text(getattr(dest, "transport_accessibility", None)):
+            counts["with_transport_accessibility"] += 1
+        if _has_text(getattr(dest, "operating_status", None)):
+            counts["with_operating_status"] += 1
+        if _has_text(getattr(dest, "budget_class", None)):
+            counts["with_budget_class"] += 1
+        if did in hours_dest_ids or getattr(dest, "open_24_hours", None) is True:
+            counts["destinations_with_hours"] += 1
+        if did in price_dest_ids:
+            counts["destinations_with_prices"] += 1
+        if did in activity_dest_ids:
+            counts["destinations_with_activities"] += 1
         if did not in tr_dest_ids:
             missing_transport.append({"id": did, "name": dest.name, "category": dest.category})
 
@@ -157,6 +187,16 @@ def _format_text_report(report: dict[str, Any]) -> str:
         f"- How to get there:     {c['with_how_to_get_there']}/{n} ({round(c['with_how_to_get_there'] * 100 / n)}%)",
         f"- Est. travel time txt: {c['with_est_travel_time']}/{n} ({round(c['with_est_travel_time'] * 100 / n)}%)",
         f"- Visit min minutes:    {c['with_visit_mins']}/{n} ({round(c['with_visit_mins'] * 100 / n)}%)",
+        f"- Activities text:      {c['with_activities']}/{n} ({round(c['with_activities'] * 100 / n)}%)",
+        f"- Difficulty level:     {c['with_difficulty']}/{n} ({round(c['with_difficulty'] * 100 / n)}%)",
+        f"- Stay duration type:   {c['with_stay_duration']}/{n} ({round(c['with_stay_duration'] * 100 / n)}%)",
+        f"- Crowd level:          {c['with_crowd_level']}/{n} ({round(c['with_crowd_level'] * 100 / n)}%)",
+        f"- Transport access:     {c['with_transport_accessibility']}/{n} ({round(c['with_transport_accessibility'] * 100 / n)}%)",
+        f"- Operating status:     {c['with_operating_status']}/{n} ({round(c['with_operating_status'] * 100 / n)}%)",
+        f"- Budget class:         {c['with_budget_class']}/{n} ({round(c['with_budget_class'] * 100 / n)}%)",
+        f"- Structured hours:     {c['destinations_with_hours']}/{n} ({round(c['destinations_with_hours'] * 100 / n)}%)",
+        f"- Structured prices:    {c['destinations_with_prices']}/{n} ({round(c['destinations_with_prices'] * 100 / n)}%)",
+        f"- Structured acts:      {c['destinations_with_activities']}/{n} ({round(c['destinations_with_activities'] * 100 / n)}%)",
         "",
         f"Missing fee & estimated_cost ({len(report['missing_fee_and_cost'])}):",
         *[f"  [{row['id']}] {row['name']} ({row['category'] or '-'})" for row in report["missing_fee_and_cost"]],

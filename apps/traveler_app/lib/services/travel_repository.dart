@@ -1378,13 +1378,37 @@ class TravelRepository extends ChangeNotifier {
   Future<WeatherForecastBundle?> fetchDetailedWeather({
     required double lat,
     required double lng,
+    int days = 16,
   }) async {
-    if (!isSignedIn || !apiCatalog.isConfigured) return null;
+    if (!apiCatalog.isConfigured) return null;
     return apiCatalog.getDetailedWeatherForecast(
-      _authSession!.accessToken,
+      _authSession?.accessToken,
       lat: lat,
       lng: lng,
+      days: days,
     );
+  }
+
+  /// Active transport mode parsed from the current chat/planner state, or null.
+  String? get activePlanningTravelMode {
+    final raw = _planningState?['selected_transport_option_ids'];
+    if (raw is! List || raw.isEmpty) return null;
+    final modes = raw.map((e) => e.toString().trim()).toSet();
+    if (modes.length == 1 && modes.contains('mode:personal_vehicle')) {
+      return 'driving';
+    }
+    if (modes.length == 1 && modes.contains('mode:walking')) {
+      return 'walking';
+    }
+    return 'public_transport';
+  }
+
+  /// Selected start date from active AI chat / planning state, or null.
+  DateTime? get activePlanningStartDate {
+    final raw = (_planningState?['travel_start_date'] ?? '').toString().trim();
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return null;
+    return DateTime(parsed.year, parsed.month, parsed.day);
   }
 
   /// Every field an admin can edit, so a change to any of them is applied.
@@ -1865,37 +1889,36 @@ class TravelRepository extends ChangeNotifier {
   /// Fetches live accommodations, transport rates, and live weather for a trip's
   /// backend destination(s).
   Future<ItineraryTrip> loadLiveDetailsForTrip(ItineraryTrip trip) async {
+    if (!apiCatalog.isConfigured) return trip;
     final destIds = trip.effectiveBackendDestinationIds;
-    if (destIds.isEmpty || !apiCatalog.isConfigured) return trip;
-    final destId = destIds.first;
+    final destId = destIds.isNotEmpty ? destIds.first : null;
     final phpRate = _currencyRates['PHP'] ?? 57.0;
 
-    final ratesFuture = Future.wait([
-      for (final id in destIds.take(5))
-        apiCatalog.fetchDestinationMarketRates(
-          id,
-          city: trip.destination,
-          lat: trip.centerLat,
-          lng: trip.centerLng,
-          phpPerUsd: phpRate,
-        ),
-    ]);
-    final weatherFuture = isSignedIn
-        ? apiCatalog.getCurrentWeather(
-            _authSession!.accessToken,
-            lat: trip.centerLat,
-            lng: trip.centerLng,
-          )
-        : Future.value(null);
-    final forecastFuture = isSignedIn
-        ? apiCatalog.getWeatherForecast(
-            _authSession!.accessToken,
-            lat: trip.centerLat,
-            lng: trip.centerLng,
-          )
+    final ratesFuture = destIds.isNotEmpty
+        ? Future.wait([
+            for (final id in destIds.take(5))
+              apiCatalog.fetchDestinationMarketRates(
+                id,
+                city: trip.destination,
+                lat: trip.centerLat,
+                lng: trip.centerLng,
+                phpPerUsd: phpRate,
+              ),
+          ])
         : Future.value(
-            const <({DateTime date, int tempC, int wmoCode, String condition})>[],
+            const <({List<HotelOffer> hotels, List<AdminTransportRate> transports})>[],
           );
+    final weatherFuture = apiCatalog.getCurrentWeather(
+      _authSession?.accessToken,
+      lat: trip.centerLat,
+      lng: trip.centerLng,
+    );
+    final forecastFuture = apiCatalog.getWeatherForecast(
+      _authSession?.accessToken,
+      lat: trip.centerLat,
+      lng: trip.centerLng,
+      days: 16,
+    );
 
     final markets = await ratesFuture;
     final weather = await weatherFuture;
@@ -1909,10 +1932,10 @@ class TravelRepository extends ChangeNotifier {
       transports: [for (final m in markets) ...m.transports],
     );
 
-    if (market.hotels.isNotEmpty) {
+    if (destId != null && market.hotels.isNotEmpty) {
       _hotelRatesByDestId[destId] = market.hotels;
     }
-    if (market.transports.isNotEmpty) {
+    if (destId != null && market.transports.isNotEmpty) {
       _transportRatesByDestId[destId] = market.transports;
     }
 
@@ -1931,15 +1954,17 @@ class TravelRepository extends ChangeNotifier {
     }).toList();
 
     ExploreTrip? matchedCatalog;
-    for (final exp in _allTrips) {
-      if (exp.apiDestinationId == destId) {
-        matchedCatalog = exp;
-        break;
+    if (destId != null) {
+      for (final exp in _allTrips) {
+        if (exp.apiDestinationId == destId) {
+          matchedCatalog = exp;
+          break;
+        }
       }
     }
 
     final advisories = <String>[];
-    if (isSignedIn) {
+    if (isSignedIn && destIds.isNotEmpty) {
       final fb = await apiCatalog.evaluatePlanningFeedback(
         _authSession!.accessToken,
         state: {
@@ -1965,12 +1990,19 @@ class TravelRepository extends ChangeNotifier {
       }
     }
 
+    final firstDayForecast = updatedDays
+        .where((d) => d.tempCelsius != null)
+        .firstOrNull;
+    final avgTempLabel = weather != null
+        ? '${formatTemperature(weather.tempC, temperatureUnit)}${weather.condition.isEmpty ? '' : ' • ${weather.condition}'}'
+        : (firstDayForecast != null
+            ? formatTemperature(firstDayForecast.tempCelsius, temperatureUnit)
+            : null);
+
     final enriched = trip.copyWith(
       hotels: mergedHotels,
-      avgTemp: weather != null
-          ? '${formatTemperature(weather.tempC, temperatureUnit)}${weather.condition.isEmpty ? '' : ' • ${weather.condition}'}'
-          : null,
-      wmoWeatherCode: weather?.wmoCode,
+      avgTemp: avgTempLabel,
+      wmoWeatherCode: weather?.wmoCode ?? firstDayForecast?.wmoWeatherCode,
       days: updatedDays,
       whatToBring: trip.whatToBring ?? matchedCatalog?.whatToBring,
       advisories: advisories.isNotEmpty ? advisories : trip.advisories,
@@ -3568,6 +3600,11 @@ class TravelRepository extends ChangeNotifier {
     }
     _scheduleSaveState();
     notifyListeners();
+
+    if (apiCatalog.isConfigured &&
+        (trip.avgTemp.trim().isEmpty || trip.routeDurationMinutes == null)) {
+      unawaited(_enrichSavedTripInBackground(trip));
+    }
 
     if (isSignedIn && trip.backendTripId == null) {
       if (trip.aiGenerationRunId != null && trip.aiOptionNumber != null) {
@@ -5367,6 +5404,194 @@ class TravelRepository extends ChangeNotifier {
     }
   }
 
+  /// Maps calculated backend [RoadRouteResult] totals and per-leg timings onto
+  /// [trip]'s stops and day transfer headers so Chat, Timeline, and Trip Detail
+  /// agree on one source of truth.
+  ItineraryTrip applyRouteToTrip(
+    ItineraryTrip trip,
+    BackendRouteResult route, {
+    String? travelMode,
+  }) {
+    final legs = route is RoadRouteResult ? route.legs : const <RoadRouteLeg>[];
+    final usedLegIdx = <int>{};
+
+    RoadRouteLeg? matchLegForStop(ItineraryStop stop, int? prevDestId) {
+      if (legs.isEmpty) return null;
+      final destId = stop.destinationId;
+      if (destId != null) {
+        if (prevDestId != null) {
+          for (var i = 0; i < legs.length; i++) {
+            if (usedLegIdx.contains(i)) continue;
+            if (legs[i].fromDestinationId == prevDestId &&
+                legs[i].toDestinationId == destId) {
+              usedLegIdx.add(i);
+              return legs[i];
+            }
+          }
+        }
+        for (var i = 0; i < legs.length; i++) {
+          if (usedLegIdx.contains(i)) continue;
+          if (legs[i].toDestinationId == destId) {
+            usedLegIdx.add(i);
+            return legs[i];
+          }
+        }
+      }
+      final stopNorm = stop.title.trim().toLowerCase();
+      for (var i = 0; i < legs.length; i++) {
+        if (usedLegIdx.contains(i)) continue;
+        final toNorm = legs[i].toName.trim().toLowerCase();
+        if (toNorm.isNotEmpty &&
+            (stopNorm.contains(toNorm) || toNorm.contains(stopNorm))) {
+          usedLegIdx.add(i);
+          return legs[i];
+        }
+      }
+      return null;
+    }
+
+    int? prevDestId;
+    var updatedDays = trip.days;
+    if (legs.isNotEmpty) {
+      updatedDays = <ItineraryDay>[];
+      for (final day in trip.days) {
+        if (day.isContinuationDay) {
+          updatedDays.add(day);
+          continue;
+        }
+        final updatedStops = <ItineraryStop>[];
+        RoadRouteLeg? dayIncomingLeg;
+        for (final stop in day.stops) {
+          if (stop.category == 'stay') {
+            updatedStops.add(stop);
+            continue;
+          }
+          final leg = matchLegForStop(stop, prevDestId);
+          if (stop.destinationId != null) {
+            prevDestId = stop.destinationId;
+          }
+          if (leg != null) {
+            dayIncomingLeg ??= leg;
+            final isSea = stop.isSeaCrossingFromPrev;
+            updatedStops.add(
+              stop.copyWith(
+                travelFromPrevMinutes: leg.durationMinutes > 0
+                    ? leg.durationMinutes
+                    : stop.travelFromPrevMinutes,
+                travelFromPrevKm: leg.distanceKm > 0
+                    ? leg.distanceKm
+                    : stop.travelFromPrevKm,
+                travelFromPrevMode: isSea
+                    ? TransportMode.ferry
+                    : (travelMode == 'public_transport'
+                        ? TransportMode.bus
+                        : TransportMode.car),
+              ),
+            );
+          } else {
+            updatedStops.add(stop);
+          }
+        }
+        String? nextTransportDuration = day.transportDuration;
+        if (day.dayNumber > 1 &&
+            dayIncomingLeg != null &&
+            dayIncomingLeg.durationMinutes > 0) {
+          final dur = _formatDurationMinutes(dayIncomingLeg.durationMinutes);
+          nextTransportDuration = dayIncomingLeg.distanceKm > 0
+              ? '$dur · ${dayIncomingLeg.distanceKm.toStringAsFixed(1)} km'
+              : dur;
+        }
+        updatedDays.add(
+          day.copyWith(
+            stops: updatedStops,
+            transportDuration: nextTransportDuration,
+          ),
+        );
+      }
+    }
+
+    return trip.copyWith(
+      days: updatedDays,
+      preferredTravelMode: travelMode ?? trip.preferredTravelMode,
+      routeDurationMinutes: route.totalDurationMinutes > 0
+          ? route.totalDurationMinutes
+          : trip.routeDurationMinutes,
+      routeDistanceKm: route.totalDistanceKm > 0
+          ? route.totalDistanceKm
+          : trip.routeDistanceKm,
+      routeSegments: route.segments.isNotEmpty
+          ? route.segments
+          : trip.routeSegments,
+      seaCrossings: route.seaCrossings.isNotEmpty
+          ? route.seaCrossings
+          : trip.seaCrossings,
+      routeWarnings: route.warnings.isNotEmpty
+          ? route.warnings
+          : trip.routeWarnings,
+    );
+  }
+
+  Future<ItineraryTrip> _enrichTripWeatherAndRoute(ItineraryTrip trip) async {
+    final mode = trip.preferredTravelMode ?? activePlanningTravelMode ?? preferredTravelMode;
+    final liveFuture = loadLiveDetailsForTrip(trip);
+    final routeFuture = trip.effectiveBackendDestinationIds.isNotEmpty
+        ? fetchRoadRouteForTrip(trip, travelMode: mode)
+        : Future<RoadRouteResult?>.value(null);
+    var enriched = await liveFuture;
+    final route = await routeFuture;
+    if (route != null) {
+      enriched = applyRouteToTrip(enriched, route, travelMode: mode);
+    }
+    return enriched;
+  }
+
+  Future<void> _enrichSavedTripInBackground(ItineraryTrip trip) async {
+    try {
+      final enriched = await _enrichTripWeatherAndRoute(trip);
+      final idx = _savedTrips.indexWhere((t) => t.id == trip.id);
+      if (idx >= 0) {
+        _savedTrips[idx] = enriched;
+        _scheduleSaveState();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _enrichChatMessageTripsInBackground(
+    String messageId,
+    ItineraryTrip primaryTrip, {
+    List<AiItineraryOptionDraft> options = const [],
+  }) async {
+    if (!apiCatalog.isConfigured) return;
+    try {
+      final enrichedPrimary = await _enrichTripWeatherAndRoute(primaryTrip);
+      List<AiItineraryOptionDraft>? nextOptions;
+      if (options.isNotEmpty) {
+        nextOptions = [
+          for (var i = 0; i < options.length; i++)
+            i == 0
+                ? options[i].copyWith(trip: enrichedPrimary)
+                : options[i].copyWith(
+                    trip: await _enrichTripWeatherAndRoute(options[i].trip),
+                  ),
+        ];
+      }
+      final msgIdx = _chatMessages.indexWhere((m) => m.id == messageId);
+      if (msgIdx < 0) return;
+      final existing = _chatMessages[msgIdx];
+      _chatMessages[msgIdx] = existing.copyWith(
+        attachedTrip: existing.attachedTrip != null ? enrichedPrimary : null,
+        aiOptions: nextOptions,
+      );
+      final savedIdx = _savedTrips.indexWhere((t) => t.id == primaryTrip.id);
+      if (savedIdx >= 0) {
+        _savedTrips[savedIdx] = enrichedPrimary;
+      }
+      _scheduleSaveState();
+      notifyListeners();
+    } catch (_) {}
+  }
+
   /// Asks Lakbay AI to refine or replace a catalog-built trip with richer guidance.
   Future<ItineraryTrip?> improveCatalogTripWithAi(ItineraryTrip trip) async {
     final destIds = trip.effectiveBackendDestinationIds;
@@ -5435,36 +5660,70 @@ class TravelRepository extends ChangeNotifier {
       return '';
     }
 
+    var totalRouteMins = 0;
+    final serializedDays = <Map<String, dynamic>>[];
+    for (final day in t.days) {
+      var pendingTransitMin = 0;
+      var dayTransitTotal = 0;
+      final acts = <Map<String, dynamic>>[];
+      for (final item in day.items) {
+        if (item.kind == 'travel') {
+          final mins = item.travel?.minutes ?? item.durationMinutes ?? 0;
+          if (mins > 0) {
+            pendingTransitMin += mins;
+            dayTransitTotal += mins;
+            totalRouteMins += mins;
+          }
+          continue;
+        }
+        if (item.kind == 'depart' &&
+            item.travel?.minutes != null &&
+            item.travel!.minutes! > 0) {
+          pendingTransitMin += item.travel!.minutes!;
+          dayTransitTotal += item.travel!.minutes!;
+          totalRouteMins += item.travel!.minutes!;
+          continue;
+        }
+        if (item.kind != 'visit') continue;
+        acts.add({
+          'time': (item.startsAt ?? '09:00').substring(0, 5),
+          'title': item.label,
+          'description': item.notes.join(' '),
+          if (item.destinationId != null) 'destination_id': item.destinationId,
+          if (item.durationMinutes != null) 'duration_minutes': item.durationMinutes,
+          if (pendingTransitMin > 0) 'transit_buffer_minutes': pendingTransitMin,
+          'estimated_cost': itemCost(item).toStringAsFixed(2),
+        });
+        pendingTransitMin = 0;
+      }
+      serializedDays.add({
+        'day': day.day,
+        'title': dayAreaLabel(day),
+        'summary': '',
+        if (dayTransitTotal > 0) 'transit_minutes': dayTransitTotal,
+        'activities': acts,
+      });
+    }
+
+    final startDateIso = t.days.firstOrNull?.date ??
+        activePlanningStartDate?.toIso8601String().split('T').first;
+    final activeMode = activePlanningTravelMode ?? preferredTravelMode;
+
     return {
       'option_number': 1,
       'title': 'Your itinerary',
       'traveler_count': travelerCount,
+      if (startDateIso != null && startDateIso.isNotEmpty)
+        'start_date': startDateIso,
+      'travel_mode': activeMode,
+      if (totalRouteMins > 0) 'route_duration_minutes': totalRouteMins,
       'summary': t.feasible
           ? 'Built from your picks in Lakbay\'s records.'
           : 'Some places do not fit yet.',
       'estimated_total_cost': t.budget.subtotal.toStringAsFixed(2),
       'is_over_budget': t.budget.fit == 'over_budget',
       'cost_source': 'timeline_deterministic',
-      'days': [
-        for (final day in t.days)
-          {
-            'day': day.day,
-            'title': dayAreaLabel(day),
-            'summary': '',
-            'activities': [
-              for (final item in day.items)
-                if (item.kind == 'visit')
-                  {
-                    'time': (item.startsAt ?? '09:00').substring(0, 5),
-                    'title': item.label,
-                    'description': item.notes.join(' '),
-                    if (item.destinationId != null)
-                      'destination_id': item.destinationId,
-                    'estimated_cost': itemCost(item).toStringAsFixed(2),
-                  },
-            ],
-          },
-      ],
+      'days': serializedDays,
     };
   }
 
@@ -5491,9 +5750,10 @@ class TravelRepository extends ChangeNotifier {
     }
     final cleanLead = lead == null ? null : _normalizeAiTypography(lead);
     _pendingItineraryIntent = false;
+    final messageId = 'ai_${DateTime.now().millisecondsSinceEpoch}';
     _chatMessages.add(
       ChatMessage(
-        id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+        id: messageId,
         isUser: false,
         text: cleanLead == null ? summary : '$cleanLead $summary',
         timestamp: DateTime.now(),
@@ -5506,6 +5766,9 @@ class TravelRepository extends ChangeNotifier {
     _syncActiveSession(titleHint: trip?.title ?? 'Your itinerary', hasTrip: true);
     _scheduleSaveState();
     notifyListeners();
+    if (trip != null) {
+      unawaited(_enrichChatMessageTripsInBackground(messageId, trip));
+    }
   }
 
   /// The latest timeline in this chat, for revising.
@@ -5828,9 +6091,10 @@ class TravelRepository extends ChangeNotifier {
             ),
         ];
         final attachedTrip = aiOptions.first.trip;
+        final msgId = 'ai_${DateTime.now().millisecondsSinceEpoch}';
         _chatMessages.add(
           ChatMessage(
-            id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+            id: msgId,
             isUser: false,
             text: aiOptions.length > 1
                 ? 'Here are ${aiOptions.length} itinerary options built from your picks.'
@@ -5848,6 +6112,13 @@ class TravelRepository extends ChangeNotifier {
         );
         _scheduleSaveState();
         notifyListeners();
+        unawaited(
+          _enrichChatMessageTripsInBackground(
+            msgId,
+            attachedTrip,
+            options: aiOptions,
+          ),
+        );
         return;
       }
       final failure = result as AiItineraryFailure;
@@ -5865,9 +6136,10 @@ class TravelRepository extends ChangeNotifier {
         );
         if (fallbackOptions.isNotEmpty) {
           final attached = fallbackOptions.first.trip;
+          final msgId = 'ai_${DateTime.now().millisecondsSinceEpoch}';
           _chatMessages.add(
             ChatMessage(
-              id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+              id: msgId,
               isUser: false,
               text:
                   "The AI is busy, so here's a plan built from Lakbay's catalog, without AI.",
@@ -5881,6 +6153,13 @@ class TravelRepository extends ChangeNotifier {
           _syncActiveSession(titleHint: attached.title, hasTrip: true);
           _scheduleSaveState();
           notifyListeners();
+          unawaited(
+            _enrichChatMessageTripsInBackground(
+              msgId,
+              attached,
+              options: fallbackOptions,
+            ),
+          );
           return;
         }
       }
@@ -5926,9 +6205,10 @@ class TravelRepository extends ChangeNotifier {
       );
       if (fallbackOptions.isNotEmpty) {
         final attached = fallbackOptions.first.trip;
+        final msgId = 'ai_${DateTime.now().millisecondsSinceEpoch}';
         _chatMessages.add(
           ChatMessage(
-            id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+            id: msgId,
             isUser: false,
             text:
                 "Built from Lakbay's catalog routes (without AI) — you can regenerate with AI anytime.",
@@ -5939,6 +6219,13 @@ class TravelRepository extends ChangeNotifier {
         );
         _syncActiveSession(titleHint: attached.title, hasTrip: true);
         _scheduleSaveState();
+        unawaited(
+          _enrichChatMessageTripsInBackground(
+            msgId,
+            attached,
+            options: fallbackOptions,
+          ),
+        );
       }
     } finally {
       _aiTypingStatus = null;
@@ -6347,9 +6634,10 @@ class TravelRepository extends ChangeNotifier {
           ? "The AI is busy, so here's a plan built from Lakbay's catalog, without AI."
           : serverAi.replyText;
       final effectiveText = _normalizeAiTypography(rawEffectiveText);
+      final msgId = 'ai_${DateTime.now().millisecondsSinceEpoch}';
       _chatMessages.add(
         ChatMessage(
-          id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+          id: msgId,
           isUser: false,
           text: effectiveText,
           timestamp: DateTime.now(),
@@ -6374,6 +6662,15 @@ class TravelRepository extends ChangeNotifier {
       );
       _scheduleSaveState();
       notifyListeners();
+      if (attachedTrip != null) {
+        unawaited(
+          _enrichChatMessageTripsInBackground(
+            msgId,
+            attachedTrip,
+            options: aiOptions,
+          ),
+        );
+      }
     } catch (_) {
       _addChatError(
         trimmed,
@@ -6474,12 +6771,13 @@ class TravelRepository extends ChangeNotifier {
         language: _aiLanguage,
       );
       if (generated is AiItinerarySuccess && generated.options.isNotEmpty) {
-        return _parseBackendAiOption(
+        final built = _parseBackendAiOption(
           generated.options.first,
           generationRunId: generated.generationRunId,
           fallbackDestinationIds: targetDestIds,
           includeFlights: _needsFlights(promptText),
         ).trip;
+        return _enrichTripWeatherAndRoute(built);
       }
       final fallback = await _buildCatalogDraftOptionsForPicks(
         destinationIds: targetDestIds,
@@ -6488,7 +6786,9 @@ class TravelRepository extends ChangeNotifier {
         budgetPhp: budgetPhp,
         query: promptText,
       );
-      if (fallback.isNotEmpty) return fallback.first.trip;
+      if (fallback.isNotEmpty) {
+        return _enrichTripWeatherAndRoute(fallback.first.trip);
+      }
     }
 
     final aiDraft = await createTripFromAiPrompt(promptText);
@@ -6648,6 +6948,13 @@ class TravelRepository extends ChangeNotifier {
       final dayLng = stops.isNotEmpty
           ? stops.first.lng
           : (fallbackTrip?.centerLng ?? MapboxService.davaoCenterLng);
+      final dayTransitMinutes = (dRaw['transit_minutes'] as num?)?.toInt() ??
+          (stops.isNotEmpty ? stops.first.travelFromPrevMinutes : null);
+      final dayTransportDuration = dayNum > 1 &&
+              dayTransitMinutes != null &&
+              dayTransitMinutes > 0
+          ? _formatDurationMinutes(dayTransitMinutes)
+          : null;
 
       parsedDays.add(
         ItineraryDay(
@@ -6657,7 +6964,7 @@ class TravelRepository extends ChangeNotifier {
           lat: dayLat,
           lng: dayLng,
           transportFromPrevious: dayNum > 1 ? TransportMode.car : null,
-          transportDuration: dayNum > 1 ? 'Estimated transfer' : null,
+          transportDuration: dayTransportDuration,
           apiDestinationId: dayDestId,
           stops: stops,
         ),
@@ -6694,6 +7001,28 @@ class TravelRepository extends ChangeNotifier {
         firstMatchedCatalog?.regionName ??
         'Davao Region, Philippines';
 
+    final parsedStartDate =
+        DateTime.tryParse((rawOpt['start_date'] ?? '').toString()) ??
+            fallbackTrip?.startDate ??
+            activePlanningStartDate;
+    final resolvedTravelMode =
+        rawOpt['travel_mode']?.toString().trim().isNotEmpty == true
+            ? rawOpt['travel_mode'].toString().trim()
+            : (fallbackTrip?.preferredTravelMode ?? activePlanningTravelMode);
+    var totalRouteMins = (rawOpt['route_duration_minutes'] as num?)?.toInt();
+    if (totalRouteMins == null) {
+      final sumStopTransit = parsedDays.fold<int>(
+        0,
+        (acc, d) =>
+            acc +
+            d.stops.fold<int>(
+              0,
+              (sAcc, s) => sAcc + (s.travelFromPrevMinutes ?? 0),
+            ),
+      );
+      if (sumStopTransit > 0) totalRouteMins = sumStopTransit;
+    }
+
     final trip = ItineraryTrip(
       id: fallbackTrip?.id ??
           'ai_opt_${generationRunId ?? DateTime.now().millisecondsSinceEpoch}_$optionNumber',
@@ -6717,6 +7046,7 @@ class TravelRepository extends ChangeNotifier {
           : (fallbackTrip?.overviewText ?? ''),
       bestMonths: firstMatchedCatalog?.bestTimeToVisit ?? '',
       avgTemp: fallbackTrip?.avgTemp ?? '',
+      startDate: parsedStartDate,
       expertName: effectiveFallback
           ? 'Lakbay Catalog Planner (No AI)'
           : 'Lakbay+ AI Planner',
@@ -6739,6 +7069,8 @@ class TravelRepository extends ChangeNotifier {
       aiGenerationRunId: generationRunId,
       aiOptionNumber: optionNumber,
       isCatalogFallback: effectiveFallback,
+      preferredTravelMode: resolvedTravelMode,
+      routeDurationMinutes: totalRouteMins,
     );
 
     return AiItineraryOptionDraft(
@@ -6883,7 +7215,7 @@ class TravelRepository extends ChangeNotifier {
         lng: dayLng,
         transportFromPrevious:
             d.day > 1 ? TransportMode.car : null,
-        transportDuration: d.day > 1 ? '45m - 1h 30m' : null,
+        transportDuration: null,
         apiDestinationId: dayDestId,
         stops: stops,
       );
@@ -6922,6 +7254,7 @@ class TravelRepository extends ChangeNotifier {
       overviewText: ai.replyText,
       bestMonths: firstCatalog?.bestTimeToVisit ?? '',
       avgTemp: '',
+      startDate: activePlanningStartDate,
       expertName: 'Lakbay+ AI',
       expertTip: firstCatalog?.travelNotes ?? '',
       days: days,
@@ -6931,6 +7264,7 @@ class TravelRepository extends ChangeNotifier {
           discoveredDestIds.isNotEmpty ? discoveredDestIds.first : null,
       backendDestinationIds: discoveredDestIds.toList(),
       isLocalOnly: true,
+      preferredTravelMode: activePlanningTravelMode,
     );
   }
 

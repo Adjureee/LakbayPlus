@@ -51,7 +51,7 @@ class WeatherService:
         lng: float,
         days: int = 5,
     ) -> WeatherForecastResponse:
-        if not self.settings.openweather_api_key:
+        if not self.settings.openweather_api_key or days > 5:
             payload = await self._open_meteo_get(lat=lat, lng=lng, days=days)
             current = _open_meteo_current_response(payload, fallback_lat=lat, fallback_lng=lng)
             return _open_meteo_forecast_response(
@@ -205,7 +205,7 @@ class WeatherService:
         lng: float,
         days: int,
     ) -> dict[str, Any]:
-        forecast_days = max(1, min(days, 7))
+        forecast_days = max(1, min(days, 16))
         cache_key = repr(("open-meteo", round(lat, 3), round(lng, 3), forecast_days))
         cached = _weather_cache.get(cache_key)
         if cached is not None:

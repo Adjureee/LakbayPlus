@@ -122,6 +122,15 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       if (!mounted) return;
       setState(() => _planningPercent = 94);
+      if (alreadyBuilt.avgTemp.trim().isEmpty) {
+        final enriched = await widget.repo.loadLiveDetailsForTrip(alreadyBuilt);
+        if (!mounted) return;
+        setState(() {
+          _generatedTrip = enriched;
+          _planningPercent = 100;
+        });
+        return;
+      }
       await Future<void>.delayed(const Duration(milliseconds: 200));
       if (!mounted) return;
       setState(() {
@@ -1194,6 +1203,24 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
               color: LakbayColors.primaryDark,
             ),
           ),
+          if (trip.avgTemp.trim().isNotEmpty ||
+              (trip.routeDurationMinutes ?? 0) > 0) ...[
+            const SizedBox(height: 3),
+            Text(
+              [
+                if (trip.avgTemp.trim().isNotEmpty) trip.avgTemp,
+                if ((trip.routeDurationMinutes ?? 0) > 0)
+                  widget.repo.travelTimeLabel(trip.routeDurationMinutes!),
+              ].join(' • '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [

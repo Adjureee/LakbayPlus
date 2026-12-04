@@ -162,3 +162,56 @@ def test_open_meteo_fallback_used_when_openweather_key_missing(monkeypatch):
     assert len(forecast.days) == 2
     assert forecast.days[1].rain_chance_percent == 80
     assert calls == [("api.open-meteo.com", "/v1/forecast")]
+
+
+def test_weather_endpoints_allow_guest_access_and_16_day_open_meteo(client, monkeypatch):
+    from datetime import date, timedelta
+
+    monkeypatch.setenv("OPENWEATHER_API_KEY", "")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+
+    today = date(2026, 12, 5)
+    dates = [(today + timedelta(days=i)).isoformat() for i in range(16)]
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "latitude": 7.0731,
+                "longitude": 125.6128,
+                "current": {
+                    "time": "2026-12-05T14:00",
+                    "temperature_2m": 30.0,
+                    "relative_humidity_2m": 72,
+                    "apparent_temperature": 33.0,
+                    "rain": 0.0,
+                    "weather_code": 1,
+                    "cloud_cover": 25,
+                    "wind_speed_10m": 2.8,
+                },
+                "daily": {
+                    "time": dates,
+                    "weather_code": [1] * 16,
+                    "temperature_2m_max": [32.0] * 16,
+                    "temperature_2m_min": [24.0] * 16,
+                    "precipitation_probability_max": [20] * 16,
+                },
+            },
+        )
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "app.features.weather.service.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+
+    cur_resp = client.get("/api/v1/weather/current?lat=7.0731&lng=125.6128")
+    assert cur_resp.status_code == 200, cur_resp.text
+    assert cur_resp.json()["provider"] == "open-meteo"
+
+    fc_resp = client.get("/api/v1/weather/forecast?lat=7.0731&lng=125.6128&days=16")
+    assert fc_resp.status_code == 200, fc_resp.text
+    assert len(fc_resp.json()["days"]) == 16
+    get_settings.cache_clear()

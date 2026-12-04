@@ -496,3 +496,128 @@ def test_backfill_catalog_gaps_corridors_and_non_clobbering_patches() -> None:
     assert dest_35.entrance_fee == "Existing custom rate"  # Never clobber existing
     assert dest_35.estimated_cost == Decimal("150.00")
     assert changed == ["estimated_cost"]
+
+
+def test_davao_verified_facts_schema_and_evidence() -> None:
+    """Every curated entry validates against API schemas and cites an HTTP(S) source."""
+    from app.features.destinations.schemas import (
+        DestinationActivitiesUpdate,
+        DestinationHoursUpdate,
+        DestinationPricesUpdate,
+        DestinationUpdate,
+    )
+    from scripts.enrich_catalog_evidence import load_facts
+
+    facts = load_facts()
+    assert len(facts) >= 100
+    for did, row in facts.items():
+        src = (row.get("source_url") or "").strip()
+        assert src.startswith(("http://", "https://")), f"Destination {did} missing source_url"
+        patch = row.get("patch_fields") or {}
+        if patch:
+            DestinationUpdate.model_validate(patch)
+        if row.get("hours_payload"):
+            DestinationHoursUpdate.model_validate(row["hours_payload"])
+        if row.get("prices_payload"):
+            DestinationPricesUpdate.model_validate(row["prices_payload"])
+        if row.get("activities_payload"):
+            DestinationActivitiesUpdate.model_validate(row["activities_payload"])
+
+
+def test_enrich_catalog_evidence_dry_run_apply_and_idempotency() -> None:
+    import asyncio
+    from decimal import Decimal
+    from sqlalchemy import event, select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    from app.db.base import Base, import_model_modules
+    from app.features.destinations.models import Destination, DestinationActivity, DestinationHours, DestinationPrice
+    from scripts.enrich_catalog_evidence import load_facts, run_enrichment
+    from tests.conftest import register_sqlite_spatial_functions
+
+    async def _run() -> None:
+        import_model_modules()
+        engine = create_async_engine(
+            "sqlite+aiosqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        event.listen(engine.sync_engine, "connect", register_sqlite_spatial_functions)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        SessionLocal = async_sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+
+        facts = load_facts()
+        sample_facts = {"38": facts["38"], "12": facts["12"]}
+
+        async with SessionLocal() as session:
+            session.add_all([
+                Destination(
+                    destination_id=38,
+                    name="Bemwa Farm",
+                    lat=7.46,
+                    lng=125.25,
+                    category="farm",
+                    entrance_fee="Existing custom rate",  # Must NOT be clobbered
+                    operating_hours="Mo-Su 06:00-18:00",
+                    activities="strawberry picking, farm coffee",
+                    estimated_cost=None,
+                    is_active=True,
+                ),
+                Destination(
+                    destination_id=12,
+                    name="Tudaya Falls",
+                    lat=6.92,
+                    lng=125.35,
+                    category="waterfall",
+                    description="Sariwang hangin at dalampasigan",  # Forced factual fix
+                    operating_hours="Nighttime visits",
+                    is_active=True,
+                ),
+            ])
+            await session.commit()
+
+        # 1. Dry run reports planned writes without persisting to DB.
+        async with SessionLocal() as session:
+            dry = await run_enrichment(session, facts=sample_facts, apply=False)
+            assert dry.scalar_updated == 2
+            assert dry.prices_written == 1
+            assert dry.activities_written == 2
+        async with SessionLocal() as session:
+            d38 = await session.get(Destination, 38)
+            assert d38 is not None
+            assert d38.difficulty_level is None
+            assert d38.estimated_cost is None
+
+        # 2. Apply persists curated gaps without clobbering existing fields.
+        async with SessionLocal() as session:
+            applied = await run_enrichment(session, facts=sample_facts, apply=True)
+            assert applied.scalar_updated == 2
+            assert applied.prices_written == 1
+            assert applied.activities_written == 2
+        async with SessionLocal() as session:
+            d38 = await session.get(Destination, 38)
+            d12 = await session.get(Destination, 12)
+            assert d38 is not None and d12 is not None
+            assert d38.entrance_fee == "Existing custom rate"  # Preserved!
+            assert d38.estimated_cost == Decimal("50.00")
+            assert d38.difficulty_level == "easy"
+            assert d12.operating_hours != "Nighttime visits"
+            assert "waterfall" in (d12.description or "").lower()
+            prices = (await session.execute(select(DestinationPrice))).scalars().all()
+            acts = (await session.execute(select(DestinationActivity))).scalars().all()
+            assert len(prices) == 1
+            assert len(acts) >= 2
+
+        # 3. Second run (idempotency) makes zero updates.
+        async with SessionLocal() as session:
+            rerun = await run_enrichment(session, facts=sample_facts, apply=False)
+            assert rerun.scalar_updated == 0
+            assert rerun.hours_written == 0
+            assert rerun.prices_written == 0
+            assert rerun.activities_written == 0
+
+        await engine.dispose()
+
+    asyncio.run(_run())

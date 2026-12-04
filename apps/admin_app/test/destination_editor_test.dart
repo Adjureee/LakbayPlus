@@ -617,6 +617,57 @@ void main() {
       'media_duration_seconds': null,
     });
   });
+
+  testWidgets(
+    'completeness indicator and canonical preset chips update and save exact slugs',
+    (tester) async {
+      final requests = <http.Request>[];
+      final api = _api((request) async {
+        requests.add(request);
+        return http.Response(jsonEncode(_destination), 200);
+      });
+      addTearDown(api.close);
+      await _pumpEditor(tester, api);
+
+      // _destination has activities and entrance_fee filled -> 2/10 initially.
+      expect(
+        find.text('Planning completeness: 2/10 filled (leave unverified facts blank)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Difficulty level'), findsWidgets);
+
+      for (final key in const [
+        'preset-transport_accessibility-moderate',
+        'preset-difficulty_level-easy',
+        'preset-crowd_level-moderate',
+        'preset-stay_duration_type-half_day',
+        'preset-budget_class-budget',
+      ]) {
+        await _tapVisible(tester, find.byKey(ValueKey(key)));
+        await tester.pump();
+      }
+
+      expect(
+        find.text('Planning completeness: 7/10 filled (leave unverified facts blank)'),
+        findsOneWidget,
+      );
+
+      await _tapVisible(
+        tester,
+        find.widgetWithText(FilledButton, 'Save destination'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(1));
+      expect(jsonDecode(requests.single.body), {
+        'transport_accessibility': 'moderate',
+        'difficulty_level': 'easy',
+        'crowd_level': 'moderate',
+        'stay_duration_type': 'half_day',
+        'budget_class': 'budget',
+      });
+    },
+  );
 }
 
 ApiService _api(Future<http.Response> Function(http.Request) handler) =>

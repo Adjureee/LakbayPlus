@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/trip_status.dart';
 import '../../models/travel_models.dart';
+import '../../services/route_summary.dart';
 import '../../theme/lakbay_theme.dart';
 import '../lakbay_image.dart';
 import '../trip/trip_kpi_strip.dart';
@@ -146,6 +147,74 @@ class TripSummaryCard extends StatelessWidget {
                     color: LakbayColors.textSecondary,
                   ),
                 ),
+                if ((trip.routeDurationMinutes ?? 0) > 0 ||
+                    trip.avgTemp.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    children: [
+                      if ((trip.routeDurationMinutes ?? 0) > 0)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.alt_route_rounded,
+                              size: 14,
+                              color: LakbayColors.tealDeep,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${RouteSummaryText.durationText(trip.routeDurationMinutes!)} travel',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (trip.avgTemp.trim().isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (trip.wmoWeatherCode != null) ...[
+                              Image.asset(
+                                'assets/png/weather/${trip.wmoWeatherCode}.png',
+                                width: 15,
+                                height: 15,
+                                errorBuilder: (_, _, _) => const Icon(
+                                  Icons.wb_sunny_outlined,
+                                  size: 14,
+                                  color: LakbayColors.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                            ] else ...[
+                              const Icon(
+                                Icons.wb_sunny_outlined,
+                                size: 14,
+                                color: LakbayColors.primary,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Flexible(
+                              child: Text(
+                                trip.avgTemp,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: LakbayColors.tealDeep,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
                 if (bodyExtra != null) ...[
                   const SizedBox(height: 8),
                   bodyExtra!,

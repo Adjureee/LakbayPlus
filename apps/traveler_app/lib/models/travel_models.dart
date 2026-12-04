@@ -1272,6 +1272,9 @@ class ItineraryTrip {
   final DateTime? endDate;
   final DateTime? completedAt;
   final List<TripChecklistItem> checklist;
+  final String? preferredTravelMode;
+  final int? routeDurationMinutes;
+  final double? routeDistanceKm;
 
   bool get isArchived => backendStatus == 'archived';
   bool get isCompleted => backendStatus == 'completed';
@@ -1338,6 +1341,9 @@ class ItineraryTrip {
     this.endDate,
     this.completedAt,
     this.checklist = const [],
+    this.preferredTravelMode,
+    this.routeDurationMinutes,
+    this.routeDistanceKm,
   });
 
   int get totalEstimatedCostUsd {
@@ -1461,6 +1467,9 @@ class ItineraryTrip {
     String? mediaUrl,
     String? mediaType,
     double? mediaDurationSeconds,
+    String? preferredTravelMode,
+    int? routeDurationMinutes,
+    double? routeDistanceKm,
   }) {
     return ItineraryTrip(
       id: id,
@@ -1515,6 +1524,9 @@ class ItineraryTrip {
       endDate: endDate ?? this.endDate,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
       checklist: checklist ?? this.checklist,
+      preferredTravelMode: preferredTravelMode ?? this.preferredTravelMode,
+      routeDurationMinutes: routeDurationMinutes ?? this.routeDurationMinutes,
+      routeDistanceKm: routeDistanceKm ?? this.routeDistanceKm,
     );
   }
 
@@ -1577,6 +1589,11 @@ class ItineraryTrip {
         if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
         if (checklist.isNotEmpty)
           'checklist': checklist.map((c) => c.toJson()).toList(),
+        if (preferredTravelMode != null)
+          'preferredTravelMode': preferredTravelMode,
+        if (routeDurationMinutes != null)
+          'routeDurationMinutes': routeDurationMinutes,
+        if (routeDistanceKm != null) 'routeDistanceKm': routeDistanceKm,
       };
 
   factory ItineraryTrip.fromJson(Map<String, dynamic> json) => ItineraryTrip(
@@ -1669,6 +1686,9 @@ class ItineraryTrip {
             .whereType<Map<String, dynamic>>()
             .map(TripChecklistItem.fromJson)
             .toList(),
+        preferredTravelMode: json['preferredTravelMode'] as String?,
+        routeDurationMinutes: (json['routeDurationMinutes'] as num?)?.toInt(),
+        routeDistanceKm: (json['routeDistanceKm'] as num?)?.toDouble(),
       );
 }
 
@@ -1694,6 +1714,19 @@ class AiItineraryOptionDraft {
     this.sourceLabel,
     required this.trip,
   });
+
+  AiItineraryOptionDraft copyWith({ItineraryTrip? trip}) =>
+      AiItineraryOptionDraft(
+        optionNumber: optionNumber,
+        title: title,
+        summary: summary,
+        estimatedTotalCostPhp: estimatedTotalCostPhp,
+        isOverBudget: isOverBudget,
+        generationRunId: generationRunId,
+        isCatalogFallback: isCatalogFallback,
+        sourceLabel: sourceLabel,
+        trip: trip ?? this.trip,
+      );
 
   Map<String, dynamic> toJson() => {
         'optionNumber': optionNumber,
@@ -1791,6 +1824,28 @@ class ChatMessage {
     this.askNext,
     this.offerPriorities = false,
   });
+
+  ChatMessage copyWith({
+    ItineraryTrip? attachedTrip,
+    List<AiItineraryOptionDraft>? aiOptions,
+  }) =>
+      ChatMessage(
+        id: id,
+        isUser: isUser,
+        text: text,
+        timestamp: timestamp,
+        attachedTrip: attachedTrip ?? this.attachedTrip,
+        timeline: timeline,
+        aiOptions: aiOptions ?? this.aiOptions,
+        recommendedPlaces: recommendedPlaces,
+        suggestedReplies: suggestedReplies,
+        isError: isError,
+        retryText: retryText,
+        errorCode: errorCode,
+        retryAfterSeconds: retryAfterSeconds,
+        askNext: askNext,
+        offerPriorities: offerPriorities,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -2002,6 +2057,26 @@ class LakbayAuthSession {
         email: json['email'] as String? ?? '',
         role: json['role'] as String? ?? 'traveler',
       );
+}
+
+class RoadRouteLeg {
+  final int? fromDestinationId;
+  final int? toDestinationId;
+  final String fromName;
+  final String toName;
+  final double distanceKm;
+  final int durationMinutes;
+  final bool isEstimated;
+
+  const RoadRouteLeg({
+    this.fromDestinationId,
+    this.toDestinationId,
+    required this.fromName,
+    required this.toName,
+    required this.distanceKm,
+    required this.durationMinutes,
+    this.isEstimated = false,
+  });
 }
 
 class BackendRouteResult {

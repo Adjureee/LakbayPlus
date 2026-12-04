@@ -8,6 +8,7 @@ import '../services/ai_chat_chip_helper.dart';
 import '../services/voice_input_service.dart';
 import '../models/timeline_models.dart';
 import '../models/travel_models.dart';
+import '../services/route_summary.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import '../widgets/chat/lakbay_generating_card.dart';
@@ -3123,7 +3124,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 238,
+          height: 252,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: options.length,
@@ -3218,6 +3219,24 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                 height: 1.3,
                               ),
                             ),
+                            if ((trip.routeDurationMinutes ?? 0) > 0 ||
+                                trip.avgTemp.trim().isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if ((trip.routeDurationMinutes ?? 0) > 0)
+                                    '${RouteSummaryText.durationText(trip.routeDurationMinutes!)} travel',
+                                  if (trip.avgTemp.trim().isNotEmpty) trip.avgTemp,
+                                ].join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: LakbayColors.tealDeep,
+                                ),
+                              ),
+                            ],
                             const Spacer(),
                             Row(
                               children: [
@@ -3441,7 +3460,11 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
           label: 'View timeline',
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => TimelineScreen(timeline: timeline, repo: widget.repo),
+              builder: (_) => TimelineScreen(
+                timeline: timeline,
+                repo: widget.repo,
+                trip: trip,
+              ),
             ),
           ),
         ),

@@ -213,6 +213,7 @@ class RoadRouteSegment {
 class RoadRouteResult extends BackendRouteResult {
   final RouteTrafficInfo traffic;
   final List<RoadRouteSegment> detailSegments;
+  final List<RoadRouteLeg> legs;
   final String? diagnosticReason;
   final List<int> skippedDestinationIds;
 
@@ -228,6 +229,7 @@ class RoadRouteResult extends BackendRouteResult {
     super.seaCrossings = const [],
     required this.traffic,
     this.detailSegments = const [],
+    this.legs = const [],
     this.diagnosticReason,
     this.skippedDestinationIds = const [],
   });
@@ -273,6 +275,7 @@ class RoadRouteResult extends BackendRouteResult {
                       toName: s.toName,
                     ),
                 ]),
+      legs: route is RoadRouteResult ? route.legs : const [],
       diagnosticReason: diagnosticReason ??
           (route is RoadRouteResult ? route.diagnosticReason : null),
       skippedDestinationIds: skippedDestinationIds.isNotEmpty
@@ -293,6 +296,7 @@ class RoadRouteResult extends BackendRouteResult {
     List<SeaCrossingInfo>? seaCrossings,
     RouteTrafficInfo? traffic,
     List<RoadRouteSegment>? detailSegments,
+    List<RoadRouteLeg>? legs,
     String? diagnosticReason,
     List<int>? skippedDestinationIds,
   }) {
@@ -308,6 +312,7 @@ class RoadRouteResult extends BackendRouteResult {
       seaCrossings: seaCrossings ?? this.seaCrossings,
       traffic: traffic ?? this.traffic,
       detailSegments: detailSegments ?? this.detailSegments,
+      legs: legs ?? this.legs,
       diagnosticReason: diagnosticReason ?? this.diagnosticReason,
       skippedDestinationIds:
           skippedDestinationIds ?? this.skippedDestinationIds,
@@ -1666,12 +1671,34 @@ class LakbayApiCatalogService {
       seaCrossings: _parseSeaCrossings(decoded['sea_crossings']),
       traffic: trafficInfo,
       detailSegments: detailSegments,
+      legs: _parseRouteLegs(decoded['legs']),
       skippedDestinationIds:
           (decoded['skipped_destination_ids'] as List<dynamic>? ?? const [])
               .whereType<num>()
               .map((n) => n.toInt())
               .toList(),
     );
+  }
+
+  static List<RoadRouteLeg> _parseRouteLegs(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <RoadRouteLeg>[];
+    for (final item in raw.whereType<Map>()) {
+      final duration = (item['duration_minutes'] as num?)?.round() ?? 0;
+      final distance = _toDouble(item['distance_km']) ?? 0.0;
+      out.add(
+        RoadRouteLeg(
+          fromDestinationId: (item['from_destination_id'] as num?)?.toInt(),
+          toDestinationId: (item['to_destination_id'] as num?)?.toInt(),
+          fromName: item['from_name']?.toString() ?? '',
+          toName: item['to_name']?.toString() ?? '',
+          distanceKm: distance,
+          durationMinutes: duration,
+          isEstimated: item['is_estimated'] == true,
+        ),
+      );
+    }
+    return out;
   }
 
   static List<RoadRouteSegment> _parseDetailSegments(Object? raw) {
@@ -2368,22 +2395,32 @@ class LakbayApiCatalogService {
     }
   }
 
+  Future<http.Response> _getWeatherUri(String? accessToken, Uri uri) {
+    final token = (accessToken ?? '').trim();
+    if (token.isNotEmpty) {
+      return _sendAuthorized(
+        token,
+        (tok) => _client
+            .get(uri, headers: _authHeaders(tok, json: false))
+            .timeout(const Duration(seconds: 8)),
+      );
+    }
+    return _client
+        .get(uri, headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 8));
+  }
+
   Future<({int tempC, int wmoCode, String condition})?> getCurrentWeather(
-    String accessToken, {
+    String? accessToken, {
     required double lat,
     required double lng,
   }) async {
     final base = _base;
-    if (base.isEmpty || accessToken.isEmpty) return null;
+    if (base.isEmpty) return null;
     try {
-      final res = await _sendAuthorized(
+      final res = await _getWeatherUri(
         accessToken,
-        (tok) => _client
-            .get(
-              Uri.parse('$base/weather/current?lat=$lat&lng=$lng'),
-              headers: _authHeaders(tok, json: false),
-            )
-            .timeout(const Duration(seconds: 8)),
+        Uri.parse('$base/weather/current?lat=$lat&lng=$lng'),
       );
       if (res.statusCode != 200) return null;
       final decoded = jsonDecode(res.body);
@@ -2403,33 +2440,29 @@ class LakbayApiCatalogService {
     }
   }
 
-  /// The server's forecast (up to 5 days ahead), or an empty list when it is
-  /// not available. Nothing is guessed for days beyond it.
+  /// The server's forecast (up to 16 days ahead via Open-Meteo / OpenWeather),
+  /// or an empty list when unavailable. Nothing is guessed beyond the window.
   Future<List<({DateTime date, int tempC, int wmoCode, String condition})>>
       getWeatherForecast(
-    String accessToken, {
+    String? accessToken, {
     required double lat,
     required double lng,
+    int days = 16,
   }) async {
     final base = _base;
-    if (base.isEmpty || accessToken.isEmpty) return const [];
+    if (base.isEmpty) return const [];
     try {
-      final res = await _sendAuthorized(
+      final res = await _getWeatherUri(
         accessToken,
-        (tok) => _client
-            .get(
-              Uri.parse('$base/weather/forecast?lat=$lat&lng=$lng&days=5'),
-              headers: _authHeaders(tok, json: false),
-            )
-            .timeout(const Duration(seconds: 8)),
+        Uri.parse('$base/weather/forecast?lat=$lat&lng=$lng&days=${days.clamp(1, 16)}'),
       );
       if (res.statusCode != 200) return const [];
       final decoded = jsonDecode(res.body);
-      final days = decoded is Map ? decoded['days'] : null;
-      if (days is! List) return const [];
+      final daysList = decoded is Map ? decoded['days'] : null;
+      if (daysList is! List) return const [];
       final result =
           <({DateTime date, int tempC, int wmoCode, String condition})>[];
-      for (final raw in days) {
+      for (final raw in daysList) {
         if (raw is! Map) continue;
         final date = DateTime.tryParse((raw['date'] ?? '').toString());
         final temp = ((raw['temp_avg_c'] ?? raw['temp_max_c']) as num?)?.round();
@@ -2448,25 +2481,20 @@ class LakbayApiCatalogService {
     }
   }
 
-  /// Fetches full current + 5-day weather forecast preserving advisories,
+  /// Fetches full current + up to 16-day weather forecast preserving advisories,
   /// rain probability, feels-like temp, humidity, and wind speed.
   Future<WeatherForecastBundle?> getDetailedWeatherForecast(
-    String accessToken, {
+    String? accessToken, {
     required double lat,
     required double lng,
-    int days = 5,
+    int days = 16,
   }) async {
     final base = _base;
-    if (base.isEmpty || accessToken.isEmpty) return null;
+    if (base.isEmpty) return null;
     try {
-      final res = await _sendAuthorized(
+      final res = await _getWeatherUri(
         accessToken,
-        (tok) => _client
-            .get(
-              Uri.parse('$base/weather/forecast?lat=$lat&lng=$lng&days=$days'),
-              headers: _authHeaders(tok, json: false),
-            )
-            .timeout(const Duration(seconds: 8)),
+        Uri.parse('$base/weather/forecast?lat=$lat&lng=$lng&days=${days.clamp(1, 16)}'),
       );
       if (res.statusCode != 200) return null;
       final decoded = jsonDecode(res.body);

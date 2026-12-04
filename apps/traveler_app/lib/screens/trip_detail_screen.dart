@@ -55,7 +55,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   bool _loadingWeather = false;
   WeatherForecastBundle? _detailedWeather;
   bool _isRefining = false;
-  late String _selectedTravelMode = widget.repo.preferredTravelMode;
+  late String _selectedTravelMode =
+      widget.trip.preferredTravelMode ?? widget.repo.preferredTravelMode;
   BackendRouteResult? _route;
   List<String> _routeWarnings = const [];
   bool _updatingStatus = false;
@@ -72,7 +73,15 @@ class _TripDetailScreenState extends State<TripDetailScreen>
       _activeTrip,
       travelMode: _selectedTravelMode,
     );
-    if (mounted && route != null) setState(() => _route = route);
+    if (!mounted || route == null) return;
+    setState(() {
+      _route = route;
+      _liveTrip = widget.repo.applyRouteToTrip(
+        _activeTrip,
+        route,
+        travelMode: _selectedTravelMode,
+      );
+    });
   }
 
   List<String> _derivePackingChecklist(ItineraryTrip trip) {
@@ -170,14 +179,10 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     setState(() {
       _route = routeRes;
       if (routeRes != null) {
-        _liveTrip = _activeTrip.copyWith(
-          routeSegments: routeRes.segments.isNotEmpty
-              ? routeRes.segments
-              : _activeTrip.routeSegments,
-          seaCrossings: routeRes.seaCrossings.isNotEmpty
-              ? routeRes.seaCrossings
-              : _activeTrip.seaCrossings,
-          routeWarnings: routeRes.warnings,
+        _liveTrip = widget.repo.applyRouteToTrip(
+          _activeTrip,
+          routeRes,
+          travelMode: mode,
         );
       }
       _routeWarnings = routeRes?.warnings ?? const [];
@@ -417,15 +422,43 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   }
 
   Future<void> _loadDetailedWeather() async {
-    if (!widget.repo.isSignedIn || _loadingWeather) return;
+    if (_loadingWeather) return;
     setState(() => _loadingWeather = true);
     final res = await widget.repo.fetchDetailedWeather(
       lat: _activeTrip.centerLat,
       lng: _activeTrip.centerLng,
+      days: 16,
     );
     if (!mounted) return;
+    var nextTrip = _activeTrip;
+    if (res != null) {
+      final start = nextTrip.startDate;
+      var nextDays = nextTrip.days;
+      if (start != null && res.days.isNotEmpty) {
+        final baseStart = DateTime(start.year, start.month, start.day);
+        nextDays = nextDays.map((d) {
+          final targetDate = baseStart.add(Duration(days: d.dayNumber - 1));
+          final matched = res.days.where((f) => f.date == targetDate).firstOrNull;
+          if (matched == null) return d;
+          return d.copyWith(
+            tempCelsius: matched.tempAvgC.round(),
+            wmoWeatherCode: matched.wmoCode,
+          );
+        }).toList();
+      }
+      final cur = res.current;
+      final avgLabel = cur != null
+          ? '${formatTemperature(cur.tempC, widget.repo.temperatureUnit)}${cur.condition.isEmpty ? '' : ' • ${cur.condition}'}'
+          : null;
+      nextTrip = nextTrip.copyWith(
+        avgTemp: nextTrip.avgTemp.trim().isNotEmpty ? null : avgLabel,
+        wmoWeatherCode: nextTrip.wmoWeatherCode ?? cur?.wmoCode,
+        days: nextDays,
+      );
+    }
     setState(() {
       _detailedWeather = res;
+      _liveTrip = nextTrip;
       _loadingWeather = false;
     });
   }
@@ -435,8 +468,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     _loadingLive = true;
     try {
       final base = widget.trip;
-      final needsRoute = base.routeSegments.isEmpty &&
-          base.effectiveBackendDestinationIds.isNotEmpty;
+      final needsRoute = base.effectiveBackendDestinationIds.isNotEmpty &&
+          (base.routeSegments.isEmpty || base.routeDurationMinutes == null);
       final liveFuture = widget.repo.loadLiveDetailsForTrip(base);
       final routeFuture = needsRoute
           ? widget.repo.fetchRoadRouteForTrip(
@@ -446,20 +479,17 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           : Future<BackendRouteResult?>.value(null);
       var enriched = await liveFuture;
       final road = await routeFuture;
-      if (road != null && road.segments.isNotEmpty) {
-        enriched = enriched.copyWith(
-          routeSegments: road.segments,
-          seaCrossings: road.seaCrossings.isNotEmpty
-              ? road.seaCrossings
-              : enriched.seaCrossings,
-          routeWarnings: road.warnings.isNotEmpty
-              ? road.warnings
-              : enriched.routeWarnings,
+      if (road != null) {
+        enriched = widget.repo.applyRouteToTrip(
+          enriched,
+          road,
+          travelMode: _selectedTravelMode,
         );
       }
       if (!mounted) return;
       setState(() {
         _liveTrip = enriched;
+        if (road != null) _route = road;
         if (road != null && road.warnings.isNotEmpty) {
           _routeWarnings = road.warnings;
         }
@@ -2180,8 +2210,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           forecast: _detailedWeather,
           temperatureUnit: widget.repo.temperatureUnit,
           loading: _loadingWeather,
-          requiresSignIn: !widget.repo.isSignedIn,
-          onRetry: widget.repo.isSignedIn ? _loadDetailedWeather : null,
+          requiresSignIn: false,
+          onRetry: _loadDetailedWeather,
         ),
         const SizedBox(height: 18),
 
@@ -2664,8 +2694,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   Widget _buildForecastNote(ItineraryTrip trip) {
     final start = trip.startDate;
     final hasDayWeather = trip.days.any((d) => d.wmoWeatherCode != null);
-    final isOutsideFiveDays = start != null &&
-        start.difference(DateTime.now()).inDays > 5 &&
+    final isOutsideForecastWindow = start != null &&
+        start.difference(DateTime.now()).inDays >= 16 &&
         !hasDayWeather;
 
     Future<void> pickStartDate() async {
@@ -2707,8 +2737,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    isOutsideFiveDays
-                        ? 'Your trip dates are outside the 5-day forecast window — showing current destination weather.'
+                    isOutsideForecastWindow
+                        ? 'Your trip dates are outside the 16-day forecast window — showing current destination weather.'
                         : 'Showing current destination weather.',
                     style: const TextStyle(
                       fontSize: 12,

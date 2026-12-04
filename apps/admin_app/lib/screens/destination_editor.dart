@@ -64,6 +64,8 @@ class _DestinationEditorState extends State<DestinationEditor> {
   bool _saving = false;
   bool _leaving = false;
   String? _error;
+  final ValueNotifier<List<String>> _missingSummaryNotifier =
+      ValueNotifier<List<String>>(const []);
 
   static const _textKeys = [
     'name',
@@ -148,10 +150,12 @@ class _DestinationEditorState extends State<DestinationEditor> {
     for (final controller in _controllers.values) {
       controller.addListener(_changed);
     }
+    _missingSummaryNotifier.value = _computeMissingPlanningFields();
   }
 
   @override
   void dispose() {
+    _missingSummaryNotifier.dispose();
     for (final controller in _controllers.values) {
       controller.removeListener(_changed);
       controller.dispose();
@@ -176,11 +180,29 @@ class _DestinationEditorState extends State<DestinationEditor> {
     'media_duration_seconds': _mediaDurationSeconds,
   };
 
+  List<String> _computeMissingPlanningFields() {
+    bool blank(String key) => _controllers[key]!.text.trim().isEmpty;
+    final missing = <String>[
+      if (blank('activities')) 'Activities',
+      if (blank('difficulty_level')) 'Difficulty level',
+      if (blank('stay_duration_type')) 'Stay duration',
+      if (blank('crowd_level')) 'Crowd level',
+      if (blank('transport_accessibility')) 'Transport access',
+      if (blank('entrance_fee') && blank('overnight_fee')) 'Fee or rate',
+      if (blank('operating_hours')) 'Operating hours',
+      if (_status.trim().isEmpty) 'Operating status',
+      if (blank('budget_class')) 'Budget class',
+      if (blank('how_to_get_there')) 'How to get there',
+    ];
+    return missing;
+  }
+
   void _changed() {
     final current = _snapshot();
     final dirty = current.entries.any(
       (entry) => entry.value != _initial[entry.key],
     );
+    _missingSummaryNotifier.value = _computeMissingPlanningFields();
     adminHasUnsavedChanges.value = dirty;
     if (dirty != _dirty && mounted) setState(() => _dirty = dirty);
   }
@@ -514,6 +536,69 @@ class _DestinationEditorState extends State<DestinationEditor> {
                       ? 'Add a place and the information travelers need to plan their visit.'
                       : 'Update ${widget.destination!['name'] ?? 'this destination'} and save your changes.',
                 ),
+                const SizedBox(height: 16),
+                ValueListenableBuilder<List<String>>(
+                  valueListenable: _missingSummaryNotifier,
+                  builder: (context, missing, _) {
+                    final filled = 10 - missing.length;
+                    final complete = missing.isEmpty;
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: complete
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: complete
+                              ? const Color(0xFFA7F3D0)
+                              : const Color(0xFFFDE68A),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            complete
+                                ? Icons.verified_outlined
+                                : Icons.checklist_outlined,
+                            size: 20,
+                            color: complete
+                                ? const Color(0xFF047857)
+                                : const Color(0xFFB45309),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  complete
+                                      ? 'Planning completeness: 10/10 key facts filled'
+                                      : 'Planning completeness: $filled/10 filled (leave unverified facts blank)',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                if (!complete) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Missing: ${missing.join(', ')}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 24),
                 if (_error != null) ...[
                   AdminMessage(
@@ -660,9 +745,14 @@ class _DestinationEditorState extends State<DestinationEditor> {
                               'How to get there',
                               lines: 3,
                             ),
-                            _field(
+                            _presetField(
                               'transport_accessibility',
                               'Transport accessibility',
+                              const {
+                                'high': 'High (paved/city)',
+                                'moderate': 'Moderate (highway/ferry)',
+                                'low': 'Low (remote/trail)',
+                              },
                               maxLength: 100,
                             ),
                             _field('travel_notes', 'Travel notes', lines: 3),
@@ -749,21 +839,35 @@ class _DestinationEditorState extends State<DestinationEditor> {
                               ),
                             ),
                             _pair(
-                              _field(
+                              _presetField(
                                 'difficulty_level',
                                 'Difficulty level',
-                                maxLength: 50,
+                                const {
+                                  'easy': 'Easy',
+                                  'moderate': 'Moderate',
+                                  'hard': 'Hard',
+                                },
                               ),
-                              _field(
+                              _presetField(
                                 'crowd_level',
                                 'Crowd level',
-                                maxLength: 50,
+                                const {
+                                  'low': 'Low',
+                                  'moderate': 'Moderate',
+                                  'high': 'High',
+                                },
                               ),
                             ),
-                            _field(
+                            _presetField(
                               'stay_duration_type',
                               'Stay duration type',
-                              maxLength: 50,
+                              const {
+                                'short': 'Short (1-2h)',
+                                'half_day': 'Half day',
+                                'full_day': 'Full day',
+                                'overnight': 'Overnight',
+                                'multi_day': 'Multi-day',
+                              },
                             ),
                           ],
                         ),
@@ -780,10 +884,14 @@ class _DestinationEditorState extends State<DestinationEditor> {
                                 helper:
                                     'Leave blank if unknown. Enter 0 only for a known zero cost.',
                               ),
-                              _field(
+                              _presetField(
                                 'budget_class',
                                 'Budget class',
-                                maxLength: 50,
+                                const {
+                                  'budget': 'Budget',
+                                  'mid_range': 'Mid-range',
+                                  'premium': 'Premium',
+                                },
                               ),
                             ),
                             _pair(
@@ -1300,6 +1408,45 @@ class _DestinationEditorState extends State<DestinationEditor> {
         return 'Use at most $maxLength characters.';
       }
       return validator?.call(value);
+    },
+  );
+
+  /// Text field paired with canonical quick-pick chips (tap again to clear to unknown).
+  Widget _presetField(
+    String key,
+    String label,
+    Map<String, String> presets, {
+    int? maxLength = 50,
+    String? helper,
+  }) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: _controllers[key]!,
+    builder: (context, value, _) {
+      final current = value.text.trim();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _field(key, label, maxLength: maxLength, helper: helper),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final entry in presets.entries)
+                ChoiceChip(
+                  key: ValueKey('preset-$key-${entry.key}'),
+                  label: Text(entry.value),
+                  selected: current == entry.key,
+                  onSelected: _saving
+                      ? null
+                      : (selected) {
+                          _controllers[key]!.text = selected ? entry.key : '';
+                          _changed();
+                        },
+                ),
+            ],
+          ),
+        ],
+      );
     },
   );
 
