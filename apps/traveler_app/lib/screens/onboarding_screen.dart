@@ -99,9 +99,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
   }
 
-  void _finishOnboarding({required bool shareLocation}) {
-    widget.repo.setLocationSharingEnabled(shareLocation);
-    _proceedToAuthOrComplete();
+  /// The header "Skip": leave the setup questions and go into the app. Someone who is not
+  /// signed in browses as a guest instead of hitting an account form they did not ask for;
+  /// they can still sign in from Profile or when they save a trip.
+  void _skipOnboarding() {
+    widget.repo.setLocationSharingEnabled(false);
+    if (widget.repo.isSignedIn) {
+      widget.repo.completeOnboarding();
+    } else {
+      widget.repo.continueAsGuest();
+    }
   }
 
   void _proceedToAuthOrComplete() {
@@ -237,7 +244,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   ),
                   const SizedBox(width: 10),
                   TextButton(
-                    onPressed: () => _finishOnboarding(shareLocation: false),
+                    onPressed: _skipOnboarding,
                     style: TextButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),

@@ -154,7 +154,7 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
         ),
         child: DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.84,
+          initialChildSize: 0.94,
           minChildSize: 0.55,
           maxChildSize: 0.94,
           builder: (context, scrollCtrl) => Column(
@@ -227,7 +227,7 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                         children: [
                           _SummaryTag(
                             icon: Icons.place_outlined,
-                            text: '${widget.repo.chatPickCount} ${widget.repo.chatPickCount == 1 ? 'place' : 'places'}',
+                            text: _placesText(widget.repo.chatPickCount, days),
                           ),
                           _SummaryTag(
                             icon: Icons.calendar_today_outlined,
@@ -414,14 +414,26 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                   color: Colors.white,
                   border: Border(top: BorderSide(color: LakbayColors.cardBorder)),
                 ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    key: const ValueKey('preflight-confirm-btn'),
-                    onPressed: _confirm,
-                    icon: const Icon(Icons.route_rounded),
-                    label: const Text('Confirm & Build Itinerary'),
-                  ),
+                child: Row(
+                  children: [
+                    TextButton(
+                      key: const ValueKey('preflight-cancel-btn'),
+                      onPressed: () => Navigator.of(context).pop(false),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const ValueKey('preflight-confirm-btn'),
+                        onPressed: _confirm,
+                        icon: const Icon(Icons.route_rounded),
+                        label: const Text('Confirm & Build Itinerary'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -429,6 +441,13 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
         ),
       ),
     );
+  }
+
+  /// "1 place" next to "3 days" reads like a mistake. The planner adds nearby places
+  /// when there are fewer picks than days, so say so.
+  String _placesText(int picks, int days) {
+    final noun = picks == 1 ? 'place' : 'places';
+    return picks < days ? '$picks $noun picked, more added to fill $days days' : '$picks $noun';
   }
 
   Widget _sectionTitle(String text) => Text(

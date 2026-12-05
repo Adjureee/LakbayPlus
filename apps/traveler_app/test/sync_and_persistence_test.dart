@@ -1148,7 +1148,7 @@ void main() {
     expect(find.byType(MainNavigationShell), findsNothing);
     expect(find.byTooltip('Back'), findsNothing);
 
-    // Fresh user skipping onboarding still lands on AuthScreen, never dashboard
+    // Fresh user skipping onboarding browses as a guest: no account form they did not ask for
     SharedPreferences.setMockInitialValues({});
     final freshRepo = TravelRepository(
       apiCatalog: LakbayApiCatalogService(
@@ -1179,8 +1179,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.byType(AuthScreen), findsOneWidget);
-    expect(find.byType(MainNavigationShell), findsNothing);
+    expect(find.byType(AuthScreen), findsNothing);
+    expect(freshRepo.isGuestBrowsing, isTrue);
+    expect(freshRepo.hasCompletedOnboarding, isTrue);
+    expect(freshRepo.isSignedIn, isFalse);
   });
 
   testWidgets('Sign-in from root AuthScreen lands on MainNavigationShell dashboard and sign-out returns to AuthScreen', (
