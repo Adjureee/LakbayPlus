@@ -266,12 +266,19 @@ class SettingsScreen extends StatelessWidget {
                         onTap: () => _checkForUpdates(context),
                       ),
                       _SettingsItemCard(
+                        key: const ValueKey('settings-log-out'),
                         icon: Icons.logout_rounded,
                         title: 'Log out',
                         showChevron: false,
                         onTap: () => _confirmLogout(context),
                       ),
+
+                      // Kept well apart from "Log out" so a tap meant for one
+                      // cannot land on the other.
+                      const SizedBox(height: 28),
+                      const _SectionHeader('DANGER ZONE'),
                       _SettingsItemCard(
+                        key: const ValueKey('settings-delete-account'),
                         icon: Icons.delete_outline_rounded,
                         title: 'Delete account',
                         isDestructive: true,
@@ -1064,7 +1071,8 @@ class SettingsScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Delete account?'),
         content: const Text(
-          'This clears your local profile, saved trips, and chat history on this device.',
+          'This clears your profile, saved trips and chat history on this device. '
+          'It cannot be undone, and it does not remove your Lakbay+ account from our servers.',
         ),
         actions: [
           TextButton(
@@ -1119,6 +1127,7 @@ class _SettingsItemCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _SettingsItemCard({
+    super.key,
     required this.icon,
     required this.title,
     this.trailingText,
