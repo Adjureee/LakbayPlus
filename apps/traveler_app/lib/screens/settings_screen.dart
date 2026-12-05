@@ -593,7 +593,7 @@ class SettingsScreen extends StatelessWidget {
                       for (final sub in group.subtypes)
                         FilterChip(
                           label: Text('${sub.label} · ${sub.count}'),
-                          visualDensity: VisualDensity.compact,
+                          visualDensity: VisualDensity.standard,
                           selected: repo.selectedVibes.contains(sub.key),
                           selectedColor: LakbayColors.primaryLight,
                           onSelected: (_) {

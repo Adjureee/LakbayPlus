@@ -533,7 +533,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                       left: 0,
                       right: 0,
                       bottom: 14,
-                      height: 142,
+                      height: 156,
                       child: PageView.builder(
                         controller: _carouselController,
                         itemCount: places.length,
@@ -568,7 +568,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         children: [
           ActionChip(
-            visualDensity: VisualDensity.compact,
+            visualDensity: VisualDensity.standard,
             backgroundColor: Colors.white.withValues(alpha: 0.96),
             side: const BorderSide(color: LakbayColors.cardBorder),
             avatar: Icon(
@@ -591,7 +591,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
             const SizedBox(width: 8),
             ChoiceChip(
               key: const ValueKey('map-filter-top5'),
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               selectedColor: LakbayColors.tealDeep,
               checkmarkColor: Colors.white,
               backgroundColor: Colors.white.withValues(alpha: 0.96),
@@ -618,7 +618,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
             const SizedBox(width: 6),
             ChoiceChip(
               key: const ValueKey('map-filter-saved'),
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               selectedColor: LakbayColors.tealDeep,
               checkmarkColor: Colors.white,
               backgroundColor: Colors.white.withValues(alpha: 0.96),
@@ -637,7 +637,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
           const SizedBox(width: 8),
           for (final b in const ['All', 'Free', 'Under ₱500', '₱500+']) ...[
             ChoiceChip(
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               backgroundColor: Colors.white.withValues(alpha: 0.96),
               label: Text(b, style: const TextStyle(fontSize: 11.5)),
               selected: _budgetFilter == b,
@@ -648,7 +648,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
           const VerticalDivider(width: 12),
           for (final d in _districts) ...[
             ChoiceChip(
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               backgroundColor: Colors.white.withValues(alpha: 0.96),
               label: Text(d, style: const TextStyle(fontSize: 11.5)),
               selected: _districtFilter == d,
@@ -755,7 +755,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                         ),
                         IconButton(
                           key: ValueKey('map-card-heart-${place.id}'),
-                          visualDensity: VisualDensity.compact,
+                          visualDensity: VisualDensity.standard,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
                             minWidth: 28,
@@ -807,7 +807,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                           child: OutlinedButton(
                             onPressed: () => widget.onOpenPlace(place),
                             style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
+                              visualDensity: VisualDensity.standard,
                               padding: const EdgeInsets.symmetric(horizontal: 8),
                             ),
                             child: const Text(
@@ -822,7 +822,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                             onPressed: () => _addPlaceToTrip(place),
                             style: FilledButton.styleFrom(
                               backgroundColor: LakbayColors.primary,
-                              visualDensity: VisualDensity.compact,
+                              visualDensity: VisualDensity.standard,
                               padding: const EdgeInsets.symmetric(horizontal: 8),
                             ),
                             icon: const Icon(Icons.add_rounded, size: 14),

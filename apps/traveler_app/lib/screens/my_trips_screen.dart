@@ -8,6 +8,7 @@ import '../theme/lakbay_theme.dart';
 import '../widgets/explore/destination_overview_sheet.dart';
 import '../widgets/lakbay_image.dart';
 import 'trip_detail_screen.dart';
+import '../widgets/min_tap_height.dart';
 
 class MyTripsScreen extends StatefulWidget {
   final TravelRepository repo;
@@ -145,7 +146,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                       destController.text.trim() == place;
                                   return ChoiceChip(
                                     label: Text(place),
-                                    visualDensity: VisualDensity.compact,
+                                    visualDensity: VisualDensity.standard,
                                     selected: selected,
                                     onSelected: (_) {
                                       setSheetState(() {
@@ -177,7 +178,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                   .map(
                                     (option) => ChoiceChip(
                                       label: Text(option),
-                                      visualDensity: VisualDensity.compact,
+                                      visualDensity: VisualDensity.standard,
                                       selected: vibe == option,
                                       onSelected: (_) =>
                                           setSheetState(() => vibe = option),
@@ -382,7 +383,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
             const SizedBox(height: 12),
             // Trips | Saved Places segmented switcher
             Container(
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(999),
@@ -698,7 +699,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                             selectedColor: LakbayColors.tealDeep,
                             checkmarkColor: Colors.white,
                             backgroundColor: Colors.white,
-                            visualDensity: VisualDensity.compact,
+                            visualDensity: VisualDensity.standard,
                             labelStyle: TextStyle(
                               color: _selectedFilter == f
                                   ? Colors.white
@@ -863,20 +864,21 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
       onTap: onTap,
       child: AnimatedContainer(
         duration: LakbayMotion.of(context, LakbayMotion.quick),
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: selected ? LakbayColors.tealDeep : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : LakbayColors.textSecondary,
+        child: MinTapHeight(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : LakbayColors.textSecondary,
+            ),
           ),
         ),
       ),
@@ -1252,7 +1254,7 @@ class _TripListTile extends StatelessWidget {
             if (onDelete != null)
               IconButton(
                 tooltip: 'Remove trip',
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 onPressed: onDelete,
                 icon: const Icon(

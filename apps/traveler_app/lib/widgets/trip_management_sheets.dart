@@ -943,7 +943,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                                           child: OutlinedButton.icon(
                                             style: OutlinedButton.styleFrom(
                                               visualDensity:
-                                                  VisualDensity.compact,
+                                                  VisualDensity.standard,
                                               padding:
                                                   const EdgeInsets.symmetric(
                                                       horizontal: 8),
@@ -963,7 +963,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                                           child: OutlinedButton.icon(
                                             style: OutlinedButton.styleFrom(
                                               visualDensity:
-                                                  VisualDensity.compact,
+                                                  VisualDensity.standard,
                                               padding:
                                                   const EdgeInsets.symmetric(
                                                       horizontal: 8),
@@ -981,7 +981,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                                       ] else ...[
                                         OutlinedButton.icon(
                                           style: OutlinedButton.styleFrom(
-                                            visualDensity: VisualDensity.compact,
+                                            visualDensity: VisualDensity.standard,
                                             padding: const EdgeInsets.symmetric(horizontal: 8),
                                           ),
                                           onPressed: () => _toggleMemberRole(m),
@@ -993,7 +993,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                                         ),
                                         OutlinedButton.icon(
                                           style: OutlinedButton.styleFrom(
-                                            visualDensity: VisualDensity.compact,
+                                            visualDensity: VisualDensity.standard,
                                             padding: const EdgeInsets.symmetric(horizontal: 8),
                                             foregroundColor: const Color(0xFFB3261E),
                                           ),
@@ -1199,7 +1199,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                                 ),
                                 ActionChip(
                                   key: ValueKey('task-status-${t.tripTaskId}'),
-                                  visualDensity: VisualDensity.compact,
+                                  visualDensity: VisualDensity.standard,
                                   label: Text(
                                     (t.status == 'ongoing' || t.status == 'in_progress')
                                         ? 'Ongoing'
@@ -1235,7 +1235,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                                   ),
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
+                                    visualDensity: VisualDensity.standard,
                                     padding: const EdgeInsets.symmetric(horizontal: 6),
                                   ),
                                   onPressed: () => _editTaskDialog(t),
@@ -1244,7 +1244,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                                 ),
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
+                                    visualDensity: VisualDensity.standard,
                                     padding: const EdgeInsets.symmetric(horizontal: 6),
                                     foregroundColor: const Color(0xFFB3261E),
                                   ),
@@ -2426,7 +2426,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
                                 children: [
                                   IconButton(
                                     tooltip: 'Edit expense',
-                                    visualDensity: VisualDensity.compact,
+                                    visualDensity: VisualDensity.standard,
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(
                                       minWidth: 28,
@@ -2441,7 +2441,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
                                   ),
                                   IconButton(
                                     tooltip: 'Void expense',
-                                    visualDensity: VisualDensity.compact,
+                                    visualDensity: VisualDensity.standard,
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(
                                       minWidth: 28,
@@ -2504,12 +2504,8 @@ class _CounterTile extends StatelessWidget {
           IconButton(
             onPressed: onMinus,
             icon: const Icon(Icons.remove_circle_outline, size: 18),
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -2521,12 +2517,8 @@ class _CounterTile extends StatelessWidget {
           IconButton(
             onPressed: onPlus,
             icon: const Icon(Icons.add_circle_outline, size: 18),
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           ),
         ],
       ),
@@ -2894,7 +2886,7 @@ class _StarRow extends StatelessWidget {
         Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5))),
         for (int i = 1; i <= 5; i++)
           IconButton(
-            visualDensity: VisualDensity.compact,
+            visualDensity: VisualDensity.standard,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             icon: Icon(

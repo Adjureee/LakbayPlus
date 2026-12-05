@@ -245,8 +245,12 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.ensureVisible(find.text('Easy'));
         await tester.tap(find.text('Easy'));
         await pumpBounded(tester);
+        // The chips are 48 px tall now, so this one can sit under the message bar
+        // until it is scrolled into view.
+        await tester.ensureVisible(find.text('Quiet places'));
         await tester.tap(find.text('Quiet places'));
         await pumpBounded(tester);
 

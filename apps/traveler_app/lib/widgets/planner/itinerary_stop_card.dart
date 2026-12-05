@@ -201,7 +201,7 @@ class _ItineraryStopCardState extends State<ItineraryStopCard> {
                     ),
                     IconButton(
                       tooltip: _expanded ? 'Hide details' : 'Show details',
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: VisualDensity.standard,
                       padding: EdgeInsets.zero,
                       constraints:
                           const BoxConstraints(minWidth: 32, minHeight: 40),
@@ -349,7 +349,7 @@ class _ItineraryStopCardState extends State<ItineraryStopCard> {
   }) {
     return IconButton(
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       padding: const EdgeInsets.all(4),
       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       onPressed: onPressed,

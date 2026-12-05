@@ -452,7 +452,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                 onPressed: () => widget.repo
                                     .acceptFriendRequest(req.friendshipId),
                                 style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 36),
+                                  minimumSize: const Size(0, 48),
                                 ),
                                 child: const Text('Confirm'),
                               ),
@@ -466,7 +466,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                 onPressed: () => widget.repo
                                     .declineFriendRequest(req.friendshipId),
                                 style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 36),
+                                  minimumSize: const Size(0, 48),
                                 ),
                                 child: const Text('Delete'),
                               ),

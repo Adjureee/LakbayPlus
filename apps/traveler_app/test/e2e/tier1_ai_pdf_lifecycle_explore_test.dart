@@ -664,8 +664,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Discover'), findsOneWidget);
-        expect(find.text("People's Park"), findsWidgets);
         expect(find.text('Samal Island Beach Area'), findsWidgets);
+        // Cards below the first screen are built when scrolled to.
+        await tester.drag(find.text('Suggested routes'), const Offset(0, -500));
+        await tester.pumpAndSettle();
+        expect(find.text("People's Park"), findsWidgets);
         expect(tester.takeException(), isNull);
       },
     );

@@ -167,7 +167,7 @@ class _AiRefineDiffSheetState extends State<AiRefineDiffSheet> {
                   ),
                   if (_pinnedCount > 0)
                     Chip(
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: VisualDensity.standard,
                       avatar: const Icon(Icons.push_pin_rounded,
                           size: 14, color: LakbayColors.primary),
                       label: Text(

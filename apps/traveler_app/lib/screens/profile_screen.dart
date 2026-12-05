@@ -15,6 +15,7 @@ import 'friends_screen.dart';
 import 'my_trips_screen.dart';
 import 'settings_screen.dart';
 import 'trip_detail_screen.dart';
+import '../widgets/min_tap_height.dart';
 
 class ProfileScreen extends StatelessWidget {
   final TravelRepository repo;
@@ -132,28 +133,27 @@ class ProfileScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(24),
                             onTap: () => _showEditProfileSheet(context),
                             child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 7,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.edit_outlined,
-                                    size: 16,
-                                    color: LakbayColors.tealDeep,
-                                  ),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'Edit',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
+                              padding: EdgeInsets.symmetric(horizontal: 14),
+                              child: MinTapHeight(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.edit_outlined,
+                                      size: 16,
                                       color: LakbayColors.tealDeep,
                                     ),
-                                  ),
-                                ],
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Edit',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                        color: LakbayColors.tealDeep,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -182,16 +182,19 @@ class ProfileScreen extends StatelessWidget {
                         InkWell(
                           onTap: () => _showEditProfileSheet(context),
                           borderRadius: BorderRadius.circular(8),
-                          child: Text(
-                            profile.fullName.isEmpty
-                                ? 'Add your name'
-                                : profile.fullName,
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: profile.fullName.isEmpty
-                                  ? LakbayColors.primaryDark
-                                  : LakbayColors.tealDeep,
+                          child: MinTapHeight(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              profile.fullName.isEmpty
+                                  ? 'Add your name'
+                                  : profile.fullName,
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: profile.fullName.isEmpty
+                                    ? LakbayColors.primaryDark
+                                    : LakbayColors.tealDeep,
+                              ),
                             ),
                           ),
                         ),

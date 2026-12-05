@@ -1416,7 +1416,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             backgroundColor: Colors.white.withValues(alpha: 0.94),
             selectedColor: Colors.white,
             disabledColor: Colors.white.withValues(alpha: 0.72),
-            visualDensity: VisualDensity.compact,
+            visualDensity: VisualDensity.standard,
             tooltip: !widget.repo.canToggleLiveTraffic
                 ? 'Traffic is unavailable on Satellite view.'
                 : widget.repo.showLiveTraffic
@@ -1492,7 +1492,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
               showCheckmark: false,
               backgroundColor: Colors.white.withValues(alpha: 0.94),
               selectedColor: Colors.white,
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               tooltip: _showNearby
                   ? 'Hide other places near this trip'
                   : 'Show other places near this trip',
@@ -1657,7 +1657,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
   Widget _buildTrafficToggleChip() {
     return FilterChip(
       key: const ValueKey('traffic-toggle-chip'),
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       showCheckmark: false,
       selected: widget.repo.showLiveTraffic,
@@ -1991,7 +1991,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             ),
             IconButton(
               tooltip: 'Focus stop',
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               icon: const Icon(
@@ -2004,7 +2004,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             ),
             IconButton(
               tooltip: 'Dismiss stop card',
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
               icon: const Icon(
@@ -2206,7 +2206,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                     ),
                                     IconButton(
                                       tooltip: 'Add stop to Day ${day.dayNumber}',
-                                      visualDensity: VisualDensity.compact,
+                                      visualDensity: VisualDensity.standard,
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
                                       onPressed: () => _addStopFromMap(index),
@@ -2350,7 +2350,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                               IconButton(
                                                 tooltip: 'Ferry crossing details',
                                                 visualDensity:
-                                                    VisualDensity.compact,
+                                                    VisualDensity.standard,
                                                 icon: const Icon(
                                                   Icons.directions_boat_rounded,
                                                   size: 16,
@@ -2365,7 +2365,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                               IconButton(
                                                 tooltip: 'Move stop earlier',
                                                 visualDensity:
-                                                    VisualDensity.compact,
+                                                    VisualDensity.standard,
                                                 padding: EdgeInsets.zero,
                                                 constraints:
                                                     const BoxConstraints(),
@@ -2385,7 +2385,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                               IconButton(
                                                 tooltip: 'Move stop later',
                                                 visualDensity:
-                                                    VisualDensity.compact,
+                                                    VisualDensity.standard,
                                                 padding: EdgeInsets.zero,
                                                 constraints:
                                                     const BoxConstraints(),
@@ -2404,7 +2404,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                                             IconButton(
                                               tooltip: 'Remove stop',
                                               visualDensity:
-                                                  VisualDensity.compact,
+                                                  VisualDensity.standard,
                                               padding: EdgeInsets.zero,
                                               constraints:
                                                   const BoxConstraints(),
@@ -2945,7 +2945,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 ],
                 IconButton(
                   tooltip: 'Add stop to Day ${selectedDay.dayNumber}',
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: VisualDensity.standard,
                   padding: EdgeInsets.zero,
                   constraints:
                       const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -2959,7 +2959,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 IconButton(
                   tooltip:
                       isExpanded ? 'Collapse route sheet' : 'Expand route sheet',
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: VisualDensity.standard,
                   padding: EdgeInsets.zero,
                   constraints:
                       const BoxConstraints(minWidth: 28, minHeight: 28),

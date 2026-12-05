@@ -1120,13 +1120,11 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                         ],
                       ],
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
+                        constraints: const BoxConstraints(minHeight: 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.70),
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(24),
                           border: Border.all(
                             color: Colors.white.withValues(alpha: 0.22),
                           ),
@@ -1288,8 +1286,8 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                                     zoom: _zoom + 1.0,
                                   ),
                                   child: const SizedBox(
-                                    width: 44,
-                                    height: 44,
+                                    width: 48,
+                                    height: 48,
                                     child: Icon(
                                       Icons.add_rounded,
                                       size: 20,
@@ -1315,8 +1313,8 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                                     zoom: _zoom - 1.0,
                                   ),
                                   child: const SizedBox(
-                                    width: 44,
-                                    height: 44,
+                                    width: 48,
+                                    height: 48,
                                     child: Icon(
                                       Icons.remove_rounded,
                                       size: 20,
@@ -1517,7 +1515,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
               onTap: onRetry,
               borderRadius: BorderRadius.circular(12),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 30, minWidth: 52),
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 52),
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
@@ -2464,7 +2462,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
           message: tooltip,
           preferBelow: true,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             child: Center(
               child: Icon(icon, color: Colors.white, size: 21),
             ),

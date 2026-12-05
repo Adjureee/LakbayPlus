@@ -15,6 +15,7 @@ import '../widgets/lakbay_image.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/permissions/permission_prompt_modal.dart';
 import 'trip_detail_screen.dart';
+import '../widgets/min_tap_height.dart';
 
 class ExploreScreen extends StatefulWidget {
   final TravelRepository repo;
@@ -246,7 +247,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
                 backgroundColor: filtered ? LakbayColors.tealDeep : Colors.white,
                 side: const BorderSide(color: LakbayColors.cardBorder),
-                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
                 onPressed: _openAllFiltersSheet,
               ),
             ],
@@ -352,7 +353,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               size: 15,
               color: LakbayColors.primary,
             ),
-            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.padded,
             label: const Text(
               'Top 5 for you',
               style: TextStyle(
@@ -662,7 +663,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                   horizontal: 12,
                                   vertical: 8,
                                 ),
-                                visualDensity: VisualDensity.compact,
+                                visualDensity: VisualDensity.standard,
                                 backgroundColor: _isMapView
                                     ? LakbayColors.tealDeep
                                     : LakbayColors.primaryLight,
@@ -706,7 +707,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 size: 15,
                                 color: LakbayColors.primary,
                               ),
-                              visualDensity: VisualDensity.compact,
+                              visualDensity: VisualDensity.standard,
                               label: const Text(
                                 'Top 5 for you',
                                 style: TextStyle(
@@ -768,7 +769,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                   horizontal: 11,
                                   vertical: 8,
                                 ),
-                                visualDensity: VisualDensity.compact,
+                                visualDensity: VisualDensity.standard,
                                 backgroundColor: LakbayColors.tealDeep,
                                 foregroundColor: Colors.white,
                               ),
@@ -1247,7 +1248,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               setState(() => widget.repo.clearTripBuilder()),
                           style: TextButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
-                            minimumSize: const Size(0, 36),
+                            minimumSize: const Size(0, 48),
                           ),
                           child: const Text(
                             'Clear',
@@ -2023,7 +2024,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                             ? LakbayColors.primary
                                             : Colors.black.withValues(alpha: 0.45),
                                         padding: EdgeInsets.zero,
-                                        minimumSize: const Size(30, 30),
+                                        minimumSize: const Size(48, 48),
                                       ),
                                       onPressed: () {
                                         widget.repo.toggleTripBuilderStop(trip);
@@ -2555,7 +2556,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ),
                       IconButton(
                         tooltip: 'Save to Saved destinations',
-                        visualDensity: VisualDensity.compact,
+                        visualDensity: VisualDensity.standard,
                         onPressed: () {
                           widget.repo.toggleBucketListCity(cityName);
                           setState(() {});
@@ -2611,7 +2612,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             horizontal: 12,
                             vertical: 6,
                           ),
-                          visualDensity: VisualDensity.compact,
+                          visualDensity: VisualDensity.standard,
                         ),
                         icon: const Icon(Icons.route_rounded, size: 15),
                         label: const Text(
@@ -2790,7 +2791,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             for (final sub in group.subtypes)
                               FilterChip(
                                 label: Text(sub.label),
-                                visualDensity: VisualDensity.compact,
+                                visualDensity: VisualDensity.standard,
                                 selected: selected.contains(sub.key),
                                 onSelected: (sel) => setSheetState(() {
                                   if (sel) {
@@ -3093,7 +3094,7 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
               ),
               IconButton(
                 tooltip: isLocked ? 'Unlock start stop' : 'Lock as first stop',
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 onPressed: () {
                   widget.repo.toggleLockedFirstStop(stop.id);
                   _scheduleRecalc();
@@ -3106,7 +3107,7 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
               ),
               IconButton(
                 tooltip: 'Remove place',
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 onPressed: () {
                   widget.repo.removeTripBuilderStop(stop.id);
                   widget.onStopsChanged();
@@ -3333,7 +3334,7 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
                       },
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 28),
+                        minimumSize: const Size(0, 48),
                       ),
                       child: Text('Use ${suggestedDays}d'),
                     ),
@@ -3522,7 +3523,7 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
                             horizontal: 10,
                             vertical: 6,
                           ),
-                          minimumSize: const Size(0, 32),
+                          minimumSize: const Size(0, 48),
                           textStyle: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -4025,36 +4026,38 @@ class _ViewToggle extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () => onChanged(toMap),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: selected ? LakbayColors.tealDeep : Colors.transparent,
             borderRadius: BorderRadius.circular(18),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: selected ? Colors.white : LakbayColors.tealDeep),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'FigGrotesk',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12.5,
-                  color: selected ? Colors.white : LakbayColors.tealDeep,
+          child: MinTapHeight(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: selected ? Colors.white : LakbayColors.tealDeep),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'FigGrotesk',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                    color: selected ? Colors.white : LakbayColors.tealDeep,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
     }
 
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(21),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: LakbayColors.cardBorder),
       ),
       child: Row(

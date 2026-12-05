@@ -536,7 +536,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                   children: [
                     for (final cat in categories)
                       ActionChip(
-                        visualDensity: VisualDensity.compact,
+                        visualDensity: VisualDensity.standard,
                         backgroundColor: LakbayColors.canvasBg,
                         side: const BorderSide(color: LakbayColors.cardBorder),
                         label: Text(
@@ -1079,7 +1079,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                               horizontal: 8,
                               vertical: 4,
                             ),
-                            minimumSize: const Size(0, 30),
+                            minimumSize: const Size(0, 48),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           child: Row(

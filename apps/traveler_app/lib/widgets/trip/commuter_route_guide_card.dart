@@ -139,7 +139,7 @@ class CommuterRouteGuideCard extends StatelessWidget {
                     onPressed: onOpenFullDirections,
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: VisualDensity.standard,
                     ),
                     child: const Text('Full guide'),
                   ),

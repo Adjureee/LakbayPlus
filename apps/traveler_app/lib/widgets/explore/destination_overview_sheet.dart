@@ -533,7 +533,7 @@ class _DestinationOverviewSheetState extends State<_DestinationOverviewSheet> {
                     );
                   },
                   style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
+                    visualDensity: VisualDensity.standard,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                   ),
                   child: const Text('Full guide'),

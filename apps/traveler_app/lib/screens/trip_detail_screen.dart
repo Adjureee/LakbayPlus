@@ -30,6 +30,7 @@ import '../widgets/access_notice_card.dart';
 import '../widgets/destination_memories_gallery.dart';
 import 'memories_screen.dart';
 import 'commute_directions_screen.dart';
+import '../widgets/min_tap_height.dart';
 
 class TripDetailScreen extends StatefulWidget {
   final ItineraryTrip trip;
@@ -867,7 +868,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                         ? Colors.white
                         : LakbayColors.tealDeep,
                   ),
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: VisualDensity.standard,
                   onSelected: (_) => _filterDesktopDay(trip, null),
                 ),
                 for (final dNum in dayNumbers) ...[
@@ -903,7 +904,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                       dNum,
                       RouteTrailMode.road,
                     ),
-                    visualDensity: VisualDensity.compact,
+                    visualDensity: VisualDensity.standard,
                     onSelected: (_) => _filterDesktopDay(
                       trip,
                       _focusedDayNumber == dNum ? null : dNum,
@@ -921,7 +922,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             onPressed: _openFullRouteMap,
             style: FilledButton.styleFrom(
               backgroundColor: LakbayColors.tealDeep,
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
             ),
             icon: const Icon(Icons.open_in_full_rounded, size: 15),
             label: const Text('Full Map'),
@@ -996,7 +997,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                       ),
                       IconButton(
                         tooltip: 'Dismiss',
-                        visualDensity: VisualDensity.compact,
+                        visualDensity: VisualDensity.standard,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(
                           minWidth: 28,
@@ -1580,35 +1581,38 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               : () => _setActiveStatus(trip, key),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
               color: selected ? activeColor : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: selected ? Colors.white : LakbayColors.textSecondary,
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color:
-                          selected ? Colors.white : LakbayColors.textSecondary,
+            child: MinTapHeight(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 14,
+                    color: selected ? Colors.white : LakbayColors.textSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: selected
+                            ? Colors.white
+                            : LakbayColors.textSecondary,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1633,7 +1637,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         children: [
           if (!trip.isArchived)
             Container(
-              padding: const EdgeInsets.all(2),
+              padding: const EdgeInsets.symmetric(horizontal: 2),
               decoration: BoxDecoration(
                 color: LakbayColors.canvasBg,
                 borderRadius: BorderRadius.circular(10),
@@ -1676,7 +1680,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               if (!trip.isArchived && trip.isCompleted)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
+                    visualDensity: VisualDensity.standard,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 6,
@@ -2809,7 +2813,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 TextButton(
                   onPressed: pickStartDate,
                   style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   child: Text(
@@ -2907,7 +2911,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               TextButton.icon(
                 onPressed: () => _showAddStopDialog(index),
                 style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: VisualDensity.standard,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -2919,7 +2923,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               ),
             IconButton(
               tooltip: collapsed ? 'Show this day' : 'Hide this day',
-              visualDensity: VisualDensity.compact,
+              visualDensity: VisualDensity.standard,
               onPressed: toggle,
               icon: Icon(
                 collapsed
@@ -2980,7 +2984,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             if (!collapsed && _activeTrip.backendTripId != null && index == 0)
               IconButton(
                 tooltip: 'Timeline revision history',
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 onPressed: () => TripTimelineDrawer.show(
                   context,
                   repo: widget.repo,
@@ -2993,7 +2997,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             if (!collapsed)
               IconButton(
                 tooltip: 'See this day on the map',
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 onPressed: () => _openFullRouteMap(dayIndex: index),
                 icon: const Icon(Icons.map_outlined,
                     color: LakbayColors.tealAccent, size: 20),

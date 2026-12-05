@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/travel_models.dart';
 import '../lakbay_image.dart';
+import '../min_tap_height.dart';
 
 /// One real photo for the trip: the cover, or a stop's place in the Lakbay
 /// catalog. Nothing is generated or borrowed from elsewhere.
@@ -89,21 +90,23 @@ class TripHeroModePill extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: Colors.white),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: MinTapHeight(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: Colors.white),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

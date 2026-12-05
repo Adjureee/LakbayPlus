@@ -109,7 +109,7 @@ class TripKpiStrip extends StatelessWidget {
                   onPressed: onAskAi,
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 36),
+                    minimumSize: const Size(0, 48),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     foregroundColor: LakbayColors.primary,
                   ),
@@ -184,9 +184,9 @@ class TripTabsHeader extends SliverPersistentHeaderDelegate {
   const TripTabsHeader({required this.controller, required this.labels});
 
   @override
-  double get minExtent => 46;
+  double get minExtent => 48;
   @override
-  double get maxExtent => 46;
+  double get maxExtent => 48;
 
   @override
   Widget build(

@@ -129,7 +129,7 @@ class _OnboardingPreferencesStepState extends State<OnboardingPreferencesStep> {
                                 for (final sub in group.subtypes)
                                   FilterChip(
                                     label: Text(sub.label),
-                                    visualDensity: VisualDensity.compact,
+                                    visualDensity: VisualDensity.standard,
                                     selected: picked.contains(sub.key),
                                     selectedColor: LakbayColors.primaryLight,
                                     onSelected: (_) => repo.toggleVibe(sub.key),

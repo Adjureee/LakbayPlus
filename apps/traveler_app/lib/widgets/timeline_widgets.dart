@@ -90,7 +90,7 @@ class TimelineCard extends StatelessWidget {
               ),
               Chip(
                 key: const ValueKey('timeline-status'),
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 avatar: Icon(_statusIcon(status), size: 16, color: _statusColor(status)),
                 label: Text(timeline.feasible ? 'Works' : 'Has problems'),
               ),
@@ -111,13 +111,13 @@ class TimelineCard extends StatelessWidget {
               for (final s in const ['passed', 'failed'])
                 if (timeline.count(s) > 0)
                   Chip(
-                    visualDensity: VisualDensity.compact,
+                    visualDensity: VisualDensity.standard,
                     avatar: Icon(_statusIcon(s), size: 15, color: _statusColor(s)),
                     label: Text('${timeline.count(s)} ${_statusText(s).toLowerCase()}'),
                   ),
               if (timeline.count('cannot_verify') > 0)
                 Chip(
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: VisualDensity.standard,
                   backgroundColor: LakbayColors.canvasBg,
                   side: const BorderSide(color: LakbayColors.cardBorder),
                   avatar: const Icon(
@@ -413,7 +413,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                             horizontal: 12,
                             vertical: 6,
                           ),
-                          minimumSize: const Size(0, 32),
+                          minimumSize: const Size(0, 48),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         child: const Text('Resolve'),
@@ -1553,7 +1553,7 @@ class _ReviseSheetState extends State<_ReviseSheet> {
                   TextButton(
                     key: ValueKey('revise-pin-edit-${place.id}'),
                     style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: VisualDensity.standard,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),

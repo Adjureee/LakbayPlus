@@ -22,6 +22,7 @@ import '../widgets/timeline_widgets.dart';
 import '../widgets/user_avatar.dart';
 import 'trip_detail_screen.dart';
 import 'trip_route_map_screen.dart';
+import '../widgets/min_tap_height.dart';
 
 class HomeChatScreen extends StatefulWidget {
   final TravelRepository repo;
@@ -342,7 +343,6 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
-                                vertical: 9,
                               ),
                               decoration: BoxDecoration(
                                 color: Colors.black.withValues(
@@ -350,7 +350,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                 ),
                                 borderRadius: BorderRadius.circular(24),
                               ),
-                              child: Row(
+                              child: MinTapHeight(child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
@@ -374,7 +374,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                     ),
                                   ),
                                 ],
-                              ),
+                              )),
                             ),
                           ),
                         ),
@@ -648,7 +648,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                         padding: const EdgeInsets.only(left: 4),
                         child: InputChip(
                           key: const ValueKey('budget-chip'),
-                          visualDensity: VisualDensity.compact,
+                          visualDensity: VisualDensity.standard,
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                           label: const Text(
@@ -1932,7 +1932,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             itemBuilder: (context, index) {
               final cat = categories[index];
               return ActionChip(
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 backgroundColor: Colors.white.withValues(alpha: 0.92),
                 side: const BorderSide(color: Color(0x330B3C49)),
@@ -2335,7 +2335,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                           horizontal: 8,
                           vertical: 4,
                         ),
-                        minimumSize: const Size(0, 28),
+                        minimumSize: const Size(0, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       child: const Text(
@@ -2360,7 +2360,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                           horizontal: 12,
                           vertical: 4,
                         ),
-                        minimumSize: const Size(0, 30),
+                        minimumSize: const Size(0, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
@@ -2386,7 +2386,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                 : (constraints.maxWidth * 0.90).clamp(254.0, 316.0);
             final textScale =
                 MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
-            const baseHeight = 122.0;
+            const baseHeight = 138.0;
             return SizedBox(
               height: baseHeight + (textScale - 1.0) * 76,
               child: ListView.separated(
@@ -2590,7 +2590,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                               horizontal: 4,
                               vertical: 2,
                             ),
-                            minimumSize: const Size(0, 28),
+                            minimumSize: const Size(0, 48),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           child: const Text(
@@ -2612,7 +2612,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                           horizontal: 12,
                           vertical: 4,
                         ),
-                        minimumSize: const Size(0, 30),
+                        minimumSize: const Size(0, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
@@ -2640,7 +2640,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                           horizontal: 10,
                           vertical: 4,
                         ),
-                        minimumSize: const Size(0, 30),
+                        minimumSize: const Size(0, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
@@ -2964,7 +2964,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                 _showWhyThisSheet(context, recommendation),
                             style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 2),
-                              minimumSize: const Size(0, 28),
+                              minimumSize: const Size(0, 48),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                             child: const Text(
@@ -2983,7 +2983,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                 horizontal: 12,
                                 vertical: 6,
                               ),
-                              minimumSize: const Size(0, 36),
+                              minimumSize: const Size(0, 48),
                             ),
                             child: const Text(
                               'View',
@@ -3015,7 +3015,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                   horizontal: 10,
                                   vertical: 6,
                                 ),
-                                minimumSize: const Size(0, 36),
+                                minimumSize: const Size(0, 48),
                               ),
                               child: Text(
                                 isAdded ? 'Added' : '+ Add',
@@ -3113,7 +3113,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             if (options.length > 1) ...[
               TextButton.icon(
                 style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: VisualDensity.standard,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
                 onPressed: () => AiOptionComparisonSheet.show(
@@ -3141,7 +3141,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             ],
             if (isCatalogBuilt && options.isNotEmpty)
               ActionChip(
-                visualDensity: VisualDensity.compact,
+                visualDensity: VisualDensity.standard,
                 avatar: const Icon(Icons.auto_awesome_rounded, size: 15),
                 label: const Text(
                   'Improve with AI',
@@ -3636,13 +3636,15 @@ class _HeroChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: LakbayColors.tealDeep,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: MinTapHeight(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: LakbayColors.tealDeep,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
