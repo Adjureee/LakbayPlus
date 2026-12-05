@@ -198,6 +198,28 @@ class UserRepository:
             has_active_session = (token_count or 0) > 0
         return user, has_active_session
 
+    async def soft_delete_account(self, *, user: User) -> None:
+        """Deactivate a user account, clear PII, and revoke active refresh tokens."""
+        now = datetime.now(UTC)
+        user.is_active = False
+        user.email = f"deleted+{user.user_id}@deleted.lakbay.app"
+        user.username = None
+        user.full_name = "Deleted User"
+        user.avatar_url = None
+        user.cover_url = None
+        user.headline = None
+        user.location = None
+        user.contact_number = None
+        await self.session.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user.user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        await self.session.flush()
+
     async def delete_account(self, *, user: User) -> None:
         """Delete a user account after clearing RESTRICT child references."""
         user_id = user.user_id

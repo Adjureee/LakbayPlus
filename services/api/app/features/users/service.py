@@ -111,6 +111,17 @@ class UserService:
         await self.users.delete_account(user=target)
         await self.session.commit()
 
+    async def delete_me(self, *, user: User) -> None:
+        """Soft-delete the current traveler's own account."""
+        if user.role == "admin":
+            raise LakbayAPIError(
+                "You cannot delete your own administrator account.",
+                code="cannot_delete_self",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        await self.users.soft_delete_account(user=user)
+        await self.session.commit()
+
     async def search(self, *, user: User, query: str) -> list[UserSearchItem]:
         """Travelers to invite, found by username or name (never by email)."""
         cleaned = query.strip().removeprefix("@").strip()

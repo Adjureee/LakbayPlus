@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
@@ -22,6 +22,23 @@ async def get_me(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> UserResponse:
     return await UserService(session).get_me(current_user)
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Soft-delete current user account",
+    description=(
+        "Deactivates the current user's account, clears personal profile fields, "
+        "and revokes active refresh tokens."
+    ),
+)
+async def delete_me(
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    await UserService(session).delete_me(user=current_user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(
