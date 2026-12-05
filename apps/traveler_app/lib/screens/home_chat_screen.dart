@@ -52,10 +52,18 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   int _lastMessageCount = 0;
   bool _wasAiTyping = false;
 
+  /// True after "Plan it" was tapped with an empty box; goes away once they type.
+  bool _showEmptyHint = false;
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onChatScroll);
+    _inputController.addListener(() {
+      if (_showEmptyHint && _inputController.text.trim().isNotEmpty) {
+        setState(() => _showEmptyHint = false);
+      }
+    });
   }
 
   void _scrollChatToBottom() {
@@ -88,7 +96,14 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
 
   void _handleSend([String? presetPrompt]) {
     final text = presetPrompt ?? _inputController.text;
-    if (text.trim().isEmpty || widget.repo.isAiTyping) return;
+    if (widget.repo.isAiTyping) return;
+    if (text.trim().isEmpty) {
+      // "Plan it" with nothing typed: say what to do instead of doing nothing.
+      if (presetPrompt == null && !_showEmptyHint) {
+        setState(() => _showEmptyHint = true);
+      }
+      return;
+    }
     if (presetPrompt == null) {
       _inputController.clear();
     }
@@ -613,6 +628,25 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                     isDense: true,
                   ),
                 ),
+                if (_showEmptyHint)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: const Text(
+                          'Type where you want to go, or tap one of the ideas below.',
+                          key: ValueKey('plan-empty-hint'),
+                          style: TextStyle(
+                            color: LakbayColors.cocoaOrange,
+                            fontSize: 12.5,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -3468,11 +3502,11 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                 ),
             ],
           ),
-          if (budget.knownTotal > 0 || missingCosts > 0) ...[
+          if (timelineCostLine(subtotal: budget.subtotal, unknownCount: missingCosts)
+              case final costLine?) ...[
             const SizedBox(height: 6),
             Text(
-              'Costs we know: ${pesoText(budget.knownTotal)}.'
-              '${missingCosts > 0 ? ' Not the full cost: $missingCosts ${missingCosts == 1 ? 'cost is' : 'costs are'} unknown.' : ''}',
+              costLine,
               key: const ValueKey('timeline-budget-line'),
               style: const TextStyle(
                 fontSize: 12,

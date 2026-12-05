@@ -240,7 +240,7 @@ void main() {
     expect(find.text('1 passed'), findsOneWidget);
     expect(find.text('2 details unconfirmed'), findsOneWidget);
     final line = tester.widget<Text>(find.byKey(const ValueKey('timeline-budget-line')));
-    expect(line.data, contains('Costs we know: ₱200'));
+    expect(line.data, contains('Prices and estimates add up to ₱200'));
     expect(line.data, contains('Not the full cost: 1 cost is unknown'));
     expect(find.byKey(const ValueKey('timeline-open-trip')), findsNothing);
   });

@@ -13,7 +13,6 @@ import 'planner/trip_preflight_sheet.dart';
 const _basisLabels = timelineBasisLabels;
 const _checkTitles = timelineCheckTitles;
 const _choiceLabels = timelineChoiceLabels;
-String _peso(double amount) => pesoText(amount);
 String _statusText(String status) => timelineStatusText(status);
 
 IconData _kindIcon(String kind) => switch (kind) {
@@ -137,14 +136,15 @@ class TimelineCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            budget.complete
-                ? 'Costs: ${_peso(budget.subtotal)}'
-                : 'Costs we know: ${_peso(budget.subtotal)}. Not the full cost: '
-                    '${budget.unknown.length} ${budget.unknown.length == 1 ? 'cost is' : 'costs are'} unknown.',
-            key: const ValueKey('timeline-budget-line'),
-            style: const TextStyle(fontSize: 13),
-          ),
+          if (timelineCostLine(
+            subtotal: budget.subtotal,
+            unknownCount: budget.unknown.length,
+          ) case final costLine?)
+            Text(
+              costLine,
+              key: const ValueKey('timeline-budget-line'),
+              style: const TextStyle(fontSize: 13),
+            ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,

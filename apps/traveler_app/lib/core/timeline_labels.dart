@@ -51,6 +51,20 @@ const timelineChoiceLabels = <String, String>{
   'relax_another_constraint': 'Change another limit',
 };
 
+/// The one sentence about cost under a timeline. [subtotal] is the same figure the trip
+/// shows as "Est." (prices the catalog records plus its estimates), so the two never
+/// disagree; [unknownCount] is how many costs are not known at all. Null when there is
+/// nothing to say.
+String? timelineCostLine({required double subtotal, required int unknownCount}) {
+  if (subtotal <= 0 && unknownCount == 0) return null;
+  final lead = subtotal > 0
+      ? 'Prices and estimates add up to ${pesoText(subtotal)}.'
+      : 'No costs are listed for these places yet.';
+  if (unknownCount == 0) return lead;
+  if (subtotal <= 0) return '$lead $unknownCount ${unknownCount == 1 ? 'cost is' : 'costs are'} unknown.';
+  return '$lead Not the full cost: $unknownCount ${unknownCount == 1 ? 'cost is' : 'costs are'} unknown.';
+}
+
 /// 1500 as "₱1,500", 49.5 as "₱49.50".
 String pesoText(double amount, {String symbol = '₱'}) {
   final whole = amount == amount.roundToDouble();

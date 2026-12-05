@@ -6646,6 +6646,13 @@ class TravelRepository extends ChangeNotifier {
         _timelineAsOption(timeline, travelerCount),
         fallbackDestinationIds: destinationIds,
       ).trip;
+      // The budget the traveler stated belongs to the trip; without it the saved trip
+      // says "Budget: Not set" and the account stores the estimate as its budget.
+      final stated = timeline.budget.totalBudget ??
+          computeWholeTripBudgetPhp(_planningState);
+      if (stated != null && stated > 0) {
+        trip = trip.copyWith(backendBudgetPhp: stated);
+      }
     }
     final summary = timelineSummary(
       timeline,
