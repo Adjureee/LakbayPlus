@@ -3542,9 +3542,9 @@ class TravelRepository extends ChangeNotifier {
           _authSession!.accessToken,
           title: trip.title,
           totalBudgetPhp:
-              (trip.totalEstimatedCostUsd * phpRate).clamp(500, 9999999),
+              (trip.totalEstimatedCostPhp(phpRate) ?? 0).clamp(500, 9999999),
           estimatedTotalCostPhp:
-              (trip.totalEstimatedCostUsd * phpRate).clamp(0, 9999999),
+              (trip.totalEstimatedCostPhp(phpRate) ?? 0).clamp(0, 9999999),
           destinationIds: destIds,
         );
         if (tripId != null) {
@@ -4350,8 +4350,9 @@ class TravelRepository extends ChangeNotifier {
       } else if (trip.effectiveBackendDestinationIds.isNotEmpty) {
         final phpRate = _currencyRates['PHP'] ?? 57.0;
         final totalPhp =
-            trip.backendEstimatedCostPhp ??
-            (trip.totalEstimatedCostUsd * phpRate).clamp(100, 9999999).toDouble();
+            (trip.totalEstimatedCostPhp(phpRate) ?? 0)
+                .clamp(100, 9999999)
+                .toDouble();
         apiCatalog
             .createTrip(
               _authSession!.accessToken,
@@ -4399,10 +4400,9 @@ class TravelRepository extends ChangeNotifier {
         endDate: updated.endDate,
         travelerCount: updated.travelerCount ?? 1,
         totalBudgetPhp:
-            updated.backendBudgetPhp ?? (updated.totalEstimatedCostUsd * phpRate),
-        estimatedTotalCostPhp:
-            updated.backendEstimatedCostPhp ??
-            (updated.totalEstimatedCostUsd * phpRate),
+            updated.backendBudgetPhp ??
+            (updated.totalEstimatedCostPhp(phpRate) ?? 0),
+        estimatedTotalCostPhp: updated.totalEstimatedCostPhp(phpRate) ?? 0,
         status: updated.backendStatus,
         notes: updated.overviewText,
         checklist: updated.checklist.map((c) => c.toJson()).toList(),
@@ -4859,7 +4859,7 @@ class TravelRepository extends ChangeNotifier {
         _authSession!.accessToken,
         totalBudgetPhp:
             trip.backendBudgetPhp ??
-            (trip.totalEstimatedCostUsd * phpRate).clamp(1500, 500000),
+            (trip.totalEstimatedCostPhp(phpRate) ?? 0).clamp(1500, 500000),
         travelerCount: (trip.travelerCount ?? 1).clamp(1, 100),
         dayCount: trip.daysCount.clamp(1, 30),
         destinationIds: destIds,

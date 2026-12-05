@@ -1410,6 +1410,13 @@ class ItineraryTrip {
     if (backendEstimatedCostPhp != null && backendEstimatedCostPhp! > 0) {
       return (backendEstimatedCostPhp! / 57.0).round().clamp(1, 999999);
     }
+    return _plannedCostUsd.round();
+  }
+
+  /// What the plan itself costs in dollars, not rounded: rounding each trip to
+  /// whole dollars before converting to pesos moved the total away from the sum
+  /// of its stops.
+  double get _plannedCostUsd {
     final flightTotal =
         flights.isNotEmpty ? flights.first.priceRoundtripUsd * (adults ?? 1) : 0;
     // Only a stay the catalog prices per night is counted; nothing is assumed.
@@ -1419,8 +1426,7 @@ class ItineraryTrip {
         : 0;
     final activityTotal = days
         .expand((d) => d.stops)
-        .fold<double>(0.0, (sum, s) => sum + s.costEstimateUsd)
-        .round();
+        .fold<double>(0.0, (sum, s) => sum + s.costEstimateUsd);
     // 0 means no cost is known; the screens say "Cost not listed" instead of
     // showing an assumed daily rate.
     return flightTotal + hotelTotal + activityTotal;
@@ -1436,7 +1442,7 @@ class ItineraryTrip {
   double? totalEstimatedCostPhp(double phpPerUsd) {
     final exact = backendEstimatedCostPhp;
     if (exact != null && exact > 0) return exact;
-    return hasCostEstimate ? totalEstimatedCostUsd * phpPerUsd : null;
+    return hasCostEstimate ? _plannedCostUsd * phpPerUsd : null;
   }
 
   List<GeoPoint> get routeWaypoints {

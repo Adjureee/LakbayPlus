@@ -147,6 +147,43 @@ void main() {
       expect(trip.totalEstimatedCostUsd * repo.phpPerUsd, isNot(1474.4));
     });
 
+    test('a planned trip totals to the sum of its stops, not to whole dollars', () {
+      final repo = TravelRepository();
+      final base = repo
+          .generateCustomTrip(destination: 'Eden Nature Park', daysCount: 1, vibe: 'Nature')
+          .copyWith(flights: const [], hotels: const []);
+      final rate = repo.phpPerUsd;
+      // One stop at 1,500 pesos: 26.3 dollars, which used to round to 26 (about 1,482).
+      final trip = base.copyWith(
+        days: [
+          ItineraryDay(
+            dayNumber: 1,
+            cityTitle: 'Davao City',
+            summary: '',
+            lat: 7.07,
+            lng: 125.6,
+            stops: [
+              ItineraryStop(
+                time: '09:00',
+                title: 'Eden Nature Park',
+                description: '',
+                category: 'nature',
+                costEstimateUsd: 1500 / rate,
+                lat: 7.07,
+                lng: 125.6,
+              ),
+            ],
+          ),
+        ],
+      );
+      final stopsPhp = trip.days
+          .expand((d) => d.stops)
+          .fold<double>(0, (sum, s) => sum + s.costEstimateUsd * rate);
+      expect(trip.totalEstimatedCostPhp(rate), closeTo(stopsPhp, 0.01));
+      expect(repo.formatTripTotal(trip), repo.formatCurrencyAmount(stopsPhp));
+      expect(stopsPhp, closeTo(1500, 0.01));
+    });
+
     test('with no exact total, it falls back to dollars at the current rate', () {
       final repo = TravelRepository();
       final trip = repo.generateCustomTrip(destination: 'Eden', daysCount: 1, vibe: 'Nature');
