@@ -657,10 +657,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                               DayLabels.joinDistinct([
                                 DayLabels.countTitle(heroTrip.daysCount),
                                 '${heroTrip.routeWaypoints.length} stops',
-                                if (heroTrip.totalEstimatedCostUsd > 0)
-                                  widget.repo.formatPrice(
-                                    heroTrip.totalEstimatedCostUsd,
-                                  ),
+                                if (heroTrip.hasCostEstimate)
+                                  widget.repo.formatTripTotal(heroTrip),
                                 heroTrip.destination,
                               ]),
                               style: TextStyle(
@@ -1180,10 +1178,7 @@ class _TripListTile extends StatelessWidget {
       'Ended' || 'Archived' => LakbayColors.textMuted,
       _ => LakbayColors.primary,
     };
-    final backendPhp = trip.backendEstimatedCostPhp ?? 0;
-    final estimate = trip.hasCostEstimate
-        ? repo.formatPrice(trip.totalEstimatedCostUsd)
-        : (backendPhp > 0 ? repo.formatPrice(backendPhp / repo.phpPerUsd) : null);
+    final estimate = trip.hasCostEstimate ? repo.formatTripTotal(trip) : null;
     final stops = TripStatus.stopCount(trip);
     final rest = [
       TripStatus.datesLabel(trip.startDate, trip.endDate) ?? 'No dates',

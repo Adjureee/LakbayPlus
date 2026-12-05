@@ -1429,6 +1429,16 @@ class ItineraryTrip {
   /// True when the trip has at least one cost the catalog or the plan gave.
   bool get hasCostEstimate => totalEstimatedCostUsd > 0;
 
+  /// The one peso figure every screen shows for this trip's estimated total, or
+  /// null when no cost is known. The server's exact peso total wins; converting
+  /// the whole-dollar [totalEstimatedCostUsd] back to pesos drifts by up to a
+  /// few hundred pesos, so it is only the fallback.
+  double? totalEstimatedCostPhp(double phpPerUsd) {
+    final exact = backendEstimatedCostPhp;
+    if (exact != null && exact > 0) return exact;
+    return hasCostEstimate ? totalEstimatedCostUsd * phpPerUsd : null;
+  }
+
   List<GeoPoint> get routeWaypoints {
     final waypoints = <GeoPoint>[];
     for (final d in days) {

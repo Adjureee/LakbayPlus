@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/home_chat_screen.dart';
+import 'package:lakbay_travel/screens/my_trips_screen.dart';
+import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lakbay_travel/widgets/trip/trip_kpi_strip.dart';
@@ -128,5 +130,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('timeline-view')), findsOneWidget);
     expect(find.byKey(const ValueKey('timeline-export-pdf')), findsOneWidget);
+  });
+
+  group('one trip total everywhere', () {
+    // Stored at 1,474.40 pesos. Rounding that to whole dollars and converting back
+    // gave a different peso figure on each screen (26 USD = 1,482 pesos).
+    ItineraryTrip tripAt1474(TravelRepository repo) => repo
+        .generateCustomTrip(destination: 'Eden Nature Park', daysCount: 1, vibe: 'Nature')
+        .copyWith(backendEstimatedCostPhp: 1474.4);
+
+    test('the exact peso total wins over the rounded dollar figure', () {
+      final repo = TravelRepository();
+      final trip = tripAt1474(repo);
+      expect(trip.totalEstimatedCostPhp(repo.phpPerUsd), 1474.4);
+      expect(repo.formatTripTotal(trip), '₱1,474');
+      expect(trip.totalEstimatedCostUsd * repo.phpPerUsd, isNot(1474.4));
+    });
+
+    test('with no exact total, it falls back to dollars at the current rate', () {
+      final repo = TravelRepository();
+      final trip = repo.generateCustomTrip(destination: 'Eden', daysCount: 1, vibe: 'Nature');
+      final usd = trip.totalEstimatedCostUsd;
+      expect(
+        trip.totalEstimatedCostPhp(repo.phpPerUsd),
+        usd > 0 ? usd * repo.phpPerUsd : isNull,
+      );
+    });
+
+    testWidgets('My Trips and the trip screen show the same peso total', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final repo = TravelRepository();
+      final trip = tripAt1474(repo);
+      repo.saveTripToMyTrips(trip);
+
+      await tester.pumpWidget(MaterialApp(home: MyTripsScreen(repo: repo)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('₱1,474'), findsWidgets);
+      expect(find.textContaining('₱1,482'), findsNothing);
+
+      await tester.pumpWidget(MaterialApp(home: TripDetailScreen(trip: trip, repo: repo)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('₱1,474'), findsWidgets);
+      expect(find.textContaining('₱1,482'), findsNothing);
+    });
   });
 }

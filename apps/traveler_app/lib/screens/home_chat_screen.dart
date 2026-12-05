@@ -3275,7 +3275,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                     opt.estimatedTotalCostPhp > 0
                                         ? 'Est. ₱${opt.estimatedTotalCostPhp.toStringAsFixed(0)}'
                                         : (trip.hasCostEstimate
-                                            ? 'Est. ${widget.repo.formatPrice(trip.totalEstimatedCostUsd)}'
+                                            ? 'Est. ${widget.repo.formatTripTotal(trip)}'
                                             : 'Cost not listed'),
                                     style: TextStyle(
                                       fontFamily: 'FigGrotesk',

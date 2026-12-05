@@ -1525,10 +1525,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   Widget _buildKpiStrip(ItineraryTrip trip) {
     final repo = widget.repo;
     final stops = trip.days.fold<int>(0, (n, d) => n + d.stops.length);
-    final backendPhp = trip.backendEstimatedCostPhp ?? 0;
-    final estimatedPhp = trip.hasCostEstimate
-        ? trip.totalEstimatedCostUsd * repo.phpPerUsd
-        : (backendPhp > 0 ? backendPhp : null);
+    final estimatedPhp = trip.totalEstimatedCostPhp(repo.phpPerUsd);
     final budgetPhp = trip.backendBudgetPhp;
     final use = TripBudgetUse.of(estimatedPhp, budgetPhp);
     String? budgetLabel;

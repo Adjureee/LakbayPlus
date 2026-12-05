@@ -1195,7 +1195,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
           const SizedBox(height: 6),
           Text(
             trip.hasCostEstimate
-                ? 'Est. ${widget.repo.formatPrice(trip.totalEstimatedCostUsd)}'
+                ? 'Est. ${widget.repo.formatTripTotal(trip)}'
                 : 'Cost not listed',
             style: const TextStyle(
               fontSize: 12,

@@ -3915,11 +3915,7 @@ class TravelRepository extends ChangeNotifier {
 
   /// Formats [trip]'s estimated total using the active currency setting.
   String formatTripTotal(ItineraryTrip trip) {
-    if (trip.backendEstimatedCostPhp != null &&
-        trip.backendEstimatedCostPhp! > 0) {
-      return formatCurrencyAmount(trip.backendEstimatedCostPhp!);
-    }
-    return formatPrice(trip.totalEstimatedCostUsd);
+    return formatCurrencyAmount(trip.totalEstimatedCostPhp(phpPerUsd) ?? 0);
   }
 
   void setLocale(String newLocale) {

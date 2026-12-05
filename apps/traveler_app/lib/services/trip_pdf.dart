@@ -145,9 +145,8 @@ class TripPdfBuilder {
     widgets.add(pw.SizedBox(height: LakbayPdfTokens.spaceMd));
 
     // 2. Summary KPI Cards Row
-    final totalPhp = trip.hasCostEstimate
-        ? _money(trip.totalEstimatedCostUsd * phpPerUsd)
-        : null;
+    final totalEstimate = trip.totalEstimatedCostPhp(phpPerUsd);
+    final totalPhp = totalEstimate == null ? null : _money(totalEstimate);
     widgets.add(
       theme.kpiRow([
         PdfKpiItem(
