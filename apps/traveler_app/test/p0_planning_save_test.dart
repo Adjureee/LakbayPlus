@@ -36,31 +36,37 @@ final _catalog = [
   _place(6, 'Far Two', 6.10, 126.70),
   _place(7, 'Far Three', 6.00, 126.80),
   _place(8, 'Far Four', 5.90, 126.90),
+  _place(9, 'Far Five', 5.80, 127.00),
+  _place(10, 'Far Six', 5.70, 127.10),
+  _place(11, 'Far Seven', 5.60, 127.20),
 ];
 
-Map<String, dynamic> _timeline() => {
+// One visit a day, as many days as there are places (at most [days]): the server never
+// pads a trip with empty days.
+Map<String, dynamic> _timeline(int days, List<int> ids) => {
       'days': [
-        {
-          'day': 1,
-          'date': '2026-12-10',
-          'items': [
-            {
-              'kind': 'visit',
-              'day': 1,
-              'starts_at': '08:00:00',
-              'ends_at': '11:30:00',
-              'duration_minutes': 210,
-              'time_basis': 'estimated',
-              'duration_basis': 'recorded',
-              'label': 'Hagimit Falls',
-              'destination_id': 77,
-              'travel': null,
-              'costs': [],
-              'booking': null,
-              'notes': [],
-            },
-          ],
-        },
+        for (var d = 0; d < days; d++)
+          {
+            'day': d + 1,
+            'date': '2026-12-${10 + d}',
+            'items': [
+              {
+                'kind': 'visit',
+                'day': d + 1,
+                'starts_at': '08:00:00',
+                'ends_at': '11:30:00',
+                'duration_minutes': 210,
+                'time_basis': 'estimated',
+                'duration_basis': 'recorded',
+                'label': 'Hagimit Falls',
+                'destination_id': ids[d],
+                'travel': null,
+                'costs': [],
+                'booking': null,
+                'notes': [],
+              },
+            ],
+          },
       ],
       'conflicts': [],
       'unverified': [],
@@ -72,6 +78,14 @@ Map<String, dynamic> _timeline() => {
 
 class _Server {
   _Server({this.catalog = const []});
+
+  /// How many days the timeline covers for this many places and requested days.
+  int Function(int places, int days) daysFor = (places, days) => places < days ? places : days;
+
+  /// The places the chat reply says the traveler picked, when it should say any.
+  List<int> chatDestinationIds = const [];
+
+  String chatIntent = 'show_places';
 
   final List<Map<String, dynamic>> catalog;
   List<Map<String, dynamic>> cloudTrips = const [];
@@ -99,7 +113,7 @@ class _Server {
               'ai_generation_run_id': 1,
               'planning': {
                 'input_revision': 1,
-                'intent': 'show_places',
+                'intent': chatIntent,
                 'suggested_replies': [],
                 'state_updates': {},
                 'update_status': 'applied',
@@ -107,6 +121,7 @@ class _Server {
                   'state': {
                     ...(body['planning_state'] as Map<String, dynamic>),
                     'day_count': 3,
+                    if (chatDestinationIds.isNotEmpty) 'destination_ids': chatDestinationIds,
                     'traveler_count': 2,
                     'total_budget': '6000.00',
                     'budget_scope': 'whole_trip',
@@ -119,8 +134,14 @@ class _Server {
           );
         }
         if (path == '/planning/timeline') {
+          final state = body['state'] as Map<String, dynamic>;
+          final ids = (state['destination_ids'] as List? ?? const []).cast<int>();
+          final days = daysFor(ids.length, (state['day_count'] as num?)?.toInt() ?? 1);
           return http.Response(
-            jsonEncode({'timeline': _timeline(), 'changes': []}),
+            jsonEncode({
+              'timeline': _timeline(days, ids.isEmpty ? [77] : [for (var i = 0; i < days; i++) ids[i % ids.length]]),
+              'changes': [],
+            }),
             200,
           );
         }
@@ -217,6 +238,54 @@ void main() {
       final sent = server.calls.lastWhere((c) => c.path == '/planning/timeline').body;
       expect(((sent['state'] as Map)['destination_ids'] as List), [77, 1, 2]);
       expect(repo.chatMessages.last.text, isNot(contains('I added')));
+    });
+
+    // The server never pads a trip with empty days: a few places can fit in fewer days than
+    // asked, and the plan used to be left short.
+    test('a plan that comes back short is built again with more places until it fits', () async {
+      final server = _Server(catalog: _catalog)
+        ..daysFor = (places, days) => (((places - 1) / 4).ceil()).clamp(1, days);
+      final repo = await _repoWithOnePick(server);
+
+      await repo.planWithPicks();
+
+      final builds = server.calls.where((c) => c.path == '/planning/timeline').toList();
+      List<int> idsOf(int i) =>
+          ((builds[i].body['state'] as Map)['destination_ids'] as List).cast<int>();
+      expect(idsOf(0), hasLength(9), reason: 'three a day, then it came back with 2 days');
+      expect(idsOf(builds.length - 1), hasLength(10));
+      expect(repo.chatPickCount, 10);
+      final text = repo.chatMessages.last.text;
+      expect(text, startsWith('To cover your 3 days I added'));
+      expect(text, isNot(contains('You asked for 3 days')));
+    });
+
+    test('a plan asked for in chat, as in onboarding, is topped up the same way', () async {
+      final server = _Server(catalog: _catalog)
+        ..chatIntent = 'plan_trip'
+        ..chatDestinationIds = [77, 1, 2, 3]
+        ..daysFor = (places, days) => (((places - 1) / 3).ceil()).clamp(1, days);
+      final repo = await _signedInRepo(server);
+
+      await repo.sendChatMessage('3 days for 2, 6000 pesos', isOnboarding: true);
+
+      final builds = server.calls.where((c) => c.path == '/planning/timeline').toList();
+      final first = ((builds.first.body['state'] as Map)['destination_ids'] as List);
+      final last = ((builds.last.body['state'] as Map)['destination_ids'] as List);
+      expect(first, hasLength(4), reason: 'the places the AI named: 1 day');
+      expect(last, hasLength(10));
+      expect(repo.chatMessages.last.text, contains('To cover your 3 days I added'));
+    });
+
+    test('when it still cannot fill the days, the reply says so once', () async {
+      final server = _Server(catalog: _catalog)..daysFor = (places, days) => 1;
+      final repo = await _repoWithOnePick(server);
+
+      await repo.planWithPicks();
+
+      final text = repo.chatMessages.last.text;
+      expect(text, contains('You asked for 3 days, but these places fill 1'));
+      expect('You asked for 3 days'.allMatches(text), hasLength(1));
     });
 
     test('with no catalog to choose from nothing is invented', () async {

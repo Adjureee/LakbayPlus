@@ -6936,7 +6936,12 @@ class TravelRepository extends ChangeNotifier {
     double budgetPhp,
   ) {
     if (days <= chatPickCount) return const [];
-    final want = math.min(days * 3, maxChatPicks) - chatPickCount;
+    return _addPicks(math.min(days * 3, maxChatPicks) - chatPickCount, travelers, budgetPhp);
+  }
+
+  /// Puts up to [want] more catalog places into the picks: the traveler's interests and
+  /// budget decide, near their first pick first. Returns the places added.
+  List<ExploreTrip> _addPicks(int want, int travelers, double budgetPhp) {
     if (want <= 0) return const [];
     final anchor = _tripBuilderStops
         .where((s) => s.apiDestinationId != null)
@@ -6963,6 +6968,57 @@ class TravelRepository extends ChangeNotifier {
       if (toggleChatPick(place)) added.add(place);
     }
     return added;
+  }
+
+  /// Builds the timeline, and while it covers fewer days than the traveler asked for adds
+  /// more catalog places (three at a time, up to [maxChatPicks]) and builds it again. The
+  /// server never pads a trip with empty days, so a short trip is fixed by giving it more
+  /// to do, never by inventing days. [destinationIds] is only set when places were added.
+  Future<({TimelineResult? result, List<int>? destinationIds, List<ExploreTrip> added})>
+      _timelineCoveringDays({
+    required int days,
+    required int travelers,
+    required double budgetPhp,
+    List<ExploreTrip> alreadyAdded = const [],
+  }) async {
+    final added = [...alreadyAdded];
+    Future<TimelineResult?> build() => apiCatalog.fetchTimeline(
+          _authSession?.accessToken,
+          planningState: Map<String, dynamic>.from(_planningState!),
+          inputRevision: _planningRevision,
+        );
+    var result = await build();
+    var rounds = 0;
+    while (result != null && result.timeline.days.length < days && rounds++ < 3) {
+      final more = _addPicks(math.min(3, maxChatPicks - chatPickCount), travelers, budgetPhp);
+      if (more.isEmpty) break;
+      added.addAll(more);
+      _planningState = {..._ensurePlanningState(), 'destination_ids': _pickedDestinationIds()};
+      result = await build();
+    }
+    return (
+      result: result,
+      destinationIds: added.length > alreadyAdded.length ? _pickedDestinationIds() : null,
+      added: added,
+    );
+  }
+
+  List<int> _pickedDestinationIds() => [
+        for (final stop in _tripBuilderStops)
+          if (stop.apiDestinationId != null) stop.apiDestinationId!,
+      ];
+
+  /// "To cover your 3 days I added A, B and 4 more." Null when nothing was added. A plan
+  /// that still falls short says so itself (see [_addTimelineMessage]).
+  String? _coverDaysNote(int days, List<ExploreTrip> added) {
+    if (added.isEmpty) return null;
+    final names = [for (final p in added) p.title];
+    final list = names.length == 1
+        ? names.first
+        : names.length <= 3
+            ? '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}'
+            : '${names.take(2).join(', ')} and ${names.length - 2} more';
+    return 'To cover your $days days I added $list. You can change them in Revise.';
   }
 
   /// Asks the AI to plan from the traveler's picked places.
@@ -6994,21 +7050,7 @@ class TravelRepository extends ChangeNotifier {
 
     // Fewer places than days would leave days empty, so add the best matches and say so.
     final added = _fillPicksForDays(daysCount, travelerCount, budgetPhp);
-    String? fillLead;
-    if (added.isNotEmpty) {
-      targetDestIds = [
-        for (final stop in _tripBuilderStops)
-          if (stop.apiDestinationId != null) stop.apiDestinationId!,
-      ];
-      final names = [for (final p in added) p.title];
-      final list = names.length == 1
-          ? names.first
-          : names.length <= 3
-              ? '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}'
-              : '${names.take(2).join(', ')} and ${names.length - 2} more';
-      fillLead =
-          'To cover your $daysCount days I added $list. You can change them in Revise.';
-    }
+    if (added.isNotEmpty) targetDestIds = _pickedDestinationIds();
 
     _planningState = {
       ..._ensurePlanningState(),
@@ -7030,18 +7072,21 @@ class TravelRepository extends ChangeNotifier {
 
     // One timeline built in code from the picks (docs/ITINERARY_TIMELINE_DESIGN.md).
     // If the server cannot build it, fall back to the previous flow below.
-    final timelineResult = await apiCatalog.fetchTimeline(
-      _authSession?.accessToken,
-      planningState: Map<String, dynamic>.from(_planningState!),
-      inputRevision: _planningRevision,
+    final built = await _timelineCoveringDays(
+      days: daysCount,
+      travelers: travelerCount,
+      budgetPhp: budgetPhp,
+      alreadyAdded: added,
     );
+    if (built.destinationIds != null) targetDestIds = built.destinationIds!;
+    final timelineResult = built.result;
     if (timelineResult != null) {
       _timelineBackendTripId = null;
       _addTimelineMessage(
         timelineResult,
         destinationIds: targetDestIds,
         travelerCount: travelerCount,
-        lead: fillLead,
+        lead: _coverDaysNote(daysCount, built.added),
       );
       return;
     }
@@ -7467,7 +7512,7 @@ class TravelRepository extends ChangeNotifier {
 
       // Only places the traveler picked (or named) are planned: never the
       // first few search results.
-      final targetDestIds =
+      var targetDestIds =
           (_planningState?['destination_ids'] as List<dynamic>? ?? const [])
               .whereType<num>()
               .map((n) => n.toInt())
@@ -7543,18 +7588,25 @@ class TravelRepository extends ChangeNotifier {
         // from the picks, so asking in chat and tapping the button give the same
         // itinerary. Only when the server cannot build it does the AI generator
         // below run.
-        final timelineResult = await apiCatalog.fetchTimeline(
-          _authSession?.accessToken,
-          planningState: Map<String, dynamic>.from(_planningState!),
-          inputRevision: _planningRevision,
+        final built = await _timelineCoveringDays(
+          days: daysCount,
+          travelers: travelerCount,
+          budgetPhp: budgetPhp,
         );
+        if (built.destinationIds != null) targetDestIds = built.destinationIds!;
+        final timelineResult = built.result;
         if (timelineResult != null) {
           _timelineBackendTripId = null;
+          final note = _coverDaysNote(daysCount, built.added);
+          final lead = [
+            if (serverAi.replyText.trim().isNotEmpty) serverAi.replyText.trim(),
+            ?note,
+          ].join('\n\n');
           _addTimelineMessage(
             timelineResult,
             destinationIds: targetDestIds,
             travelerCount: travelerCount,
-            lead: serverAi.replyText.trim().isEmpty ? null : serverAi.replyText,
+            lead: lead.isEmpty ? null : lead,
           );
           return;
         }
