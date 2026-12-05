@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/screens/yes_ai_onboarding_flow.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/location_service.dart';
@@ -245,6 +246,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('First plan, done.'), findsOneWidget);
       expect(find.text('Sign in or create account to save trip'), findsOneWidget);
+
+      // A guest can read the plan before deciding to sign in to keep it.
+      await tester.ensureVisible(find.byKey(const ValueKey('first-plan-view')));
+      await tester.tap(find.byKey(const ValueKey('first-plan-view')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TripDetailScreen), findsOneWidget);
+      expect(find.text('Samal Island 3D2N Escape'), findsWidgets);
     },
   );
 

@@ -220,18 +220,21 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
   }
 
   Future<void> _saveAndSyncTrip() async {
-    widget.repo.saveTripToMyTrips(_liveTrip);
-    setState(() => _loading = true);
-    for (var attempt = 0; attempt < 8; attempt++) {
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-      if (!mounted) return;
-      if (_liveTrip.backendTripId != null) {
-        await _load();
-        return;
-      }
+    setState(() {
+      _loading = true;
+      _statusMessage = null;
+    });
+    final saved = await widget.repo.ensureTripInAccount(_liveTrip);
+    if (!mounted) return;
+    if (saved.backendTripId == null) {
+      setState(() {
+        _loading = false;
+        _statusMessage =
+            "Couldn't save this trip to your account just now. Check your connection and try again.";
+      });
+      return;
     }
-    await widget.repo.syncTripsFromBackend();
-    if (mounted) await _load();
+    await _load();
   }
 
   Future<void> _inviteMember() async {
@@ -1375,18 +1378,21 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
   }
 
   Future<void> _saveAndSyncTrip() async {
-    widget.repo.saveTripToMyTrips(_liveTrip);
-    setState(() => _loading = true);
-    for (var attempt = 0; attempt < 8; attempt++) {
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-      if (!mounted) return;
-      if (_liveTrip.backendTripId != null) {
-        await _load();
-        return;
-      }
+    setState(() {
+      _loading = true;
+      _bannerMsg = null;
+    });
+    final saved = await widget.repo.ensureTripInAccount(_liveTrip);
+    if (!mounted) return;
+    if (saved.backendTripId == null) {
+      setState(() {
+        _loading = false;
+        _bannerMsg =
+            "Couldn't save this trip to your account just now. Check your connection and try again.";
+      });
+      return;
     }
-    await widget.repo.syncTripsFromBackend();
-    if (mounted) await _load();
+    await _load();
   }
 
   Future<void> _saveManualBudget() async {

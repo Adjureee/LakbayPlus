@@ -153,6 +153,17 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
     });
   }
 
+  /// Lets a guest read the plan before deciding to sign in to keep it.
+  void _previewGeneratedTrip() {
+    final trip = _generatedTrip;
+    if (trip == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TripDetailScreen(trip: trip, repo: widget.repo),
+      ),
+    );
+  }
+
   void _openGeneratedTrip() {
     final trip = _generatedTrip;
     if (trip == null) return;
@@ -1688,6 +1699,15 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                         ),
                       ),
                     ),
+                  ),
+                if (isReady && !_planFailed)
+                  TextButton(
+                    key: const ValueKey('first-plan-view'),
+                    onPressed: _previewGeneratedTrip,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    child: const Text('View the plan first'),
                   ),
               ],
             ),

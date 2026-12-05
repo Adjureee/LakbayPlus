@@ -2071,6 +2071,22 @@ class TravelRepository extends ChangeNotifier {
           .whereType<num>()
           .map((n) => n.toInt())
           .toList();
+      // A save whose answer never arrived (a timeout) is on the server but was never
+      // linked here. Link that local trip instead of adding a second copy of it.
+      if (destIds.isNotEmpty) {
+        final wanted = destIds.toSet();
+        final unlinkedIdx = _savedTrips.indexWhere((t) {
+          if (t.backendTripId != null || t.title.trim() != title) return false;
+          final ids = t.effectiveBackendDestinationIds.toSet();
+          return ids.length == wanted.length && ids.containsAll(wanted);
+        });
+        if (unlinkedIdx >= 0) {
+          _savedTrips[unlinkedIdx] =
+              _savedTrips[unlinkedIdx].copyWith(backendTripId: tripId);
+          updated = true;
+          continue;
+        }
+      }
       ExploreTrip? matchedCatalog;
       if (destIds.isNotEmpty) {
         final primaryId = destIds.first;
@@ -4266,6 +4282,27 @@ class TravelRepository extends ChangeNotifier {
   /// Local trip ids whose cloud copy is being created right now, so a second
   /// save (double tap, or a stale copy of the trip) cannot create it twice.
   final Set<String> _tripCreatesInFlight = {};
+
+  /// Makes sure [trip] is saved in the traveler's account and returns the saved copy;
+  /// its [ItineraryTrip.backendTripId] is null when the account could not be reached.
+  /// A save that timed out may already be on the server, so the cloud list is linked
+  /// first and a second copy is only created when it really is missing.
+  Future<ItineraryTrip> ensureTripInAccount(ItineraryTrip trip) async {
+    ItineraryTrip current() =>
+        _savedTrips.where((t) => t.id == trip.id).firstOrNull ?? trip;
+    if (!isSignedIn || current().backendTripId != null) return current();
+    if (_savedTrips.any((t) => t.id == trip.id)) {
+      await syncTripsFromBackend();
+      if (current().backendTripId != null) return current();
+    }
+    saveTripToMyTrips(current());
+    // The cloud copy is created in the background; wait for it (the request gives up
+    // after 12 seconds).
+    for (var i = 0; i < 40 && _tripCreatesInFlight.contains(trip.id); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
+    return current();
+  }
 
   void saveTripToMyTrips(ItineraryTrip trip) {
     final existingIdx = _savedTrips.indexWhere((t) => t.id == trip.id);
@@ -6880,6 +6917,45 @@ class TravelRepository extends ChangeNotifier {
     );
   }
 
+  /// Adds catalog places so a trip of [days] days is not left with empty days: the
+  /// traveler's interests and budget decide, and places near their first pick come
+  /// first. Does nothing when they already picked at least one place a day. Returns
+  /// the places added so the reply can say so.
+  List<ExploreTrip> _fillPicksForDays(
+    int days,
+    int travelers,
+    double budgetPhp,
+  ) {
+    if (days <= chatPickCount) return const [];
+    final want = math.min(days * 2, maxChatPicks) - chatPickCount;
+    if (want <= 0) return const [];
+    final anchor = _tripBuilderStops
+        .where((s) => s.apiDestinationId != null)
+        .firstOrNull;
+    final rawInterests = _planningState?['interests'];
+    final interests = rawInterests is List
+        ? {for (final i in rawInterests) i.toString()}
+        : <String>{};
+    final candidates = localTop5ExploreTrips(
+      interests: interests.isEmpty ? null : interests,
+      budgetPhp: budgetPhp / math.max(1, travelers),
+      limit: 40,
+    ).where((p) => p.apiDestinationId != null && !isInTripBuilder(p.id));
+    bool near(ExploreTrip p) =>
+        anchor == null ||
+        MapboxService.haversineKm(anchor.lat, anchor.lng, p.lat, p.lng) <= 60;
+    final ordered = [
+      ...candidates.where(near),
+      ...candidates.where((p) => !near(p)),
+    ];
+    final added = <ExploreTrip>[];
+    for (final place in ordered) {
+      if (added.length >= want) break;
+      if (toggleChatPick(place)) added.add(place);
+    }
+    return added;
+  }
+
   /// Asks the AI to plan from the traveler's picked places.
   ///
   /// When days, party size, and budget are already set, this skips the extra
@@ -6889,7 +6965,7 @@ class TravelRepository extends ChangeNotifier {
         ? 'Plan a trip with my pick.'
         : 'Plan a trip with my $chatPickCount picks.';
     final state = _planningState;
-    final targetDestIds = [
+    var targetDestIds = [
       for (final stop in _tripBuilderStops)
         if (stop.apiDestinationId != null) stop.apiDestinationId!,
     ];
@@ -6905,6 +6981,24 @@ class TravelRepository extends ChangeNotifier {
         budgetPhp <= 0) {
       await sendChatMessage(pickLabel, isOnboarding: isOnboarding);
       return;
+    }
+
+    // Fewer places than days would leave days empty, so add the best matches and say so.
+    final added = _fillPicksForDays(daysCount, travelerCount, budgetPhp);
+    String? fillLead;
+    if (added.isNotEmpty) {
+      targetDestIds = [
+        for (final stop in _tripBuilderStops)
+          if (stop.apiDestinationId != null) stop.apiDestinationId!,
+      ];
+      final names = [for (final p in added) p.title];
+      final list = names.length == 1
+          ? names.first
+          : names.length <= 3
+              ? '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}'
+              : '${names.take(2).join(', ')} and ${names.length - 2} more';
+      fillLead =
+          'To cover your $daysCount days I added $list. You can change them in Revise.';
     }
 
     _planningState = {
@@ -6938,6 +7032,7 @@ class TravelRepository extends ChangeNotifier {
         timelineResult,
         destinationIds: targetDestIds,
         travelerCount: travelerCount,
+        lead: fillLead,
       );
       return;
     }

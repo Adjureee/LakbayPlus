@@ -3581,24 +3581,34 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
 
   /// "Save trip", worded so nobody has to guess what a bare bookmark icon does.
   Widget _saveTripAction(BuildContext context, ItineraryTrip trip) {
+    // Once the trip is in My Trips the button says so, so it is not saved twice.
+    final saved = widget.repo.savedTrips.any((t) => t.id == trip.id);
     return FilledButton.tonalIcon(
       key: const ValueKey('trip-save'),
-      onPressed: () {
-        widget.repo.saveTripToMyTrips(trip);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Saved "${trip.title}" to My Trips!'),
-            backgroundColor: LakbayColors.tealDeep,
-          ),
-        );
-      },
+      onPressed: saved
+          ? null
+          : () {
+              widget.repo.saveTripToMyTrips(trip);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Saved "${trip.title}" to My Trips!'),
+                  backgroundColor: LakbayColors.tealDeep,
+                ),
+              );
+            },
       style: FilledButton.styleFrom(
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
-      icon: const Icon(Icons.bookmark_add_rounded, size: 15),
-      label: const Text('Save trip', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      icon: Icon(
+        saved ? Icons.bookmark_added_rounded : Icons.bookmark_add_rounded,
+        size: 15,
+      ),
+      label: Text(
+        saved ? 'Saved' : 'Save trip',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
     );
   }
 
