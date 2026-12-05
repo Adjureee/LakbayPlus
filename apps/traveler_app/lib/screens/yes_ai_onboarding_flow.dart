@@ -241,7 +241,10 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
       return widget.repo.tripBuilderStops.map((s) => s.title).take(2).join(', ');
     }
     if (widget.repo.hasOrigin) {
-      return 'From ${widget.repo.effectiveOriginLabel} • Davao Region';
+      final label = widget.repo.effectiveOriginLabel;
+      return label.toLowerCase().contains('davao region')
+          ? 'From $label'
+          : 'From $label • Davao Region';
     }
     return 'Davao Region Route';
   }
@@ -493,8 +496,8 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
     if (hasConversation) return const SizedBox(height: 4);
 
     final origin = widget.repo.hasOrigin
-        ? 'from ${widget.repo.effectiveOriginLabel}'
-        : 'across the Davao Region';
+        ? ' from ${widget.repo.effectiveOriginLabel}'
+        : '';
     final categories = widget.repo.categoryFacets.take(6).toList();
     final starters = [
       if (!widget.repo.hasOrigin) 'Set starting place',
@@ -526,7 +529,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Tell me what kind of Davao Region trip you are craving $origin — beaches, waterfalls, highland cafes, or just "Inspire me!" — and we will shape your first route together.',
+                'Tell me what kind of Davao Region trip you are craving$origin — beaches, waterfalls, highland cafes, or just "Inspire me!" — and we will shape your first route together.',
                 style: const TextStyle(
                   fontSize: 14.5,
                   height: 1.45,

@@ -163,7 +163,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.tap(find.byKey(const ValueKey('ask-ai-refine')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Lighter pace'), findsOneWidget);
       expect(find.text('More budget-friendly'), findsOneWidget);
       expect(find.text('Custom instruction'), findsOneWidget);

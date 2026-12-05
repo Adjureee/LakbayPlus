@@ -40,7 +40,7 @@ class TripKpiStrip extends StatelessWidget {
   final int days;
   final int stops;
   final int? travelers;
-  final String estimateLabel;
+  final String? estimateLabel;
   final TripBudgetUse? budget;
   final String? budgetLabel;
   final VoidCallback? onAskAi;
@@ -50,7 +50,7 @@ class TripKpiStrip extends StatelessWidget {
     required this.days,
     required this.stops,
     required this.travelers,
-    required this.estimateLabel,
+    this.estimateLabel,
     this.budget,
     this.budgetLabel,
     this.onAskAi,
@@ -88,40 +88,44 @@ class TripKpiStrip extends StatelessWidget {
               ],
             ),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Text(
-                  estimateLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'FigGrotesk',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    color: LakbayColors.tealDeep,
+          if (estimateLabel != null || onAskAi != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (estimateLabel != null)
+                  Expanded(
+                    child: Text(
+                      estimateLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (onAskAi != null)
+                  TextButton.icon(
+                    key: const ValueKey('ask-ai-refine'),
+                    onPressed: onAskAi,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 48),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: LakbayColors.primary,
+                    ),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                    label: const Text(
+                      'Ask AI to refine',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
-              ),
-              if (onAskAi != null)
-                TextButton.icon(
-                  key: const ValueKey('ask-ai-refine'),
-                  onPressed: onAskAi,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 48),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: LakbayColors.primary,
-                  ),
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-                  label: const Text(
-                    'Ask AI to refine',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                  ),
-                ),
-            ],
-          ),
+              ],
+            ),
           if (budget != null) ...[
             const SizedBox(height: 2),
             ClipRRect(

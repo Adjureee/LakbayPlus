@@ -1060,6 +1060,12 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 foregroundColor: Colors.white,
                 actions: [
                   IconButton(
+                    key: const ValueKey('ask-ai-refine'),
+                    tooltip: 'Ask AI to refine',
+                    onPressed: _openRefineSheet,
+                    icon: const Icon(Icons.auto_awesome_rounded, color: Colors.white),
+                  ),
+                  IconButton(
                     tooltip: 'Share trip',
                     onPressed: () => SharePlus.instance.share(
                       ShareParams(
@@ -1541,12 +1547,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
       days: trip.daysCount,
       stops: stops,
       travelers: trip.travelerCount,
-      estimateLabel: estimatedPhp == null
-          ? 'Cost not listed'
-          : 'Est. ${repo.formatCurrencyAmount(estimatedPhp)}',
       budget: use,
       budgetLabel: budgetLabel,
-      onAskAi: _openRefineSheet,
     );
   }
 

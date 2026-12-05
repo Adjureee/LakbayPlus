@@ -16,7 +16,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('the tab content has at least 360 px on a 360 x 800 phone', (tester) async {
+  testWidgets('the tab content has at least 400 px on a 360 x 800 phone', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
     addTearDown(tester.view.reset);
@@ -33,7 +33,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     final body = tester.getSize(find.byType(TabBarView));
-    expect(body.height, greaterThanOrEqualTo(360));
+    expect(body.height, greaterThanOrEqualTo(400));
   });
 
   // Someone with a trip coming up goes from step 1 straight to preferences; the counter
