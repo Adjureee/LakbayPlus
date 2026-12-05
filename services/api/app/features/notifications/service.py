@@ -192,6 +192,9 @@ class NotificationService:
                             "notification_id": str(n.notification_id),
                             "event_type": str(n.event_type),
                             "trip_id": str(n.trip_id or ""),
+                            "actor_user_id": str(n.actor_user_id or ""),
+                            "entity_type": str(n.entity_type or ""),
+                            "entity_id": str(n.entity_id or ""),
                         },
                     }
                 )
@@ -204,6 +207,94 @@ class NotificationService:
                     await self.notifications.deactivate_device_token(
                         user_id=user_id, device_token=device_token,
                     )
+
+    async def notify_friend_request(
+        self,
+        *,
+        actor: User,
+        recipient_user_id: int,
+        friendship_id: int,
+    ) -> None:
+        if recipient_user_id == actor.user_id:
+            return
+        await self.create_many(
+            [
+                NotificationCreate(
+                    recipient_user_id=recipient_user_id,
+                    actor_user_id=actor.user_id,
+                    trip_id=None,
+                    event_type="friend_request",
+                    title="New friend request",
+                    message=f"{actor.full_name} sent you a friend request.",
+                    entity_type="friendship",
+                    entity_id=friendship_id,
+                    metadata={
+                        "friendship_id": friendship_id,
+                        "actor_full_name": actor.full_name,
+                        "actor_username": actor.username,
+                        "actor_avatar_url": actor.avatar_url,
+                    },
+                )
+            ]
+        )
+
+    async def notify_friend_accepted(
+        self,
+        *,
+        actor: User,
+        recipient_user_id: int,
+        friendship_id: int,
+    ) -> None:
+        if recipient_user_id == actor.user_id:
+            return
+        await self.create_many(
+            [
+                NotificationCreate(
+                    recipient_user_id=recipient_user_id,
+                    actor_user_id=actor.user_id,
+                    trip_id=None,
+                    event_type="friend_request_accepted",
+                    title="Friend request accepted",
+                    message=f"{actor.full_name} accepted your friend request.",
+                    entity_type="friendship",
+                    entity_id=friendship_id,
+                    metadata={
+                        "friendship_id": friendship_id,
+                        "actor_full_name": actor.full_name,
+                        "actor_username": actor.username,
+                        "actor_avatar_url": actor.avatar_url,
+                    },
+                )
+            ]
+        )
+
+    async def notify_ai_run_ready(
+        self,
+        *,
+        recipient_user_id: int,
+        ai_generation_run_id: int,
+        is_itinerary: bool,
+        title: str,
+        message: str,
+    ) -> None:
+        await self.create_many(
+            [
+                NotificationCreate(
+                    recipient_user_id=recipient_user_id,
+                    actor_user_id=None,
+                    trip_id=None,
+                    event_type="ai_itinerary_ready" if is_itinerary else "ai_chat_ready",
+                    title=title,
+                    message=message,
+                    entity_type="ai_run",
+                    entity_id=ai_generation_run_id,
+                    metadata={
+                        "ai_generation_run_id": ai_generation_run_id,
+                        "target_screen": "chat",
+                    },
+                )
+            ]
+        )
 
     async def notify_trip_member_added(
         self,

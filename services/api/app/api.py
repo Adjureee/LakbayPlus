@@ -13,6 +13,7 @@ from app.features.destinations.router import router as destinations_router
 from app.features.destinations.candidate_router import router as destination_candidates_router
 from app.features.expenses.router import router as expenses_router
 from app.features.evaluation.router import router as evaluation_router
+from app.features.friends.router import router as friends_router
 from app.features.geo_analytics.router import router as geo_analytics_router
 from app.features.health.router import router as health_router
 from app.features.memories.router import (
@@ -79,5 +80,6 @@ api_router.include_router(reviews_router)
 api_router.include_router(admin_reviews_router)
 api_router.include_router(notifications_router)
 api_router.include_router(health_router)
+api_router.include_router(friends_router)
 api_router.include_router(users_router)
 api_router.include_router(admin_users_router)

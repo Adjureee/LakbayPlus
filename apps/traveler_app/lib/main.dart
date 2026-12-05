@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'screens/auth_screen.dart';
 import 'screens/explore_screen.dart';
+import 'screens/friends_screen.dart';
 import 'screens/home_chat_screen.dart';
 import 'screens/memories_screen.dart';
 import 'screens/my_trips_screen.dart';
@@ -68,11 +69,13 @@ class _LakbayTravelAppState extends State<LakbayTravelApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Pick up admin edits made while the app sat in the background.
-    if (state == AppLifecycleState.resumed && _repo.isInitialized) {
+    final inForeground = state == AppLifecycleState.resumed;
+    _repo.setAppForegroundState(inForeground);
+    // Pick up admin edits, notifications, and completed AI jobs on return.
+    if (inForeground && _repo.isInitialized) {
       _repo.refreshCatalogIfStale();
-      // An invitation may have arrived while the app was in the background.
       _repo.refreshNotifications();
+      _repo.recoverCompletedAiRuns();
     }
   }
 
@@ -153,8 +156,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     super.initState();
     widget.repo.startNotificationPolling();
     widget.repo.pushOpenRequest.addListener(_openTappedPush);
-    // A push that launched the app from closed arrives before this screen.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openTappedPush());
+    // Sync social/notifications/completed AI runs after mount, and handle any launch push.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openTappedPush();
+      if (widget.repo.isSignedIn) {
+        widget.repo.refreshNotifications();
+        widget.repo.refreshFriends();
+        widget.repo.recoverCompletedAiRuns();
+      }
+    });
   }
 
   @override
@@ -177,8 +188,30 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       widget.repo,
       eventType: request.eventType,
       tripId: request.tripId,
+      actorUserId: request.actorUserId,
+      entityType: request.entityType,
+      entityId: request.entityId,
     );
     if (!mounted || target == null) return;
+    if (target.openAiChat) {
+      if (target.aiRunId != null) {
+        await widget.repo.hydrateAiRunById(target.aiRunId!);
+      }
+      widget.repo.setActiveNavIndex(2);
+      return;
+    }
+    if (target.openFriends) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => FriendsScreen(
+            repo: widget.repo,
+            initialTab: request.eventType == 'friend_request' ? 1 : 0,
+            initialProfileUserId: target.profileUserId,
+          ),
+        ),
+      );
+      return;
+    }
     if (target.showInvitations || target.trip == null) {
       widget.repo.setActiveNavIndex(0);
       return;
@@ -276,11 +309,15 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 index: selectedIndex,
                 children: pages,
               ),
-      bottomNavigationBar: ValueListenableBuilder<bool>(
-        valueListenable: widget.repo.chatNavHidden,
-        builder: (context, chatHidden, child) {
+      bottomNavigationBar: ListenableBuilder(
+        listenable: Listenable.merge([widget.repo, widget.repo.chatNavHidden]),
+        builder: (context, child) {
           final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-          final hidden = keyboardOpen || (chatHidden && selectedIndex == 2);
+          final chatHidden = widget.repo.chatNavHidden.value;
+          final fullScreenMap =
+              selectedIndex == 1 && widget.repo.discoverMapFullScreen;
+          final hidden =
+              keyboardOpen || (chatHidden && selectedIndex == 2) || fullScreenMap;
           final reduce = MediaQuery.disableAnimationsOf(context);
           return IgnorePointer(
             ignoring: hidden,

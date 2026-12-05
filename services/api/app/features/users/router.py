@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
 from app.db.session import get_db_session
+from app.features.friends.schemas import TravelerPublicProfile
+from app.features.friends.service import FriendService
 from app.features.users.models import User
 from app.features.users.schemas import UserResponse, UserSearchItem, UserUpdateRequest
 from app.features.users.service import UserService
@@ -20,6 +22,22 @@ async def get_me(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> UserResponse:
     return await UserService(session).get_me(current_user)
+
+
+@router.get(
+    "/{user_id}/profile",
+    response_model=TravelerPublicProfile,
+    summary="View another traveler's Facebook-style public profile card",
+)
+async def get_traveler_profile(
+    user_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> TravelerPublicProfile:
+    return await FriendService(session).get_public_profile(
+        user=current_user,
+        target_user_id=user_id,
+    )
 
 
 @router.get(

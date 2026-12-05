@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/travel_models.dart';
 import '../../theme/lakbay_theme.dart';
@@ -159,7 +158,8 @@ class _StopEditorSheetState extends State<StopEditorSheet> {
                   Expanded(
                     child: Text(
                       'Edit Stop',
-                      style: GoogleFonts.poppins(
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: LakbayColors.textPrimary,
@@ -227,7 +227,8 @@ class _StopEditorSheetState extends State<StopEditorSheet> {
               const SizedBox(height: 12),
               Text(
                 'Category',
-                style: GoogleFonts.poppins(
+                style: const TextStyle(
+                  fontFamily: 'FigGrotesk',
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: LakbayColors.textSecondary,
@@ -277,7 +278,8 @@ class _StopEditorSheetState extends State<StopEditorSheet> {
                 const SizedBox(height: 12),
                 Text(
                   'Move to another day',
-                  style: GoogleFonts.poppins(
+                  style: const TextStyle(
+                    fontFamily: 'FigGrotesk',
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: LakbayColors.textSecondary,

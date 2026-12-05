@@ -1212,6 +1212,7 @@ def _member_response(member: TripMember) -> TripMemberResponse:
         user_id=member.user_id,
         full_name=member.user.full_name,
         username=member.user.username,
+        avatar_url=member.user.avatar_url,
         email=None if member.status == "invited" else member.user.email,
         role=member.role,
         status=member.status,

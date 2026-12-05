@@ -472,7 +472,7 @@ class AIItineraryService:
                 },
             )
 
-        return AIItineraryGenerateResponse(
+        resp = AIItineraryGenerateResponse(
             options=primary_options,
             model_runs=model_runs,
             selected_generation_run_id=next(
@@ -481,6 +481,30 @@ class AIItineraryService:
             planning_preview=planning_preview,
             geo_analytics_context=geo_analytics_context,
         )
+        if user is not None:
+            succeeded_run_id = next(
+                (run.ai_generation_run_id for run in model_runs if run.status == "succeeded"),
+                None,
+            )
+            await self._persist_run_payload(
+                run_id=succeeded_run_id,
+                payload=resp.model_dump(mode="json"),
+            )
+        return resp
+
+    async def _persist_run_payload(
+        self,
+        *,
+        run_id: int | None,
+        payload: dict[str, Any],
+    ) -> None:
+        if run_id is None:
+            return
+        row = await self.session.get(AIGenerationRun, run_id)
+        if row is None:
+            return
+        row.result_payload = payload
+        await self.session.commit()
 
     async def _respond_synthetic_chat(
         self,
@@ -576,7 +600,7 @@ class AIItineraryService:
         await self.session.commit()
         await self.session.refresh(updated_run)
         _log_timing("chat_total", chat_started, fast_path=True)
-        return AIChatResponse(
+        resp = AIChatResponse(
             chat_response=final_response,
             mode=mode,
             model_role=updated_run.model_role,
@@ -589,6 +613,12 @@ class AIItineraryService:
             completion_tokens=updated_run.completion_tokens,
             total_tokens=updated_run.total_tokens,
         )
+        if user is not None:
+            await self._persist_run_payload(
+                run_id=updated_run.ai_generation_run_id,
+                payload=resp.model_dump(mode="json"),
+            )
+        return resp
 
     def _try_short_answer_fast_path_content(
         self,
@@ -1050,7 +1080,7 @@ class AIItineraryService:
                             "retrieved_context": response_context,
                         },
                     )
-                return AIChatResponse(
+                resp = AIChatResponse(
                     chat_response=chat_response,
                     mode=mode,
                     model_role=updated_run.model_role,
@@ -1063,6 +1093,12 @@ class AIItineraryService:
                     completion_tokens=updated_run.completion_tokens,
                     total_tokens=updated_run.total_tokens,
                 )
+                if user is not None:
+                    await self._persist_run_payload(
+                        run_id=updated_run.ai_generation_run_id,
+                        payload=resp.model_dump(mode="json"),
+                    )
+                return resp
             except GroqClientError as exc:
                 updated_run = await self.ai.update_generation_run(
                     run,

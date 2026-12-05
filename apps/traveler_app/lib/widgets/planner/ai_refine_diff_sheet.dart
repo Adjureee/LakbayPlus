@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/travel_models.dart';
 import '../../services/travel_repository.dart';
@@ -158,7 +157,8 @@ class _AiRefineDiffSheetState extends State<AiRefineDiffSheet> {
                       _previewTrip == null
                           ? 'Refine Itinerary with AI'
                           : 'Preview AI Changes',
-                      style: GoogleFonts.poppins(
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                         color: LakbayColors.textPrimary,
@@ -197,7 +197,8 @@ class _AiRefineDiffSheetState extends State<AiRefineDiffSheet> {
         children: [
           Text(
             'Scope',
-            style: GoogleFonts.poppins(
+            style: const TextStyle(
+              fontFamily: 'FigGrotesk',
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: LakbayColors.textSecondary,
@@ -225,7 +226,8 @@ class _AiRefineDiffSheetState extends State<AiRefineDiffSheet> {
             const SizedBox(height: 12),
             Text(
               'Which day to refine?',
-              style: GoogleFonts.poppins(
+              style: const TextStyle(
+                fontFamily: 'FigGrotesk',
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: LakbayColors.textSecondary,
@@ -323,7 +325,8 @@ class _AiRefineDiffSheetState extends State<AiRefineDiffSheet> {
             children: [
               Text(
                 _changeSummary ?? 'Refinement preview ready.',
-                style: GoogleFonts.poppins(
+                style: const TextStyle(
+                  fontFamily: 'FigGrotesk',
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: LakbayColors.tealDeep,
@@ -372,7 +375,8 @@ class _AiRefineDiffSheetState extends State<AiRefineDiffSheet> {
                   children: [
                     Text(
                       'Day ${afterDay.dayNumber} • ${afterDay.cityTitle}',
-                      style: GoogleFonts.poppins(
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: LakbayColors.textPrimary,

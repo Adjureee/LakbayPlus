@@ -7,6 +7,14 @@ from app.core.config import get_settings
 from app.core.dependencies import get_current_user, get_optional_current_user
 from app.core.exceptions import LakbayAPIError
 from app.db.session import get_db_session
+from app.features.ai.background_jobs import (
+    enqueue_chat_job,
+    enqueue_itinerary_job,
+    fetch_recent_ready_runs,
+    fetch_run_status,
+    run_chat_with_disconnect_push,
+    run_itinerary_with_disconnect_push,
+)
 from app.features.ai.schemas import (
     AIChatRequest,
     AIChatResponse,
@@ -14,6 +22,7 @@ from app.features.ai.schemas import (
     AIItineraryGenerateResponse,
     AIItineraryRefineRequest,
     AIItineraryRefineResponse,
+    AIRunStatusResponse,
     AITripDraftRequest,
     AITripDraftResponse,
 )
@@ -81,9 +90,12 @@ async def generate_itinerary(
     groq_client: Annotated[GroqClient, Depends(get_groq_client)],
     route_service: Annotated[RouteService | None, Depends(get_ai_itinerary_route_service)],
 ) -> AIItineraryGenerateResponse:
-    return await AIItineraryService(session, groq_client, route_service).generate_itinerary(
+    return await run_itinerary_with_disconnect_push(
+        session=session,
         user=current_user,
         data=data,
+        groq_client=groq_client,
+        route_service=route_service,
     )
 
 
@@ -170,10 +182,82 @@ async def chat(
     groq_client: Annotated[GroqClient, Depends(get_groq_client)],
     route_service: Annotated[RouteService | None, Depends(get_ai_chat_route_service)],
 ) -> AIChatResponse:
-    return await AIItineraryService(session, groq_client, route_service).chat(
+    return await run_chat_with_disconnect_push(
+        session=session,
         user=current_user,
         data=data,
+        groq_client=groq_client,
+        route_service=route_service,
     )
+
+
+@router.post(
+    "/jobs/itineraries",
+    response_model=AIRunStatusResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start AI itinerary generation in the background and push when ready",
+)
+async def start_itinerary_job(
+    data: AIItineraryGenerateRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    groq_client: Annotated[GroqClient, Depends(get_groq_client)],
+    route_service: Annotated[RouteService | None, Depends(get_ai_itinerary_route_service)],
+) -> AIRunStatusResponse:
+    return await enqueue_itinerary_job(
+        session=session,
+        user=current_user,
+        data=data,
+        groq_client=groq_client,
+        route_service=route_service,
+    )
+
+
+@router.post(
+    "/jobs/chat",
+    response_model=AIRunStatusResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start AI chat generation in the background and push when ready",
+)
+async def start_chat_job(
+    data: AIChatRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    groq_client: Annotated[GroqClient, Depends(get_groq_client)],
+    route_service: Annotated[RouteService | None, Depends(get_ai_chat_route_service)],
+) -> AIRunStatusResponse:
+    return await enqueue_chat_job(
+        session=session,
+        user=current_user,
+        data=data,
+        groq_client=groq_client,
+        route_service=route_service,
+    )
+
+
+@router.get(
+    "/runs/recent-ready",
+    response_model=list[AIRunStatusResponse],
+    summary="Fetch recently completed AI generation runs with saved payloads",
+)
+async def get_recent_ready_runs(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> list[AIRunStatusResponse]:
+    return await fetch_recent_ready_runs(session=session, user=current_user)
+
+
+@router.get(
+    "/runs/{run_id}",
+    response_model=AIRunStatusResponse,
+    summary="Fetch status and saved payload of one owned AI generation run",
+)
+async def get_run_status(
+    run_id: int,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> AIRunStatusResponse:
+    return await fetch_run_status(session=session, user=current_user, run_id=run_id)
 
 
 def guest_client_key(request: Request) -> str:

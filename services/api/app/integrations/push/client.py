@@ -199,7 +199,19 @@ class FCMClient:
                 "notification": {"title": title, "body": body},
                 # FCM v1 only accepts string values in data.
                 "data": {str(key): str(value) for key, value in data.items()},
-                "android": {"priority": "HIGH"},
+                "android": {
+                    "priority": "HIGH",
+                    "notification": {
+                        "channel_id": "lakbay_ai_channel",
+                    },
+                },
+                "apns": {
+                    "payload": {
+                        "aps": {
+                            "sound": "default",
+                        },
+                    },
+                },
             }
         }
 

@@ -5,6 +5,9 @@ library;
 /// How far to trust a time, in the traveler's words.
 const timelineBasisLabels = <String, String>{
   'confirmed': 'Confirmed',
+  'recorded': 'Verified hours',
+  'calculated': 'Road-routed',
+  'planning_default': 'Pace default',
   'estimated': 'Estimated',
   'provisional': 'Provisional',
   'unknown': 'Unknown',
@@ -13,6 +16,9 @@ const timelineBasisLabels = <String, String>{
 /// What each trust label means, for the legend in the PDF.
 const timelineBasisMeanings = <String, String>{
   'confirmed': 'fixed by you or by recorded opening hours',
+  'recorded': 'matched directly to catalog visit durations',
+  'calculated': 'routed on the road network from verified coordinates',
+  'planning_default': 'uses your selected pace because no duration is recorded',
   'estimated': 'calculated from recorded or estimated durations and travel times',
   'provisional': 'depends on a planning default or on a leg with no travel time',
   'unknown': 'not known',

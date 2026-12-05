@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../models/travel_models.dart';
+import '../screens/friends_screen.dart';
 import '../screens/trip_detail_screen.dart';
 import '../services/notification_routing.dart';
 export '../services/notification_routing.dart'
     show targetManagementSheetForNotification;
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import 'user_avatar.dart';
 
 /// Shared notification bell for the Chat and Trips headers.
 ///
@@ -94,6 +96,7 @@ Future<void> showNotificationsSheet(
   TravelRepository repo,
 ) async {
   repo.refreshNotifications();
+  if (repo.isSignedIn) repo.refreshFriends();
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -125,6 +128,8 @@ class _NotificationInboxState extends State<_NotificationInbox> {
 
   static const _groupLabels = {
     NotificationGroup.invitations: 'Invitations',
+    NotificationGroup.friends: 'Friends',
+    NotificationGroup.ai: 'AI Plans',
     NotificationGroup.tasks: 'Tasks',
     NotificationGroup.money: 'Money',
     NotificationGroup.trips: 'Trips',
@@ -169,29 +174,25 @@ class _NotificationInboxState extends State<_NotificationInbox> {
             ],
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                FilterChip(
-                  key: const ValueKey('notif-filter-unread'),
-                  label: const Text('Unread'),
-                  selected: _unreadOnly,
-                  onSelected: (v) => setState(() => _unreadOnly = v),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              FilterChip(
+                key: const ValueKey('notif-filter-unread'),
+                label: const Text('Unread'),
+                selected: _unreadOnly,
+                onSelected: (v) => setState(() => _unreadOnly = v),
+              ),
+              for (final entry in _groupLabels.entries)
+                ChoiceChip(
+                  key: ValueKey('notif-filter-${entry.key.name}'),
+                  label: Text(entry.value),
+                  selected: _group == entry.key,
+                  onSelected: (v) =>
+                      setState(() => _group = v ? entry.key : null),
                 ),
-                const SizedBox(width: 6),
-                for (final entry in _groupLabels.entries) ...[
-                  ChoiceChip(
-                    key: ValueKey('notif-filter-${entry.key.name}'),
-                    label: Text(entry.value),
-                    selected: _group == entry.key,
-                    onSelected: (v) =>
-                        setState(() => _group = v ? entry.key : null),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
+            ],
           ),
           const SizedBox(height: 8),
           if (items.isEmpty)
@@ -213,18 +214,25 @@ class _NotificationInboxState extends State<_NotificationInbox> {
             for (final n in items)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: n.isRead
-                      ? Colors.grey.shade200
-                      : LakbayColors.primary.withValues(alpha: 0.16),
-                  child: Icon(
-                    _iconForNotificationEvent(n.eventType),
-                    color: n.isRead
-                        ? Colors.grey.shade600
-                        : LakbayColors.primary,
-                    size: 20,
-                  ),
-                ),
+                leading: (n.eventType == 'friend_request' ||
+                        n.eventType == 'friend_request_accepted')
+                    ? UserAvatar(
+                        imageUrl: '',
+                        initials: _actorInitials(n.actorFullName ?? n.title),
+                        size: 40,
+                      )
+                    : CircleAvatar(
+                        backgroundColor: n.isRead
+                            ? Colors.grey.shade200
+                            : LakbayColors.primary.withValues(alpha: 0.16),
+                        child: Icon(
+                          _iconForNotificationEvent(n.eventType),
+                          color: n.isRead
+                              ? Colors.grey.shade600
+                              : LakbayColors.primary,
+                          size: 20,
+                        ),
+                      ),
                 title: Text(
                   n.title,
                   style: TextStyle(
@@ -248,6 +256,16 @@ class _NotificationInboxState extends State<_NotificationInbox> {
   }
 }
 
+String _actorInitials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return 'L';
+  return parts.take(2).map((p) => p[0].toUpperCase()).join();
+}
+
 IconData _iconForNotificationEvent(String eventType) {
   return switch (eventType) {
     'trip_invitation' ||
@@ -255,6 +273,9 @@ IconData _iconForNotificationEvent(String eventType) {
     'trip_invitation_declined' ||
     'trip_member_added' =>
       Icons.group_add_outlined,
+    'friend_request' => Icons.person_add_outlined,
+    'friend_request_accepted' => Icons.people_alt_rounded,
+    'ai_itinerary_ready' || 'ai_chat_ready' => Icons.auto_awesome_rounded,
     'task_assigned' || 'task_updated' => Icons.check_circle_outline,
     'expense_created' ||
     'expense_updated' ||
@@ -278,8 +299,32 @@ Future<void> handleNotificationTap(
     repo,
     eventType: notification.eventType,
     tripId: notification.tripId,
+    actorUserId: notification.actorUserId,
+    entityType: notification.entityType,
+    entityId: notification.entityId,
   );
   if (target == null) return;
+  if (target.openAiChat) {
+    if (target.aiRunId != null) {
+      await repo.hydrateAiRunById(target.aiRunId!);
+    }
+    repo.setActiveNavIndex(2);
+    navigator.pop();
+    return;
+  }
+  if (target.openFriends) {
+    navigator.pop();
+    navigator.push(
+      MaterialPageRoute(
+        builder: (_) => FriendsScreen(
+          repo: repo,
+          initialTab: notification.eventType == 'friend_request' ? 1 : 0,
+          initialProfileUserId: target.profileUserId,
+        ),
+      ),
+    );
+    return;
+  }
   if (target.showInvitations || target.trip == null) {
     repo.setActiveNavIndex(0);
     navigator.pop();
@@ -306,7 +351,10 @@ class _NotificationBody extends StatelessWidget {
     required this.notification,
   });
 
-  Future<void> _answer(BuildContext context, {required bool accept}) async {
+  Future<void> _answerTripInvite(
+    BuildContext context, {
+    required bool accept,
+  }) async {
     final tripId = notification.tripId;
     if (tripId == null) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -327,11 +375,42 @@ class _NotificationBody extends StatelessWidget {
     );
   }
 
+  Future<void> _answerFriendRequest(
+    BuildContext context, {
+    required bool accept,
+  }) async {
+    final fid = notification.resolvedFriendshipId;
+    if (fid == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = accept
+        ? (await repo.acceptFriendRequest(fid)) != null
+        : await repo.declineFriendRequest(fid);
+    if (!notification.isRead) {
+      repo.markNotificationRead(notification.notificationId);
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          !ok
+              ? "That didn't go through. Please try again."
+              : accept
+                  ? 'You and ${notification.actorFullName ?? 'this traveler'} are now friends.'
+                  : 'Friend request removed.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final open = notification.eventType == 'trip_invitation' &&
+    final openTripInvite = notification.eventType == 'trip_invitation' &&
         repo.hasPendingInvitation(notification.tripId);
-    if (!open) return Text(notification.message);
+    final friendFid = notification.resolvedFriendshipId;
+    final openFriendRequest = notification.eventType == 'friend_request' &&
+        repo.isIncomingFriendRequestPending(friendFid);
+    if (!openTripInvite && !openFriendRequest) {
+      return Text(notification.message);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -340,7 +419,12 @@ class _NotificationBody extends StatelessWidget {
         Row(
           children: [
             ElevatedButton(
-              onPressed: () => _answer(context, accept: true),
+              key: openFriendRequest
+                  ? ValueKey('notif-friend-accept-$friendFid')
+                  : null,
+              onPressed: () => openFriendRequest
+                  ? _answerFriendRequest(context, accept: true)
+                  : _answerTripInvite(context, accept: true),
               style: ElevatedButton.styleFrom(
                 minimumSize: Size.zero,
                 padding: const EdgeInsets.symmetric(
@@ -352,7 +436,12 @@ class _NotificationBody extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             OutlinedButton(
-              onPressed: () => _answer(context, accept: false),
+              key: openFriendRequest
+                  ? ValueKey('notif-friend-decline-$friendFid')
+                  : null,
+              onPressed: () => openFriendRequest
+                  ? _answerFriendRequest(context, accept: false)
+                  : _answerTripInvite(context, accept: false),
               style: OutlinedButton.styleFrom(
                 minimumSize: Size.zero,
                 padding: const EdgeInsets.symmetric(

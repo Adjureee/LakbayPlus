@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/travel_models.dart';
 import '../../theme/lakbay_theme.dart';
@@ -77,7 +76,8 @@ class _AiOptionComparisonSheetState extends State<AiOptionComparisonSheet> {
               const SizedBox(height: 12),
               Text(
                 'Compare Itinerary Options',
-                style: GoogleFonts.poppins(
+                style: const TextStyle(
+                  fontFamily: 'FigGrotesk',
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
                   color: LakbayColors.textPrimary,
@@ -115,7 +115,8 @@ class _AiOptionComparisonSheetState extends State<AiOptionComparisonSheet> {
                   children: [
                     Text(
                       active.title,
-                      style: GoogleFonts.poppins(
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: LakbayColors.textPrimary,
@@ -179,7 +180,8 @@ class _AiOptionComparisonSheetState extends State<AiOptionComparisonSheet> {
                         children: [
                           Text(
                             'Day ${day.dayNumber} — ${day.cityTitle}',
-                            style: GoogleFonts.poppins(
+                            style: const TextStyle(
+                              fontFamily: 'FigGrotesk',
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               color: LakbayColors.tealDeep,

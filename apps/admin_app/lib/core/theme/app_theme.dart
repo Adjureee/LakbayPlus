@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   // Canonical Lakbay brand swatches shared with the traveler application.
@@ -57,7 +56,7 @@ class AppTheme {
           error: isDark ? const Color(0xFFFFB0AC) : error,
         );
 
-    final textTheme = GoogleFonts.outfitTextTheme(
+    final textTheme = const TextTheme().merge(
       TextTheme(
         headlineLarge: TextStyle(
           fontSize: 32,
@@ -109,12 +108,13 @@ class AppTheme {
           color: text,
         ),
       ),
-    );
+    ).apply(fontFamily: 'FigGrotesk');
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'FigGrotesk',
       brightness: brightness,
       primaryColor: primaryColor,
       colorScheme: scheme,

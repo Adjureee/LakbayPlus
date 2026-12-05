@@ -463,3 +463,70 @@ def test_the_way_back_is_assumed_unless_the_traveler_said_one_way():
     assert _returns_to_origin(state(origin=origin, return_to_origin=True)) is True
     assert _returns_to_origin(state(origin=origin, return_to_origin=False)) is False
     assert _returns_to_origin(state()) is False  # no start place: nothing to return to
+
+
+def test_humanized_prompts_whole_trip_unknowns_and_preflight_routing(client) -> None:
+    from app.integrations.osrm.client import get_osrm_client
+    from app.integrations.osrm.schemas import OSRMLeg, OSRMRouteResult
+    from tests.test_phase6_routes import FakeOSRMClient
+
+    _, eden, museo = _places(client)
+    origin = {"label": "New Visayas, Panabo, Davao del Norte, Philippines", "lat": 7.308, "lng": 125.684}
+
+    unconfirmed = client.post(URL, json={
+        "state": {
+            "destination_ids": [eden],
+            "day_count": 1,
+            "traveler_count": 2,
+            "origin": origin,
+        },
+    })
+    assert unconfirmed.status_code == 200, unconfirmed.text
+    ub = unconfirmed.json()["timeline"]["budget"]
+    assert all("return_to_origin" not in p for p in ub["to_complete"])
+    assert any("round-trip or one-way" in p for p in ub["to_complete"])
+    assert all("(Leave New Visayas" not in u for u in ub["unknown"])
+    assert any("(Whole trip)" in u for u in ub["unknown"])
+
+    # With preflight choices resolved (`travel_mode` + `return_to_origin` + cost opt-out),
+    # real OSRM routing executes and trip-level unknown transport/food blockers clear.
+    fake_osrm = FakeOSRMClient(
+        preview_result=OSRMRouteResult(
+            total_distance_meters=52000,
+            total_duration_seconds=3600,
+            legs=[
+                OSRMLeg(distance_meters=26000, duration_seconds=1800),
+                OSRMLeg(distance_meters=26000, duration_seconds=1800),
+            ],
+        ),
+    )
+    client.app.dependency_overrides[get_osrm_client] = lambda: fake_osrm
+    try:
+        resolved = client.post(URL, json={
+            "state": {
+                "destination_ids": [eden],
+                "day_count": 1,
+                "night_count": 0,
+                "traveler_count": 2,
+                "return_to_origin": True,
+                "origin": origin,
+                "route_preferences": {
+                    "optimize_order": False,
+                    "road_access_confirmed": True,
+                    "travel_mode": "public_transport",
+                },
+                "cost_allowances": [
+                    {"category": "food", "amount": "0.00"},
+                    {"category": "transportation", "amount": "0.00"},
+                ],
+            },
+        })
+        assert resolved.status_code == 200, resolved.text
+        rb = resolved.json()
+        assert rb["route_status"] == "calculated"
+        assert rb["timeline"]["budget"]["to_complete"] == []
+        assert not any("Food" in u or "Transport" in u for u in rb["timeline"]["budget"]["unknown"])
+        checks = {c["id"]: c["status"] for c in rb["timeline"]["checks"]}
+        assert checks["travel_times"] == "passed"
+    finally:
+        client.app.dependency_overrides.pop(get_osrm_client, None)

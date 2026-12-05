@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/travel_models.dart';
 import '../../services/location_service.dart';
@@ -25,6 +24,8 @@ class ExploreMapSplitView extends StatefulWidget {
   final VoidCallback? onToggleTop5;
   final bool savedOnlyActive;
   final VoidCallback? onToggleSavedOnly;
+  final bool isFullScreen;
+  final VoidCallback? onToggleFullScreen;
 
   const ExploreMapSplitView({
     super.key,
@@ -38,6 +39,8 @@ class ExploreMapSplitView extends StatefulWidget {
     this.onToggleTop5,
     this.savedOnlyActive = false,
     this.onToggleSavedOnly,
+    this.isFullScreen = false,
+    this.onToggleFullScreen,
   });
 
   @override
@@ -184,7 +187,8 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                   children: [
                     Text(
                       'Add "${place.title}" to Trip',
-                      style: GoogleFonts.poppins(
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
@@ -411,33 +415,40 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
         activePlace?.lng ??
         MapboxService.davaoCenterLng;
 
-    final mapWidget = LakbayMapboxMap(
-      key: _mapKey,
-      repo: widget.repo,
-      initialLat: startLat,
-      initialLng: startLng,
-      initialZoom: activePlace != null ? 10.2 : 8.5,
-      markers: markers,
-      livePosition: widget.repo.livePosition,
-      liveBreadcrumb: _liveBreadcrumb,
-      followUser: _followUser,
-      onFollowUserChanged: (follow) => setState(() => _followUser = follow),
-      selectedMarkerId: activePlace?.id,
-      controlsBottomOffset: 176,
-      compactControls: false,
-      pinStyle: LakbayPinStyle.dots,
-      animateRoute: false,
-      onMarkerTap: (m) {
-        if (_followUser) setState(() => _followUser = false);
-        final targetId = m.id.startsWith('cluster:')
-            ? m.id.substring('cluster:'.length)
-            : m.id;
-        final idx = places.indexWhere((t) => t.id == targetId);
-        if (idx >= 0) {
-          _selectAndFly(places[idx], carouselIndex: idx);
-        }
-      },
-    );
+    Widget buildMap({
+      required double controlsTopOffset,
+      required double controlsBottomOffset,
+    }) =>
+        LakbayMapboxMap(
+          key: _mapKey,
+          repo: widget.repo,
+          initialLat: startLat,
+          initialLng: startLng,
+          initialZoom: activePlace != null ? 10.2 : 8.5,
+          markers: markers,
+          livePosition: widget.repo.livePosition,
+          liveBreadcrumb: _liveBreadcrumb,
+          followUser: _followUser,
+          onFollowUserChanged: (follow) => setState(() => _followUser = follow),
+          selectedMarkerId: activePlace?.id,
+          controlsTopOffset: controlsTopOffset,
+          controlsBottomOffset: controlsBottomOffset,
+          compactControls: false,
+          isFullScreen: widget.isFullScreen,
+          onFullScreenToggle: widget.onToggleFullScreen,
+          pinStyle: LakbayPinStyle.dots,
+          animateRoute: false,
+          onMarkerTap: (m) {
+            if (_followUser) setState(() => _followUser = false);
+            final targetId = m.id.startsWith('cluster:')
+                ? m.id.substring('cluster:'.length)
+                : m.id;
+            final idx = places.indexWhere((t) => t.id == targetId);
+            if (idx >= 0) {
+              _selectAndFly(places[idx], carouselIndex: idx);
+            }
+          },
+        );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -449,21 +460,34 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               Expanded(
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 380,
-                      child: _buildPlaceList(places, activePlace),
+                    if (!widget.isFullScreen) ...[
+                      SizedBox(
+                        width: 380,
+                        child: _buildPlaceList(places, activePlace),
+                      ),
+                      const VerticalDivider(width: 1),
+                    ],
+                    Expanded(
+                      child: buildMap(
+                        controlsTopOffset: 10,
+                        controlsBottomOffset: 24,
+                      ),
                     ),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: mapWidget),
                   ],
                 ),
               ),
             ],
           );
         }
+        final showCarousel = !_showMobileSheet && places.isNotEmpty;
         return Stack(
           children: [
-            Positioned.fill(child: mapWidget),
+            Positioned.fill(
+              child: buildMap(
+                controlsTopOffset: 62,
+                controlsBottomOffset: showCarousel ? 176 : 24,
+              ),
+            ),
             Positioned(
               top: 10,
               left: 0,
@@ -646,7 +670,8 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       return Center(
         child: Text(
           'No places match those map filters.',
-          style: GoogleFonts.poppins(
+          style: const TextStyle(
+            fontFamily: 'FigGrotesk',
             fontSize: 13,
             color: LakbayColors.textSecondary,
           ),

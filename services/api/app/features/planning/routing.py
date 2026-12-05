@@ -76,7 +76,7 @@ async def build_route_preview(
         missing.append("destination_ids")
     if state.return_to_origin is None:
         missing.append("return_to_origin")
-    if not state.selected_transport_option_ids:
+    if not state.selected_transport_option_ids and preferences.travel_mode is None:
         missing.append("selected_transport_option_ids")
 
     destination_by_id = {item.destination_id: item for item in destinations}
@@ -110,6 +110,8 @@ async def build_route_preview(
         if item in options_by_id
     ]
     mode = _travel_mode(selected_options)
+    if mode is None and not selected_options and preferences.travel_mode is not None:
+        mode = preferences.travel_mode
     route.travel_mode = mode
     if selected_options and mode is None:
         review.append("transport_connections")

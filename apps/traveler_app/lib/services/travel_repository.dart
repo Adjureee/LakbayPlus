@@ -834,6 +834,7 @@ class TravelRepository extends ChangeNotifier {
     _planningState = null;
     _planningRevision = 0;
     _prioritySkipped = false;
+    _preflightCostConfirmed = false;
   }
 
   /// Prepares a fresh, clean planning session when entering onboarding without
@@ -880,12 +881,34 @@ class TravelRepository extends ChangeNotifier {
   List<TripMemoryItem> get memories => List.unmodifiable(_memories);
 
   final List<AppNotificationItem> _notifications = [];
-  List<AppNotificationItem> get notifications => priceDropAlertsEnabled
-      ? List.unmodifiable(_notifications)
-      : const [];
+  List<AppNotificationItem> get notifications =>
+      List.unmodifiable(_notifications);
   int _unreadNotificationCount = 0;
-  int get unreadNotificationCount =>
-      priceDropAlertsEnabled ? _unreadNotificationCount : 0;
+  int get unreadNotificationCount => _unreadNotificationCount;
+
+  final List<FriendListItem> _friends = [];
+  List<FriendListItem> get friends => List.unmodifiable(_friends);
+
+  final List<FriendRequestItem> _incomingFriendRequests = [];
+  List<FriendRequestItem> get incomingFriendRequests =>
+      List.unmodifiable(_incomingFriendRequests);
+
+  final List<FriendRequestItem> _outgoingFriendRequests = [];
+  List<FriendRequestItem> get outgoingFriendRequests =>
+      List.unmodifiable(_outgoingFriendRequests);
+
+  int get incomingFriendRequestCount => _incomingFriendRequests.length;
+  bool _loadingFriends = false;
+  bool get loadingFriends => _loadingFriends;
+
+  bool _isAppInForeground = true;
+  bool get isAppInForeground => _isAppInForeground;
+  final Set<int> _hydratedAiRunIds = {};
+  int? _pendingAiSinceEpochMs;
+
+  void setAppForegroundState(bool inForeground) {
+    _isAppInForeground = inForeground;
+  }
 
   // User Profile & Navigation State
   UserProfile _profile = const UserProfile();
@@ -895,6 +918,15 @@ class TravelRepository extends ChangeNotifier {
 
   int _activeNavIndex = 2; // 0: Trips, 1: Discover, 2: Chat (center), 3: Memories, 4: Profile
   int get activeNavIndex => _activeNavIndex;
+
+  bool _discoverMapFullScreen = false;
+  bool get discoverMapFullScreen => _discoverMapFullScreen;
+
+  void setDiscoverMapFullScreen(bool value) {
+    if (_discoverMapFullScreen == value) return;
+    _discoverMapFullScreen = value;
+    notifyListeners();
+  }
 
   /// Takes the traveler to the chat and asks Lakbay AI to plan, instead of
   /// building a ready-made itinerary from a template.
@@ -906,6 +938,7 @@ class TravelRepository extends ChangeNotifier {
   void setActiveNavIndex(int index) {
     if (_activeNavIndex == index) return;
     _activeNavIndex = index;
+    if (index != 1) _discoverMapFullScreen = false;
     notifyListeners();
   }
 
@@ -920,18 +953,33 @@ class TravelRepository extends ChangeNotifier {
     final cleanLast = lastName.trim();
     final combined = '$cleanFirst $cleanLast'.trim().toLowerCase();
     final rejectPlaceholder = combined == 'lakbay traveler';
+    final cleanHeadline = headline.trim();
+    final cleanLocation = location.trim();
     _profile = _profile.copyWith(
       firstName: rejectPlaceholder ? '' : cleanFirst,
       lastName: rejectPlaceholder ? '' : cleanLast,
-      headline: headline.trim(),
-      location: location.trim(),
+      headline: cleanHeadline,
+      location: cleanLocation,
       email: email.trim(),
     );
     _scheduleSaveState();
     notifyListeners();
+    if (isSignedIn && apiCatalog.isConfigured) {
+      final serverFullName = !rejectPlaceholder && combined.isNotEmpty
+          ? '$cleanFirst $cleanLast'.trim()
+          : null;
+      unawaited(
+        apiCatalog.updateMyProfile(
+          _authSession!.accessToken,
+          fullName: serverFullName,
+          headline: cleanHeadline,
+          location: cleanLocation,
+        ),
+      );
+    }
   }
 
-  /// Loads this traveler's username from the server (shown in the profile).
+  /// Loads this traveler's username, avatar, cover, headline, and location.
   Future<void> refreshUsername() async {
     if (!isSignedIn || !apiCatalog.isConfigured) return;
     final account = await apiCatalog.fetchMyAccount(_authSession!.accessToken);
@@ -940,15 +988,21 @@ class TravelRepository extends ChangeNotifier {
     final avatar = account.avatarUrl ?? _profile.avatarUrl;
     // The server is the source of truth: no cover there means the default.
     final cover = account.coverUrl ?? '';
+    final headline = account.headline ?? _profile.headline;
+    final location = account.location ?? _profile.location;
     if (username == _profile.username &&
         avatar == _profile.avatarUrl &&
-        cover == _profile.coverUrl) {
+        cover == _profile.coverUrl &&
+        headline == _profile.headline &&
+        location == _profile.location) {
       return;
     }
     _profile = _profile.copyWith(
       username: username,
       avatarUrl: avatar,
       coverUrl: cover,
+      headline: headline,
+      location: location,
     );
     _scheduleSaveState();
     notifyListeners();
@@ -1132,6 +1186,9 @@ class TravelRepository extends ChangeNotifier {
           'styleBeforeTraffic': _styleBeforeTraffic!.id,
         'chatSessions': _chatSessions.take(12).map((s) => s.toJson()).toList(),
         'activeChatId': _activeChatId,
+        'hydratedAiRunIds': _hydratedAiRunIds.toList().reversed.take(40).toList(),
+        if (_pendingAiSinceEpochMs != null)
+          'pendingAiSinceEpochMs': _pendingAiSinceEpochMs,
         if (_authSession != null) 'authSession': _authSession!.toJson(),
       };
       prefs.setString(_storageKey, jsonEncode(payload));
@@ -1304,6 +1361,14 @@ class TravelRepository extends ChangeNotifier {
             );
         }
       }
+      final savedHydrated = map['hydratedAiRunIds'] as List<dynamic>?;
+      if (savedHydrated != null) {
+        _hydratedAiRunIds
+          ..clear()
+          ..addAll(savedHydrated.whereType<num>().map((e) => e.toInt()));
+      }
+      _pendingAiSinceEpochMs =
+          (map['pendingAiSinceEpochMs'] as num?)?.toInt();
       if (map['authSession'] is Map<String, dynamic>) {
         _authSession = LakbayAuthSession.fromJson(
           map['authSession'] as Map<String, dynamic>,
@@ -1775,6 +1840,11 @@ class TravelRepository extends ChangeNotifier {
     _memories.clear();
     _notifications.clear();
     _unreadNotificationCount = 0;
+    _friends.clear();
+    _incomingFriendRequests.clear();
+    _outgoingFriendRequests.clear();
+    _pendingAiSinceEpochMs = null;
+    _hydratedAiRunIds.clear();
     _chatMessages.clear();
     _chatSessions
       ..clear()
@@ -1837,15 +1907,44 @@ class TravelRepository extends ChangeNotifier {
           platform: pushService.resolvePlatform(),
         );
       },
-      onForegroundMessage: (_) {
+      onForegroundMessage: (data) {
         if (isSignedIn) refreshNotifications();
+        final req = PushOpenRequest.fromPushData(data);
+        final isAiEvent = req?.eventType == 'ai_itinerary_ready' ||
+            req?.eventType == 'ai_chat_ready';
+        if (isAiEvent && isSignedIn) {
+          unawaited(recoverCompletedAiRuns());
+        }
+        final title = (data['_title'] ?? data['title'] ?? '').toString().trim();
+        final body = (data['_body'] ?? data['body'] ?? '').toString().trim();
+        final shouldSurfaceLocal = !isAiEvent ||
+            !_isAppInForeground ||
+            _activeNavIndex != 2;
+        if (shouldSurfaceLocal && title.isNotEmpty) {
+          unawaited(
+            pushService.showLocalNotification(
+              id: req?.notificationId ?? req?.entityId,
+              title: title,
+              body: body.isEmpty ? 'Tap to open in Lakbay+' : body,
+              data: data,
+            ),
+          );
+        }
       },
-      // Tapping a push opens what it was about (the trip, its tasks or money
-      // sheet, or the invitation). The shell reads this and navigates.
+      // Tapping a push routes cleanly via PushOpenRequest in MainNavigationShell,
+      // while also updating activeNavIndex immediately for headless callers/tests.
       onOpenedMessage: (data) {
-        setActiveNavIndex(0);
         final request = PushOpenRequest.fromPushData(data);
-        if (request != null) pushOpenRequest.value = request;
+        if (request != null) {
+          if (request.eventType == 'ai_itinerary_ready' ||
+              request.eventType == 'ai_chat_ready') {
+            setActiveNavIndex(2);
+          } else if (request.eventType != 'friend_request' &&
+              request.eventType != 'friend_request_accepted') {
+            setActiveNavIndex(0);
+          }
+          pushOpenRequest.value = request;
+        }
         if (isSignedIn) refreshNotifications();
       },
     );
@@ -2906,14 +3005,6 @@ class TravelRepository extends ChangeNotifier {
     if (!isSignedIn || !apiCatalog.isConfigured) return;
     final token = _authSession!.accessToken;
     final invitationsFuture = apiCatalog.listTripInvitations(token);
-    if (!priceDropAlertsEnabled) {
-      final invitations = await invitationsFuture;
-      _invitations
-        ..clear()
-        ..addAll(invitations);
-      notifyListeners();
-      return;
-    }
     final items = await apiCatalog.fetchNotifications(token);
     final unread = await apiCatalog.getUnreadNotificationCount(token);
     final invitations = await invitationsFuture;
@@ -2925,6 +3016,13 @@ class TravelRepository extends ChangeNotifier {
       ..clear()
       ..addAll(invitations);
     notifyListeners();
+    if (items.any(
+      (n) =>
+          n.eventType == 'friend_request' ||
+          n.eventType == 'friend_request_accepted',
+    )) {
+      unawaited(refreshFriends());
+    }
   }
 
   /// Trips the traveler was invited to and has not answered yet.
@@ -2998,6 +3096,323 @@ class TravelRepository extends ChangeNotifier {
     }
     _unreadNotificationCount = 0;
     notifyListeners();
+  }
+
+  // ── Friends (Facebook-style social graph) ─────────────────────────────────
+
+  Future<void> refreshFriends({String? query}) async {
+    if (!isSignedIn || !apiCatalog.isConfigured) return;
+    _loadingFriends = true;
+    final token = _authSession!.accessToken;
+    try {
+      final results = await Future.wait([
+        apiCatalog.fetchFriends(token, query: query),
+        apiCatalog.fetchFriendRequests(token, direction: 'incoming'),
+        apiCatalog.fetchFriendRequests(token, direction: 'outgoing'),
+      ]);
+      if (query == null || query.trim().isEmpty) {
+        _friends
+          ..clear()
+          ..addAll(results[0] as List<FriendListItem>);
+      }
+      _incomingFriendRequests
+        ..clear()
+        ..addAll(results[1] as List<FriendRequestItem>);
+      _outgoingFriendRequests
+        ..clear()
+        ..addAll(results[2] as List<FriendRequestItem>);
+    } finally {
+      _loadingFriends = false;
+      notifyListeners();
+    }
+  }
+
+  Future<({FriendRequestItem? request, FriendListItem? friend})>
+      sendFriendRequest({int? targetUserId, String? username}) async {
+    if (!isSignedIn || !apiCatalog.isConfigured) {
+      return (request: null, friend: null);
+    }
+    final result = await apiCatalog.sendFriendRequest(
+      _authSession!.accessToken,
+      targetUserId: targetUserId,
+      username: username,
+    );
+    if (result.friend != null) {
+      _incomingFriendRequests.removeWhere(
+        (r) => r.otherUser.userId == result.friend!.userId,
+      );
+      if (!_friends.any((f) => f.userId == result.friend!.userId)) {
+        _friends.insert(0, result.friend!);
+      }
+      notifyListeners();
+    } else if (result.request != null) {
+      _outgoingFriendRequests.removeWhere(
+        (r) => r.friendshipId == result.request!.friendshipId,
+      );
+      _outgoingFriendRequests.insert(0, result.request!);
+      notifyListeners();
+    }
+    return result;
+  }
+
+  Future<FriendListItem?> acceptFriendRequest(int friendshipId) async {
+    if (!isSignedIn || !apiCatalog.isConfigured) return null;
+    final friend = await apiCatalog.acceptFriendRequest(
+      _authSession!.accessToken,
+      friendshipId,
+    );
+    if (friend == null) return null;
+    _incomingFriendRequests.removeWhere((r) => r.friendshipId == friendshipId);
+    if (!_friends.any((f) => f.userId == friend.userId)) {
+      _friends.insert(0, friend);
+    }
+    notifyListeners();
+    unawaited(refreshNotifications());
+    return friend;
+  }
+
+  Future<bool> declineFriendRequest(int friendshipId) async {
+    if (!isSignedIn || !apiCatalog.isConfigured) return false;
+    final ok = await apiCatalog.declineFriendRequest(
+      _authSession!.accessToken,
+      friendshipId,
+    );
+    if (!ok) return false;
+    _incomingFriendRequests.removeWhere((r) => r.friendshipId == friendshipId);
+    notifyListeners();
+    unawaited(refreshNotifications());
+    return true;
+  }
+
+  Future<bool> cancelFriendRequest(int friendshipId) async {
+    if (!isSignedIn || !apiCatalog.isConfigured) return false;
+    final ok = await apiCatalog.cancelFriendRequest(
+      _authSession!.accessToken,
+      friendshipId,
+    );
+    if (!ok) return false;
+    _outgoingFriendRequests.removeWhere((r) => r.friendshipId == friendshipId);
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> unfriendTraveler(int friendUserId) async {
+    if (!isSignedIn || !apiCatalog.isConfigured) return false;
+    final ok = await apiCatalog.unfriendTraveler(
+      _authSession!.accessToken,
+      friendUserId,
+    );
+    if (!ok) return false;
+    _friends.removeWhere((f) => f.userId == friendUserId);
+    notifyListeners();
+    return true;
+  }
+
+  bool isIncomingFriendRequestPending(int? friendshipId) =>
+      friendshipId != null &&
+      _incomingFriendRequests.any((r) => r.friendshipId == friendshipId);
+
+  // ── Background AI Completion Notifications & Run Recovery ─────────────────
+
+  void _markPendingAiRequest() {
+    if (!isSignedIn) return;
+    _pendingAiSinceEpochMs = DateTime.now().millisecondsSinceEpoch;
+    _scheduleSaveState();
+  }
+
+  void _clearPendingAiRequest({int? completedRunId}) {
+    if (completedRunId != null && completedRunId > 0) {
+      _hydratedAiRunIds.add(completedRunId);
+    }
+    _pendingAiSinceEpochMs = null;
+    _scheduleSaveState();
+  }
+
+  void _notifyAiCompletedIfAway({
+    required bool isItinerary,
+    required String title,
+    required String body,
+    int? runId,
+  }) {
+    if (_isAppInForeground && _activeNavIndex == 2) return;
+    unawaited(
+      pushService.showLocalNotification(
+        id: runId ?? (DateTime.now().millisecondsSinceEpoch & 0x7fffffff),
+        title: title,
+        body: body,
+        data: {
+          'event_type': isItinerary ? 'ai_itinerary_ready' : 'ai_chat_ready',
+          if (runId != null) 'entity_type': 'ai_run',
+          if (runId != null) 'entity_id': '$runId',
+        },
+      ),
+    );
+  }
+
+  Future<bool> hydrateAiRunById(int runId) async {
+    if (runId <= 0 ||
+        _hydratedAiRunIds.contains(runId) ||
+        !isSignedIn ||
+        !apiCatalog.isConfigured) {
+      return false;
+    }
+    final run = await apiCatalog.fetchAiRunStatus(
+      _authSession!.accessToken,
+      runId,
+    );
+    if (run == null || run.status != 'succeeded' || run.resultPayload == null) {
+      return false;
+    }
+    return _applyRecoveredAiRun(run);
+  }
+
+  Future<int> recoverCompletedAiRuns() async {
+    if (!isSignedIn || !apiCatalog.isConfigured) return 0;
+    if (_notifications.isEmpty && _pendingAiSinceEpochMs == null) {
+      await refreshNotifications();
+    }
+    final runs = await apiCatalog.fetchRecentReadyAiRuns(
+      _authSession!.accessToken,
+    );
+    if (runs.isEmpty) return 0;
+    final unreadAiRunIds = {
+      for (final n in _notifications)
+        if (!n.isRead && n.resolvedAiRunId != null) n.resolvedAiRunId!,
+    };
+    final sinceMs = _pendingAiSinceEpochMs;
+    final candidates = runs.where((run) {
+      if (run.status != 'succeeded' || run.resultPayload == null) return false;
+      if (_hydratedAiRunIds.contains(run.aiGenerationRunId)) return false;
+      if (unreadAiRunIds.contains(run.aiGenerationRunId)) return true;
+      if (sinceMs != null) {
+        final createdMs = run.createdAt.millisecondsSinceEpoch;
+        return createdMs >= sinceMs - 3000;
+      }
+      return false;
+    }).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+    var applied = 0;
+    for (final run in candidates) {
+      if (_applyRecoveredAiRun(run)) applied++;
+    }
+    if (applied > 0) {
+      _pendingAiSinceEpochMs = null;
+      _aiTypingStatus = null;
+      _isAiTyping = false;
+      _scheduleSaveState();
+      notifyListeners();
+    }
+    return applied;
+  }
+
+  bool _applyRecoveredAiRun(AiRunStatusItem run) {
+    final payload = run.resultPayload;
+    if (payload == null || _hydratedAiRunIds.contains(run.aiGenerationRunId)) {
+      return false;
+    }
+    _hydratedAiRunIds.add(run.aiGenerationRunId);
+    final now = DateTime.now();
+
+    if (run.requestPurpose == 'travel_chat' ||
+        run.requestPurpose == 'ai_chat' ||
+        run.requestPurpose == 'chat' ||
+        payload.containsKey('chat_response')) {
+      final reply = (payload['chat_response'] ?? '').toString().trim();
+      if (reply.isEmpty) return false;
+      final planning = payload['planning'] is Map<String, dynamic>
+          ? payload['planning'] as Map<String, dynamic>
+          : null;
+      if (planning != null) {
+        final preview = planning['preview'];
+        if (preview is Map<String, dynamic> &&
+            preview['state'] is Map<String, dynamic>) {
+          _planningState = {
+            ...?_planningState,
+            ...(preview['state'] as Map<String, dynamic>),
+          };
+          final ids = (_planningState?['destination_ids'] as List<dynamic>? ??
+                  const [])
+              .whereType<num>()
+              .map((n) => n.toInt())
+              .toList();
+          _syncChatPicksFromPlanningIds(
+            ids,
+            previewDestinations:
+                (preview['destinations'] as List<dynamic>?) ?? const [],
+          );
+        }
+      }
+      final recommendedPlaces = (planning?['recommendations'] as List<dynamic>? ??
+              const [])
+          .whereType<Map<String, dynamic>>()
+          .map(TopPlaceRecommendation.fromJson)
+          .toList();
+      final modelReplies =
+          (planning?['suggested_replies'] as List<dynamic>? ?? const [])
+              .map((e) => e.toString())
+              .where((e) => e.trim().isNotEmpty)
+              .toList();
+      _chatMessages.add(
+        ChatMessage(
+          id: 'ai_run_${run.aiGenerationRunId}',
+          isUser: false,
+          text: _normalizeAiTypography(reply),
+          timestamp: now,
+          recommendedPlaces: recommendedPlaces,
+          suggestedReplies:
+              _firstMissingDetail(planning) != null ? const [] : modelReplies,
+          askNext: _firstMissingDetail(planning),
+        ),
+      );
+      _aiTypingStatus = null;
+      _isAiTyping = false;
+      _syncActiveSession(titleHint: reply, hasTrip: false);
+      _scheduleSaveState();
+      notifyListeners();
+      return true;
+    }
+
+    final rawOptions = (payload['options'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    if (rawOptions.isEmpty) return false;
+    final aiOptions = [
+      for (final rawOpt in rawOptions)
+        _parseBackendAiOption(
+          rawOpt,
+          generationRunId:
+              (payload['selected_generation_run_id'] as num?)?.toInt() ??
+                  run.aiGenerationRunId,
+        ),
+    ];
+    final attachedTrip = aiOptions.first.trip;
+    final msgId = 'ai_run_${run.aiGenerationRunId}';
+    _chatMessages.add(
+      ChatMessage(
+        id: msgId,
+        isUser: false,
+        text: aiOptions.length > 1
+            ? 'Here are ${aiOptions.length} itinerary options built for you.'
+            : 'Here is your Lakbay itinerary ready to review.',
+        timestamp: now,
+        attachedTrip: aiOptions.length <= 1 ? attachedTrip : null,
+        aiOptions: aiOptions,
+      ),
+    );
+    _aiTypingStatus = null;
+    _isAiTyping = false;
+    _syncActiveSession(titleHint: attachedTrip.title, hasTrip: true);
+    _scheduleSaveState();
+    notifyListeners();
+    unawaited(
+      _enrichChatMessageTripsInBackground(
+        msgId,
+        attachedTrip,
+        options: aiOptions,
+      ),
+    );
+    return true;
   }
 
   // ── Memories Album ─────────────────────────────────────────────────────────
@@ -5493,6 +5908,90 @@ class TravelRepository extends ChangeNotifier {
 
   bool _prioritySkipped = false;
   bool _pendingItineraryIntent = false;
+  bool _preflightCostConfirmed = false;
+
+  /// True once picks, day count, traveler count, and whole-trip budget exist.
+  bool get hasCorePlanningSlots {
+    final state = _planningState;
+    if (chatPickCount <= 0 || state == null) return false;
+    final daysCount = ((state['day_count'] ?? state['duration_days']) as num?)?.toInt();
+    final travelerCount = (state['traveler_count'] as num?)?.toInt();
+    final budgetPhp = computeWholeTripBudgetPhp(state);
+    return daysCount != null &&
+        travelerCount != null &&
+        budgetPhp != null &&
+        budgetPhp > 0;
+  }
+
+  /// True when unconfirmed logistics (round-trip, road mode, budget scope)
+  /// should be resolved on `TripPreflightSheet` before generating.
+  bool get needsTripPreflight {
+    if (!hasCorePlanningSlots) return false;
+    final state = _planningState!;
+    return state['return_to_origin'] == null ||
+        state['route_preferences'] == null ||
+        !_preflightCostConfirmed;
+  }
+
+  /// Applies verified preflight logistics and cost-scope choices prior to
+  /// calling `/planning/timeline` or AI generation.
+  void applyPreflightChoices({
+    required bool returnToOrigin,
+    required String travelMode,
+    required bool optimizeOrder,
+    required String departureTime,
+    required String pace,
+    DateTime? startDate,
+    required bool attractionsOnlyBudget,
+    double foodAllowancePhp = 0,
+    double transportAllowancePhp = 0,
+  }) {
+    final state = _ensurePlanningState();
+    final daysCount =
+        ((state['day_count'] ?? state['duration_days']) as num?)?.toInt() ?? 1;
+    state['destination_ids'] = [
+      for (final stop in _tripBuilderStops)
+        if (stop.apiDestinationId != null) stop.apiDestinationId!,
+    ];
+    state['return_to_origin'] = returnToOrigin;
+    state['night_count'] = daysCount > 1 ? daysCount - 1 : 0;
+    state['departure_time'] = departureTime;
+    state['pace'] = pace;
+    state['route_preferences'] = {
+      'optimize_order': optimizeOrder,
+      'road_access_confirmed': true,
+      'travel_mode': travelMode,
+    };
+    state['selected_transport_option_ids'] = travelMode == 'driving'
+        ? <String>['mode:personal_vehicle']
+        : <String>[];
+    state['cost_allowances'] = <Map<String, dynamic>>[
+      {
+        'category': 'food',
+        'amount': attractionsOnlyBudget
+            ? '0.00'
+            : foodAllowancePhp.clamp(0, 999999).toStringAsFixed(2),
+      },
+      {
+        'category': 'transportation',
+        'amount': attractionsOnlyBudget
+            ? '0.00'
+            : transportAllowancePhp.clamp(0, 999999).toStringAsFixed(2),
+      },
+    ];
+    if (startDate != null) {
+      final utc = DateTime.utc(startDate.year, startDate.month, startDate.day);
+      final iso =
+          '${utc.year.toString().padLeft(4, '0')}-${utc.month.toString().padLeft(2, '0')}-${utc.day.toString().padLeft(2, '0')}';
+      state['travel_start_date'] = iso;
+    }
+    setPreferredTravelMode(travelMode);
+    setBuilderPace(TripPace.fromKey(pace));
+    _preflightCostConfirmed = true;
+    _planningRevision++;
+    _scheduleSaveState();
+    notifyListeners();
+  }
 
   static String _normalizeAiTypography(String text) =>
       text.replaceAll('\u2011', '-').replaceAll('\u202f', ' ');
@@ -6037,9 +6536,15 @@ class TravelRepository extends ChangeNotifier {
     );
     _aiTypingStatus = null;
     _isAiTyping = false;
+    _clearPendingAiRequest();
     _syncActiveSession(titleHint: trip?.title ?? 'Your itinerary', hasTrip: true);
     _scheduleSaveState();
     notifyListeners();
+    _notifyAiCompletedIfAway(
+      isItinerary: true,
+      title: 'Your Lakbay itinerary is ready',
+      body: trip?.title ?? 'Open Lakbay+ chat to view your timeline.',
+    );
     if (trip != null) {
       unawaited(_enrichChatMessageTripsInBackground(messageId, trip));
     }
@@ -6317,6 +6822,7 @@ class TravelRepository extends ChangeNotifier {
       ),
     );
     _isAiTyping = true;
+    _markPendingAiRequest();
     _aiTypingStatus =
         'Building your itinerary from $chatPickCount ${chatPickCount == 1 ? 'pick' : 'picks'}...';
     notifyListeners();
@@ -6380,12 +6886,19 @@ class TravelRepository extends ChangeNotifier {
         );
         _aiTypingStatus = null;
         _isAiTyping = false;
+        _clearPendingAiRequest(completedRunId: result.generationRunId);
         _syncActiveSession(
           titleHint: attachedTrip.title,
           hasTrip: true,
         );
         _scheduleSaveState();
         notifyListeners();
+        _notifyAiCompletedIfAway(
+          isItinerary: true,
+          runId: result.generationRunId,
+          title: 'Your Lakbay itinerary is ready',
+          body: '${attachedTrip.title} is ready to view.',
+        );
         unawaited(
           _enrichChatMessageTripsInBackground(
             msgId,
@@ -6669,6 +7182,7 @@ class TravelRepository extends ChangeNotifier {
 
     _aiTypingStatus = null;
     _isAiTyping = true;
+    _markPendingAiRequest();
     notifyListeners();
     try {
       // The most recent turns (not the first ones) before this message.
@@ -6802,6 +7316,7 @@ class TravelRepository extends ChangeNotifier {
           budgetPhp != null &&
           budgetPhp > 0;
 
+      var generatedRunId = serverAi.aiGenerationRunId;
       if (effectiveWantsItinerary &&
           canGenerateValidatedItinerary &&
           _firstMissingDetail(planning) == null) {
@@ -6831,6 +7346,7 @@ class TravelRepository extends ChangeNotifier {
           'planning_input_mismatch',
         };
         if (blockingTimelineCodes.contains(apiCatalog.lastTimelineErrorCode)) {
+          _clearPendingAiRequest(completedRunId: serverAi.aiGenerationRunId);
           _addChatError(
             trimmed,
             apiCatalog.lastTimelineErrorMessage ??
@@ -6857,6 +7373,7 @@ class TravelRepository extends ChangeNotifier {
           },
         );
         if (generated is AiItinerarySuccess) {
+          generatedRunId = generated.generationRunId ?? generatedRunId;
           aiOptions = [
             for (final rawOpt in generated.options)
               _parseBackendAiOption(
@@ -6889,6 +7406,7 @@ class TravelRepository extends ChangeNotifier {
             }
           }
           if (!recovered) {
+            _clearPendingAiRequest(completedRunId: serverAi.aiGenerationRunId);
             _addChatError(
               trimmed,
               failure.userFacingMessage(),
@@ -6930,12 +7448,29 @@ class TravelRepository extends ChangeNotifier {
       );
       _aiTypingStatus = null;
       _isAiTyping = false;
+      _clearPendingAiRequest(completedRunId: generatedRunId);
+      if (serverAi.aiGenerationRunId != null) {
+        _hydratedAiRunIds.add(serverAi.aiGenerationRunId!);
+      }
       _syncActiveSession(
         titleHint: attachedTrip?.title ?? trimmed,
         hasTrip: attachedTrip != null || aiOptions.isNotEmpty,
       );
       _scheduleSaveState();
       notifyListeners();
+      final preview = effectiveText.replaceAll(RegExp(r'\s+'), ' ').trim();
+      _notifyAiCompletedIfAway(
+        isItinerary: attachedTrip != null,
+        runId: generatedRunId,
+        title: attachedTrip != null
+            ? 'Your Lakbay itinerary is ready'
+            : 'Lakbay AI finished replying',
+        body: attachedTrip != null
+            ? '${attachedTrip.title} is ready to view.'
+            : (preview.length > 100
+                ? '${preview.substring(0, 97)}...'
+                : (preview.isEmpty ? 'Tap to read your answer.' : preview)),
+      );
       if (attachedTrip != null) {
         unawaited(
           _enrichChatMessageTripsInBackground(

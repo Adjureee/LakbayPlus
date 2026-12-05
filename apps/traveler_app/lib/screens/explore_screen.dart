@@ -11,6 +11,7 @@ import '../widgets/explore/destination_overview_sheet.dart';
 import '../widgets/explore/explore_map_split_view.dart';
 import '../widgets/lakbay_destination_media.dart';
 import '../widgets/lakbay_image.dart';
+import '../widgets/notifications_sheet.dart';
 import 'trip_detail_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -150,6 +151,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _setMapView(bool value) {
+    if (!value && widget.repo.discoverMapFullScreen) {
+      widget.repo.setDiscoverMapFullScreen(false);
+    }
     setState(() {
       _isMapView = value;
       if (_isMapView &&
@@ -186,6 +190,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ),
                 ),
               ),
+              NotificationBellButton(repo: widget.repo),
+              const SizedBox(width: 4),
               _ViewToggle(isMap: _isMapView, onChanged: _setMapView),
             ],
           ),
@@ -585,15 +591,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final heroTrip = widget.repo.heroTrip;
     final sections = widget.repo.discoverySections;
 
-    return Scaffold(
-      backgroundColor: LakbayColors.canvasBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Header + Search Bar + Region Pills + Mapbox Toggle.
-            // In mobile Map View, collapse to a compact 2-row bar so the map
-            // keeps >=65-70% of the viewport.
-            Builder(
+    return ListenableBuilder(
+      listenable: widget.repo,
+      builder: (context, _) {
+        final fullScreenMap =
+            _isMapView && widget.repo.discoverMapFullScreen;
+        return Scaffold(
+          backgroundColor: LakbayColors.canvasBg,
+          body: SafeArea(
+            child: Column(
+              children: [
+                // Header + Search Bar + Region Pills + Mapbox Toggle.
+                // In mobile Map View, collapse to a compact 2-row bar so the map
+                // keeps >=65-70% of the viewport. Hide completely in full-screen map.
+                if (!fullScreenMap)
+                  Builder(
               builder: (context) {
                 // Phones: one compact two-row header in both list and map views.
                 if (MediaQuery.sizeOf(context).width < 960) {
@@ -627,6 +639,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 ),
                               ),
                             ),
+                            NotificationBellButton(repo: widget.repo),
+                            const SizedBox(width: 6),
                             FilledButton.tonalIcon(
                               onPressed: () {
                                 setState(() {
@@ -1172,9 +1186,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: widget.repo.tripBuilderStops.isEmpty
-          ? null
-          : SafeArea(
+      bottomNavigationBar:
+          (fullScreenMap || widget.repo.tripBuilderStops.isEmpty)
+              ? null
+              : SafeArea(
               child: Container(
                 margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -1329,6 +1344,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             ),
+        );
+      },
     );
   }
 
@@ -1360,6 +1377,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
           _selectedMapTrip = null;
         });
       },
+      isFullScreen: widget.repo.discoverMapFullScreen,
+      onToggleFullScreen: () => widget.repo
+          .setDiscoverMapFullScreen(!widget.repo.discoverMapFullScreen),
     );
   }
 

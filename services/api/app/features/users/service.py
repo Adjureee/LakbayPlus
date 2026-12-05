@@ -167,6 +167,8 @@ class UserService:
             full_name=update_data.get("full_name"),
             avatar_url=update_data.get("avatar_url"),
             username=new_username,
+            headline=update_data.get("headline"),
+            location=update_data.get("location"),
         )
         await self.session.commit()
         await self.session.refresh(updated_user)

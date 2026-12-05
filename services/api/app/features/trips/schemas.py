@@ -303,6 +303,7 @@ class TripMemberResponse(BaseModel):
     user_id: int
     full_name: str
     username: str | None = None
+    avatar_url: str | None = None
     # Hidden (null) while an invitation is pending, so inviting by username
     # does not reveal anyone's email address.
     email: EmailStr | None

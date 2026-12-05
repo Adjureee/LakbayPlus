@@ -144,6 +144,8 @@ class UserRepository:
         full_name: str | None = None,
         avatar_url: str | None = None,
         username: str | None = None,
+        headline: str | None = None,
+        location: str | None = None,
     ) -> User:
         if full_name is not None:
             user.full_name = full_name
@@ -153,6 +155,12 @@ class UserRepository:
 
         if avatar_url is not None:
             user.avatar_url = avatar_url
+
+        if headline is not None:
+            user.headline = headline.strip() or None
+
+        if location is not None:
+            user.location = location.strip() or None
 
         await self.session.flush()
 
@@ -243,6 +251,16 @@ class UserRepository:
             )
         await self.session.execute(delete(TripReview).where(review_condition))
 
+        from app.features.friends.models import Friendship
+
+        await self.session.execute(
+            delete(Friendship).where(
+                or_(
+                    Friendship.user_low_id == user_id,
+                    Friendship.user_high_id == user_id,
+                )
+            )
+        )
         await self.session.execute(
             delete(TripTask).where(TripTask.created_by_user_id == user_id)
         )

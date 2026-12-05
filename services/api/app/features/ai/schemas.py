@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -395,3 +396,15 @@ class AITripDraftResponse(BaseModel):
     draft: dict[str, Any]
     model_id: str
     provider: str
+
+
+class AIRunStatusResponse(BaseModel):
+    ai_generation_run_id: int
+    request_purpose: str
+    status: Literal["running", "succeeded", "failed"]
+    error_message: str | None = None
+    result_payload: dict[str, Any] | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

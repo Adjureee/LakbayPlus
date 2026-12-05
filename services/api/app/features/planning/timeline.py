@@ -566,12 +566,13 @@ def summarize_budget(inp: TimelineInput, days: list[TimelineDay]) -> BudgetSumma
                 if cost.included_in:
                     notes.append(f"{cost.label} is included in {cost.included_in}, not counted twice.")
                     continue
+                scope_label = "Whole trip" if item.kind == "depart" else item.label
                 if cost.amount is None:
-                    unknown.append(f"{cost.label} ({item.label})")
+                    unknown.append(f"{cost.label} ({scope_label})")
                     continue
                 if cost.scope == "per_person":
                     if count is None:
-                        unknown.append(f"{cost.label} ({item.label}): traveler count missing")
+                        unknown.append(f"{cost.label} ({scope_label}): traveler count missing")
                         continue
                     amount = cost.amount * count
                 else:
@@ -583,7 +584,7 @@ def summarize_budget(inp: TimelineInput, days: list[TimelineDay]) -> BudgetSumma
                     if not cost.basis_recorded:
                         unbased_total += amount
                         unbased_floor += cost.amount  # read as one price for the whole trip
-                        unbased.append(f"{cost.label} ({item.label}): about \u20b1{amount:,.0f}")
+                        unbased.append(f"{cost.label} ({scope_label}): about \u20b1{amount:,.0f}")
     subtotal = known + estimated
     budget = inp.total_budget
     if budget is not None and inp.budget_scope == "per_person":
@@ -641,8 +642,8 @@ def build_timeline(inp: TimelineInput) -> Timeline:
         assumptions.append("The day starts at 8:00 (a planning default): no departure time was given.")
     if inp.return_assumed and inp.return_to_origin and inp.stops:
         assumptions.append(
-            f"The trip is shown ending back at {inp.return_label or inp.origin_label}: "
-            "you have not said whether it is one way. Say \"one way\" to leave the return out.")
+            f"The trip is shown ending back at {inp.return_label or inp.origin_label} "
+            "(round-trip assumed; choose one way in Plan Details to omit the return leg).")
     if inp.include_meals:
         assumptions.append("Lunch at 12:00 for 60 minutes and 15-minute buffers between stops "
                            "are planning defaults.")

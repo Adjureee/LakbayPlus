@@ -7,6 +7,7 @@ import '../services/travel_repository.dart';
 import '../services/pdf_share.dart';
 import '../services/trip_pdf.dart';
 import '../theme/lakbay_theme.dart';
+import 'user_avatar.dart';
 
 Future<void> showTripCollaborationSheet(
   BuildContext context, {
@@ -205,6 +206,9 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
     }
     setState(() => _loading = true);
     final token = widget.repo.authSession!.accessToken;
+    if (widget.repo.friends.isEmpty) {
+      unawaited(widget.repo.refreshFriends());
+    }
     final members = await widget.repo.apiCatalog.listTripMembers(token, tripId);
     final tasks = await widget.repo.apiCatalog.listTripTasks(token, tripId);
     if (!mounted) return;
@@ -261,6 +265,34 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
       }
     } catch (e) {
       setState(() => _statusMessage = e.toString());
+    }
+  }
+
+  Future<void> _inviteFriend(FriendListItem friend) async {
+    final tripId = _liveTrip.backendTripId;
+    final uname = friend.username?.trim();
+    if (!widget.repo.isSignedIn || tripId == null) return;
+    if (uname == null || uname.isEmpty) {
+      setState(() => _statusMessage =
+          '${friend.fullName} has not set a @username yet. Enter their email below.');
+      return;
+    }
+    try {
+      final created = await widget.repo.apiCatalog.addTripMember(
+        widget.repo.authSession!.accessToken,
+        tripId,
+        username: uname,
+      );
+      if (!mounted) return;
+      if (created != null) {
+        setState(() {
+          _members = [..._members, created];
+          _statusMessage =
+              'Invitation sent to ${created.fullName}. They can accept it in their notifications.';
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _statusMessage = e.toString());
     }
   }
 
@@ -720,7 +752,70 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (canManage)
+                if (canManage) ...[
+                  if (isSyncedTrip) ...[
+                    Builder(
+                      builder: (_) {
+                        final memberIds = {
+                          for (final m in _members) m.userId,
+                        };
+                        final quickFriends = widget.repo.friends
+                            .where(
+                              (f) =>
+                                  (f.username ?? '').isNotEmpty &&
+                                  !memberIds.contains(f.userId),
+                            )
+                            .toList();
+                        if (quickFriends.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        return Column(
+                          key: const ValueKey('collab-quick-invite-friends'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Quick-invite friends',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: LakbayColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              height: 40,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: quickFriends.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 8),
+                                itemBuilder: (_, i) {
+                                  final f = quickFriends[i];
+                                  return ActionChip(
+                                    key: ValueKey('quick-invite-${f.userId}'),
+                                    avatar: UserAvatar(
+                                      imageUrl: f.avatarUrl ?? '',
+                                      initials: f.initials,
+                                      size: 24,
+                                    ),
+                                    label: Text(
+                                      '+ ${f.fullName.split(' ').first}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    onPressed: () => _inviteFriend(f),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                   Row(
                     children: [
                       Expanded(
@@ -748,7 +843,8 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                         child: const Text('Invite'),
                       ),
                     ],
-                  )
+                  ),
+                ]
                 else
                   Text(
                     'Only trip organizers can invite or manage members.',
@@ -758,9 +854,12 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: LakbayColors.primary.withValues(alpha: 0.15),
-                      child: Text(s.fullName.isNotEmpty ? s.fullName[0].toUpperCase() : '?'),
+                    leading: UserAvatar(
+                      imageUrl: s.avatarUrl ?? '',
+                      initials: s.fullName.isNotEmpty
+                          ? s.fullName[0].toUpperCase()
+                          : '?',
+                      size: 36,
                     ),
                     title: Text(s.fullName),
                     subtitle: Text('@${s.username}'),
@@ -797,17 +896,12 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                       ),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            radius: 18,
-                            backgroundColor: m.isPending
-                                ? Colors.grey.shade400
-                                : LakbayColors.tealDeep,
-                            foregroundColor: Colors.white,
-                            child: Text(
-                              m.fullName.isNotEmpty
-                                  ? m.fullName[0].toUpperCase()
-                                  : 'T',
-                            ),
+                          UserAvatar(
+                            imageUrl: m.avatarUrl ?? '',
+                            initials: m.fullName.isNotEmpty
+                                ? m.fullName[0].toUpperCase()
+                                : 'T',
+                            size: 36,
                           ),
                           const SizedBox(width: 10),
                           Expanded(

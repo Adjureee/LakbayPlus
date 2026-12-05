@@ -108,7 +108,10 @@ class LakbayMapboxMap extends StatefulWidget {
   final bool clampToDavao;
   final double borderRadius;
   final double controlsBottomOffset;
+  final double controlsTopOffset;
   final double? legendBottomOffset;
+  final bool isFullScreen;
+  final VoidCallback? onFullScreenToggle;
   final int? focusedDayNumber;
   final bool showLegend;
   final EdgeInsets boundsPadding;
@@ -150,7 +153,10 @@ class LakbayMapboxMap extends StatefulWidget {
     this.clampToDavao = false,
     this.borderRadius = 20,
     this.controlsBottomOffset = 36,
+    this.controlsTopOffset = 10,
     this.legendBottomOffset,
+    this.isFullScreen = false,
+    this.onFullScreenToggle,
     this.focusedDayNumber,
     this.showLegend = false,
     this.boundsPadding = const EdgeInsets.fromLTRB(40, 72, 40, 72),
@@ -1025,7 +1031,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                 // 5. Top Bar: Single Compact Map Layers & Token Menu
                 if (widget.showControls && !widget.compactControls)
                   Positioned(
-                    top: 10,
+                    top: widget.controlsTopOffset,
                     left: 12,
                     child: PopupMenuButton<String>(
                       onSelected: (value) {
@@ -1187,6 +1193,27 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                             text: widget.routeError!,
                             onRetry: widget.onRetryRoute,
                           ),
+                  ),
+
+                // 5b. Top-Right Fullscreen Map Toggle (when requested)
+                if (widget.showControls &&
+                    !widget.compactControls &&
+                    widget.onFullScreenToggle != null)
+                  Positioned(
+                    top: widget.controlsTopOffset,
+                    right: 12,
+                    child: _buildMapIconButton(
+                      buttonKey: const ValueKey('discover-map-fullscreen-btn'),
+                      icon: widget.isFullScreen
+                          ? Icons.close_fullscreen_rounded
+                          : Icons.open_in_full_rounded,
+                      tooltip: widget.isFullScreen
+                          ? 'Exit full screen'
+                          : 'Full screen map',
+                      activeColor:
+                          widget.isFullScreen ? LakbayColors.tealDeep : null,
+                      onTap: widget.onFullScreenToggle!,
+                    ),
                   ),
 
                 // 6. Right-Side Location, Zoom & Fit-Route Controls
@@ -1388,7 +1415,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                       ? 124
                       : 10,
                   top: widget.showControls && widget.controlsBottomOffset > 80
-                      ? 14
+                      ? widget.controlsTopOffset + 4
                       : null,
                   bottom: widget.showControls && widget.controlsBottomOffset > 80
                       ? null
@@ -2417,6 +2444,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
   }
 
   Widget _buildMapIconButton({
+    Key? buttonKey,
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
@@ -2429,6 +2457,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
         side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
       ),
       child: InkWell(
+        key: buttonKey,
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Tooltip(

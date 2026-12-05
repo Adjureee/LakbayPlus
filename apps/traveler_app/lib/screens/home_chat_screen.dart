@@ -18,6 +18,7 @@ import '../widgets/lakbay_image.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/origin_picker_sheet.dart';
 import '../widgets/planner/ai_option_comparison_sheet.dart';
+import '../widgets/planner/trip_preflight_sheet.dart';
 import '../widgets/timeline_widgets.dart';
 import '../widgets/user_avatar.dart';
 import 'trip_detail_screen.dart';
@@ -102,6 +103,15 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         );
       }
     });
+  }
+
+  Future<void> _startPreflightAndPlan(BuildContext context) async {
+    if (widget.repo.isAiTyping) return;
+    if (widget.repo.needsTripPreflight) {
+      final ok = await showTripPreflightSheet(context, repo: widget.repo);
+      if (!ok || !context.mounted) return;
+    }
+    await widget.repo.planWithPicks();
   }
 
   void _retryChatError(ChatMessage msg) {
@@ -889,9 +899,26 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                     switchInCurve: LakbayMotion.enter,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: LakbayGeneratingCard(
-                        key: ValueKey(widget.repo.aiTypingStatus ?? 'typing'),
-                        statusText: widget.repo.aiTypingStatus,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          LakbayGeneratingCard(
+                            key: ValueKey(widget.repo.aiTypingStatus ?? 'typing'),
+                            statusText: widget.repo.aiTypingStatus,
+                          ),
+                          if (!widget.repo.isSignedIn)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6, left: 4),
+                              child: Text(
+                                'Sign in to get notified if you leave while Lakbay builds your plan.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: LakbayColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -1966,7 +1993,9 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             ),
           ),
           ElevatedButton(
-            onPressed: widget.repo.planWithPicks,
+            onPressed: widget.repo.isAiTyping
+                ? null
+                : () => _startPreflightAndPlan(context),
             style: ElevatedButton.styleFrom(
               backgroundColor: LakbayColors.primary,
               foregroundColor: Colors.white,
@@ -2077,21 +2106,33 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       chips.add(('What matters most?', () => _askPriorities(context, msg.id)));
     }
     final state = repo.planningStateView;
-    final hasCoreSlots = state['duration_days'] != null &&
+    final hasCoreSlots = (state['day_count'] ?? state['duration_days']) != null &&
         state['traveler_count'] != null &&
         (state['total_budget'] != null ||
             state['budget_php'] != null ||
             state['budget_tier'] != null);
-    final isNatureFollowUp = msg.askNext == 'activity_level' ||
-        msg.askNext == 'prefers_quiet' ||
-        msg.askNext == 'travel_start_date';
+    final isNatureFollowUp = msg.askNext == 'travel_start_date';
     final canFastForward = isNatureFollowUp && repo.chatPickCount > 0 && hasCoreSlots;
     return [
+      for (final (label, onTap) in chips)
+        ActionChip(
+          onPressed: onTap,
+          backgroundColor: LakbayColors.primary.withValues(alpha: 0.9),
+          side: BorderSide.none,
+          label: Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       if (canFastForward)
         ActionChip(
           onPressed: repo.isAiTyping
               ? null
-              : () => _handleSend('Build my itinerary now'),
+              : () => _startPreflightAndPlan(context),
           backgroundColor: LakbayColors.tealDeep,
           side: BorderSide.none,
           avatar: const Icon(
@@ -2105,20 +2146,6 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               color: Colors.white,
               fontSize: 12,
               fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      for (final (label, onTap) in chips)
-        ActionChip(
-          onPressed: onTap,
-          backgroundColor: LakbayColors.primary.withValues(alpha: 0.9),
-          side: BorderSide.none,
-          label: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -2341,7 +2368,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                     child: FilledButton(
                       onPressed: widget.repo.isAiTyping
                           ? null
-                          : widget.repo.planWithPicks,
+                          : () => _startPreflightAndPlan(context),
                       style: FilledButton.styleFrom(
                         backgroundColor: LakbayColors.primary,
                         foregroundColor: Colors.white,

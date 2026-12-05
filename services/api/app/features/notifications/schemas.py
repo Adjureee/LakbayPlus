@@ -16,6 +16,10 @@ NotificationEventType = Literal[
     "expense_voided",
     "trip_updated",
     "trip_route_updated",
+    "friend_request",
+    "friend_request_accepted",
+    "ai_itinerary_ready",
+    "ai_chat_ready",
 ]
 NotificationEntityType = Literal[
     "trip",
@@ -23,6 +27,8 @@ NotificationEntityType = Literal[
     "trip_task",
     "trip_expense",
     "trip_route",
+    "friendship",
+    "ai_run",
 ]
 NotificationStatus = Literal["active", "deleted"]
 

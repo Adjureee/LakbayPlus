@@ -1,8 +1,21 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'push_notification_service.dart';
+
+const AndroidNotificationChannel lakbayAiNotificationChannel =
+    AndroidNotificationChannel(
+  'lakbay_ai_channel',
+  'Lakbay AI & Updates',
+  description:
+      'Alerts for completed Lakbay AI plans, friend requests, and trip updates.',
+  importance: Importance.high,
+);
 
 /// Top-level background FCM handler required by `firebase_messaging`.
 @pragma('vm:entry-point')
@@ -14,19 +27,84 @@ Future<void> lakbayFirebaseMessagingBackgroundHandler(
   } catch (_) {}
 }
 
-/// Connects [PushNotificationService] to Firebase Cloud Messaging.
-///
-/// Needs `google-services.json` in `android/app/` (from the Firebase console),
-/// and on the backend (`services/api` / Render) `FCM_SERVICE_ACCOUNT_JSON` +
-/// `FCM_PROJECT_ID` must be configured for server-side push dispatch.
-/// Without it, or on a platform Firebase is not set up for, [create] returns a
-/// plain service that does nothing: the app still checks for notifications
-/// every minute while it is open.
+/// Connects [PushNotificationService] to Firebase Cloud Messaging and local notifications.
 class FirebasePush {
   FirebasePush._();
 
   static Future<PushNotificationService> create() async {
     if (kIsWeb) return PushNotificationService();
+
+    final localPlugin = FlutterLocalNotificationsPlugin();
+    final openedController = StreamController<Map<String, dynamic>>.broadcast();
+    StreamSubscription<RemoteMessage>? openedSub;
+    Map<String, dynamic>? initialLocalTap;
+
+    try {
+      await localPlugin.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          iOS: DarwinInitializationSettings(),
+        ),
+        onDidReceiveNotificationResponse: (resp) {
+          final raw = resp.payload?.trim();
+          if (raw == null || raw.isEmpty) return;
+          try {
+            final decoded = jsonDecode(raw);
+            if (decoded is Map<String, dynamic>) {
+              openedController.add(decoded);
+            }
+          } catch (_) {}
+        },
+      );
+      await localPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(lakbayAiNotificationChannel);
+      final launch = await localPlugin.getNotificationAppLaunchDetails();
+      final launchPayload = launch?.notificationResponse?.payload?.trim();
+      if (launch?.didNotificationLaunchApp == true &&
+          launchPayload != null &&
+          launchPayload.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(launchPayload);
+          if (decoded is Map<String, dynamic>) {
+            initialLocalTap = decoded;
+          }
+        } catch (_) {}
+      }
+    } catch (error) {
+      debugPrint('Local notifications setup skipped: $error');
+    }
+
+    Future<void> showLocal({
+      required int id,
+      required String title,
+      required String body,
+      required Map<String, dynamic> data,
+    }) async {
+      await localPlugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'lakbay_ai_channel',
+            'Lakbay AI & Updates',
+            channelDescription:
+                'Alerts for completed Lakbay AI plans, friend requests, and trip updates.',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentSound: true,
+          ),
+        ),
+        payload: jsonEncode(data),
+      );
+    }
+
     try {
       await Firebase.initializeApp();
       FirebaseMessaging.onBackgroundMessage(
@@ -38,16 +116,36 @@ class FirebasePush {
         badge: true,
         sound: true,
       );
+      final initialFcm = await messaging.getInitialMessage();
+      openedSub = FirebaseMessaging.onMessageOpenedApp.listen((m) {
+        openedController.add(_data(m));
+      });
+      if (initialFcm != null) {
+        scheduleMicrotask(() => openedController.add(_data(initialFcm)));
+      }
+      if (initialLocalTap != null) {
+        final payload = initialLocalTap;
+        scheduleMicrotask(() => openedController.add(payload));
+      }
       return PushNotificationService(
         tokenFetcher: () => _requestPermissionAndToken(messaging),
         tokenRefreshStream: messaging.onTokenRefresh,
         foregroundMessageStream:
-            FirebaseMessaging.onMessage.map((m) => _data(m)),
-        openedMessageStream: _opened(messaging),
+            FirebaseMessaging.onMessage.map((m) => _foregroundData(m)),
+        openedMessageStream: openedController.stream,
+        localNotifier: showLocal,
       );
     } catch (error) {
+      openedSub?.cancel();
       debugPrint('Push notifications are off (Firebase not set up): $error');
-      return PushNotificationService();
+      if (initialLocalTap != null) {
+        final payload = initialLocalTap;
+        scheduleMicrotask(() => openedController.add(payload));
+      }
+      return PushNotificationService(
+        openedMessageStream: openedController.stream,
+        localNotifier: showLocal,
+      );
     }
   }
 
@@ -63,14 +161,15 @@ class FirebasePush {
     return messaging.getToken();
   }
 
-  /// Taps on a notification: one that launched the app from closed, then any
-  /// tapped while the app is in the background.
-  static Stream<Map<String, dynamic>> _opened(FirebaseMessaging messaging) async* {
-    final initial = await messaging.getInitialMessage();
-    if (initial != null) yield _data(initial);
-    yield* FirebaseMessaging.onMessageOpenedApp.map(_data);
-  }
-
   static Map<String, dynamic> _data(RemoteMessage message) =>
       Map<String, dynamic>.from(message.data);
+
+  static Map<String, dynamic> _foregroundData(RemoteMessage message) {
+    final map = Map<String, dynamic>.from(message.data);
+    final title = message.notification?.title?.trim();
+    final body = message.notification?.body?.trim();
+    if (title != null && title.isNotEmpty) map['_title'] = title;
+    if (body != null && body.isNotEmpty) map['_body'] = body;
+    return map;
+  }
 }

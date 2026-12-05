@@ -13,6 +13,8 @@ class UserResponse(BaseModel):
     role: str
     avatar_url: str | None
     cover_url: str | None = None
+    headline: str | None = None
+    location: str | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime
@@ -24,6 +26,8 @@ class UserUpdateRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=255)
     avatar_url: str | None = Field(default=None, max_length=2048)
     username: str | None = Field(default=None, max_length=40)
+    headline: str | None = Field(default=None, max_length=160)
+    location: str | None = Field(default=None, max_length=160)
 
     @field_validator("username")
     @classmethod

@@ -8,6 +8,7 @@ import '../services/timeline_pdf.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import 'planner/trip_preflight_sheet.dart';
 
 const _basisLabels = timelineBasisLabels;
 const _checkTitles = timelineCheckTitles;
@@ -240,6 +241,11 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 .map((m) => m.attachedTrip)
                 .firstOrNull;
         final avgTempText = matchingTrip?.formattedAvgTemp(widget.repo.temperatureUnit) ?? '';
+        final day1Trip = matchingTrip?.days.firstOrNull;
+        final day1DateLabel = activeTimeline.days.firstOrNull?.date ?? 'Day 1';
+        final hasUnconfirmedGaps = activeTimeline.unverified.isNotEmpty ||
+            activeTimeline.budget.unknown.isNotEmpty ||
+            activeTimeline.budget.toComplete.isNotEmpty;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Your itinerary'),
@@ -281,19 +287,22 @@ class _TimelineScreenState extends State<TimelineScreen> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (matchingTrip != null && avgTempText.trim().isNotEmpty) ...[
+              if (matchingTrip != null &&
+                  ((day1Trip?.tempCelsius != null) ||
+                      avgTempText.trim().isNotEmpty)) ...[
                 Container(
+                  key: const ValueKey('timeline-weather-banner'),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: LakbayColors.tealWash.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: LakbayColors.cardBorder),
                   ),
                   child: Row(
                     children: [
-                      if (matchingTrip.wmoWeatherCode != null)
+                      if ((day1Trip?.wmoWeatherCode ?? matchingTrip.wmoWeatherCode) != null)
                         Image.asset(
-                          'assets/png/weather/${matchingTrip.wmoWeatherCode}.png',
+                          'assets/png/weather/${day1Trip?.wmoWeatherCode ?? matchingTrip.wmoWeatherCode}.png',
                           width: 22,
                           height: 22,
                           errorBuilder: (_, _, _) => const Icon(
@@ -311,8 +320,11 @@ class _TimelineScreenState extends State<TimelineScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Weather: $avgTempText',
+                          day1Trip?.tempCelsius != null
+                              ? 'Trip start ($day1DateLabel) forecast: ${formatTemperature(day1Trip!.tempCelsius, widget.repo.temperatureUnit)}'
+                              : 'Live right now: $avgTempText',
                           style: const TextStyle(
+                            fontFamily: 'FigGrotesk',
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: LakbayColors.tealDeep,
@@ -323,6 +335,64 @@ class _TimelineScreenState extends State<TimelineScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+              ],
+              if (hasUnconfirmedGaps && widget.followRepo) ...[
+                Container(
+                  key: const ValueKey('timeline-solve-preflight-bar'),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8ED),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: LakbayColors.cocoaOrange.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.tune_rounded,
+                        size: 18,
+                        color: LakbayColors.cocoaOrange,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Route mode or budget scope still unconfirmed.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        key: const ValueKey('timeline-preflight-cta'),
+                        onPressed: widget.repo.isAiTyping
+                            ? null
+                            : () async {
+                                final ok = await showTripPreflightSheet(
+                                  context,
+                                  repo: widget.repo,
+                                );
+                                if (ok && context.mounted) {
+                                  await widget.repo.planWithPicks();
+                                }
+                              },
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Resolve'),
+                      ),
+                    ],
+                  ),
+                ),
               ],
               if (activeTimeline.conflicts.isNotEmpty) ...[
                 _ConflictCard(timeline: activeTimeline, repo: widget.repo),
@@ -338,36 +408,6 @@ class _TimelineScreenState extends State<TimelineScreen> {
                       .firstOrNull,
                   temperatureUnit: widget.repo.temperatureUnit,
                 ),
-              if (activeTimeline.unverified.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Container(
-                  key: const ValueKey('timeline-unverified-card'),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8ED),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: LakbayColors.cocoaOrange.withValues(alpha: 0.5)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Unverified details',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: LakbayColors.tealDeep,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      for (final u in activeTimeline.unverified)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 3),
-                          child: Text('• $u', style: const TextStyle(fontSize: 12.5)),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
               const SizedBox(height: 8),
               _ChecksPanel(
                 checks: activeTimeline.checks,
@@ -378,14 +418,49 @@ class _TimelineScreenState extends State<TimelineScreen> {
               _BudgetPanel(budget: activeTimeline.budget, formatAmount: _fmtCost),
               if (activeTimeline.assumptions.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                const Text('Planning defaults',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                for (final text in activeTimeline.assumptions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(text, style: const TextStyle(fontSize: 13)),
+                Container(
+                  decoration: BoxDecoration(
+                    color: LakbayColors.surfaceWhite,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: LakbayColors.cardBorder),
                   ),
+                  child: ExpansionTile(
+                    key: const ValueKey('timeline-defaults-accordion'),
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    title: const Text(
+                      'Planning defaults',
+                      style: TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${activeTimeline.assumptions.length} scheduling note(s)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: LakbayColors.textSecondary,
+                      ),
+                    ),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final text in activeTimeline.assumptions)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            '• $text',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: LakbayColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ],
           ),
@@ -517,12 +592,16 @@ class _DaySection extends StatelessWidget {
             ],
           ),
         ),
-        for (final item in day.items)
+        for (var i = 0; i < day.items.length; i++)
           _ItemTile(
-            item: item,
+            item: day.items[i],
             repo: repo,
+            isFirst: i == 0,
+            isLast: i == day.items.length - 1,
             hideTimeBasisChip: allProvisional,
-            pin: item.destinationId == null ? null : timeline.pinFor(item.destinationId!),
+            pin: day.items[i].destinationId == null
+                ? null
+                : timeline.pinFor(day.items[i].destinationId!),
           ),
         const SizedBox(height: 8),
       ],
@@ -535,6 +614,8 @@ class _ItemTile extends StatelessWidget {
     required this.item,
     required this.repo,
     this.pin,
+    this.isFirst = false,
+    this.isLast = false,
     this.hideTimeBasisChip = false,
   });
 
@@ -543,81 +624,187 @@ class _ItemTile extends StatelessWidget {
 
   /// Set when the traveler pinned this place to a day or a time.
   final TimelinePin? pin;
+  final bool isFirst;
+  final bool isLast;
   final bool hideTimeBasisChip;
+
+  static String _conciseLabel(TimelineItem item) {
+    final raw = item.label.trim();
+    if (item.kind == 'depart' || item.kind == 'return') {
+      final parts = raw
+          .split(',')
+          .map((p) => p.trim())
+          .where((p) => p.isNotEmpty)
+          .toList();
+      if (parts.length > 2) {
+        return parts.take(2).join(', ');
+      }
+    }
+    return raw;
+  }
 
   @override
   Widget build(BuildContext context) {
     final range = item.timeRange ?? 'Time unconfirmed';
     final minor = item.kind == 'buffer' || item.kind == 'depart';
-    final detailed = item.travel != null ||
+    final displayTitle = _conciseLabel(item);
+    final labelTruncated = displayTitle != item.label.trim();
+    final detailed = labelTruncated ||
+        item.travel != null ||
         item.costs.isNotEmpty ||
         item.booking != null ||
         item.notes.isNotEmpty;
-    final showDurationBasis = item.durationBasis != 'unknown' &&
-        item.durationBasis != item.timeBasis;
-    final title = Row(
+    final subtitleText = [
+      range,
+      if (durationLabel(item.durationMinutes) != null)
+        durationLabel(item.durationMinutes)!
+      else if (item.kind == 'travel')
+        'travel time unknown',
+    ].join(' · ');
+
+    final headerTitle = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Text(
-            item.label,
-            style: TextStyle(
-              fontWeight: minor ? FontWeight.w500 : FontWeight.w700,
-            ),
-          ),
-        ),
-        if (pin != null && item.kind == 'visit')
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Tooltip(
-              message: 'Pinned: ${pin!.summary}',
-              child: Icon(
-                Icons.push_pin,
-                key: ValueKey('timeline-pinned-${item.destinationId}'),
-                size: 16,
-                color: LakbayColors.primary,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                displayTitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontSize: minor ? 13.5 : 14.5,
+                  fontWeight: minor ? FontWeight.w600 : FontWeight.w700,
+                  color: LakbayColors.tealDeep,
+                ),
               ),
             ),
-          ),
-        if (showDurationBasis)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: _BasisChip(basis: item.durationBasis),
-          ),
-        if (!hideTimeBasisChip) _BasisChip(basis: item.timeBasis),
+            if (pin != null && item.kind == 'visit')
+              Padding(
+                padding: const EdgeInsets.only(left: 6, top: 2),
+                child: Tooltip(
+                  message: 'Pinned: ${pin!.summary}',
+                  child: Icon(
+                    Icons.push_pin,
+                    key: ValueKey('timeline-pinned-${item.destinationId}'),
+                    size: 16,
+                    color: LakbayColors.primary,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              subtitleText,
+              style: const TextStyle(
+                fontSize: 12,
+                color: LakbayColors.textSecondary,
+              ),
+            ),
+            if (!hideTimeBasisChip) _BasisChip(basis: item.timeBasis),
+          ],
+        ),
       ],
     );
-    final subtitle = Text(
-      [
-        range,
-        if (durationLabel(item.durationMinutes) != null)
-          durationLabel(item.durationMinutes)!
-        else if (item.kind == 'travel')
-          'travel time unknown',
-      ].join(' · '),
-    );
-    return Card(
-      key: ValueKey('timeline-item-${item.day}-${item.kind}-${item.label}'),
-      margin: const EdgeInsets.only(bottom: 6),
-      child: detailed
-          ? ExpansionTile(
-              leading: Icon(_kindIcon(item.kind)),
-              title: title,
-              subtitle: subtitle,
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+
+    final nodeColor = switch (item.kind) {
+      'visit' => LakbayColors.primary,
+      'travel' => LakbayColors.cocoaOrange,
+      'overnight' => LakbayColors.tealDeep,
+      _ => LakbayColors.textMuted,
+    };
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 34,
+            child: Column(
               children: [
-                if (item.travel != null) _travelDetail(item.travel!),
-                if (item.booking != null && item.booking!.isNotEmpty)
-                  _line(Icons.event_available_outlined, item.booking!),
-                for (final cost in item.costs) _costLine(cost),
-                for (final note in item.notes) _line(Icons.info_outline_rounded, note),
+                Container(
+                  width: 2,
+                  height: 12,
+                  color: isFirst ? Colors.transparent : LakbayColors.cardBorder,
+                ),
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: nodeColor.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: nodeColor.withValues(alpha: 0.45)),
+                  ),
+                  child: Icon(_kindIcon(item.kind), size: 15, color: nodeColor),
+                ),
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    color: isLast ? Colors.transparent : LakbayColors.cardBorder,
+                  ),
+                ),
               ],
-            )
-          : ListTile(
-              leading: Icon(_kindIcon(item.kind)),
-              title: title,
-              subtitle: subtitle,
             ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Card(
+              key: ValueKey('timeline-item-${item.day}-${item.kind}-${item.label}'),
+              margin: const EdgeInsets.only(bottom: 8),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: LakbayColors.cardBorder),
+              ),
+              child: detailed
+                  ? Theme(
+                      data: Theme.of(context)
+                          .copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        tilePadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        title: headerTitle,
+                        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (labelTruncated)
+                            _line(Icons.place_outlined, item.label),
+                          if (item.durationBasis != 'unknown' &&
+                              item.durationBasis != item.timeBasis)
+                            _line(
+                              Icons.schedule_outlined,
+                              'Duration basis: ${_basisLabels[item.durationBasis] ?? item.durationBasis}',
+                            ),
+                          if (item.travel != null) _travelDetail(item.travel!),
+                          if (item.booking != null && item.booking!.isNotEmpty)
+                            _line(Icons.event_available_outlined, item.booking!),
+                          for (final cost in item.costs) _costLine(cost),
+                          for (final note in item.notes)
+                            _line(Icons.info_outline_rounded, note),
+                        ],
+                      ),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: headerTitle,
+                    ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -848,48 +1035,130 @@ class _ChecksPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final verified = checks.where((c) => c.status != 'cannot_verify').toList();
     final unconfirmed = checks.where((c) => c.status == 'cannot_verify').toList();
-    return Column(
+    final extraUnverified = timeline.unverified
+        .where(
+          (note) =>
+              note.trim().isNotEmpty &&
+              !unconfirmed.any(
+                (c) =>
+                    c.message.toLowerCase().contains(note.toLowerCase()) ||
+                    note.toLowerCase().contains(c.message.toLowerCase()),
+              ),
+        )
+        .toList();
+    final unconfirmedCount = unconfirmed.length + extraUnverified.length;
+    final passedCount = verified.where((c) => c.status == 'passed').length;
+    return Container(
       key: const ValueKey('timeline-checks'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Checks', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-        const SizedBox(height: 4),
-        const Text(
-          "A check we cannot confirm is never counted as passed.",
-          style: TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
-        ),
-        const SizedBox(height: 6),
-        for (final check in verified) _buildCheckTile(check),
-        if (unconfirmed.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-            decoration: BoxDecoration(
-              color: LakbayColors.canvasBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: LakbayColors.cardBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Unconfirmed details (${unconfirmed.length}) — check before visiting',
-                  style: const TextStyle(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: LakbayColors.surfaceWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: LakbayColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                unconfirmedCount == 0
+                    ? Icons.verified_outlined
+                    : Icons.fact_check_outlined,
+                size: 18,
+                color: unconfirmedCount == 0
+                    ? LakbayColors.successGreen
+                    : LakbayColors.primary,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Verification & Checks',
+                  style: TextStyle(
                     fontFamily: 'FigGrotesk',
-                    fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: LakbayColors.textSecondary,
+                    fontSize: 15,
+                    color: LakbayColors.tealDeep,
                   ),
                 ),
-                const SizedBox(height: 4),
-                for (final check in unconfirmed)
-                  _buildCheckTile(check, muted: true),
-              ],
-            ),
+              ),
+              Text(
+                '$passedCount/${checks.length} verified',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: LakbayColors.primary,
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 4),
+          const Text(
+            "A check we cannot confirm is never counted as passed.",
+            style: TextStyle(fontSize: 12, color: LakbayColors.textSecondary),
+          ),
+          if (unconfirmedCount > 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8ED),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: LakbayColors.cocoaOrange.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Unconfirmed details ($unconfirmedCount) — check before visiting',
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final check in unconfirmed)
+                    _buildCheckTile(check, muted: true),
+                  for (final note in extraUnverified)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.info_outline_rounded,
+                              size: 17,
+                              color: LakbayColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              note,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: LakbayColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          for (final check in verified) _buildCheckTile(check),
         ],
-      ],
+      ),
     );
   }
 }
@@ -907,53 +1176,120 @@ class _BudgetPanel extends StatelessWidget {
       'over_budget' => 'The costs we know already pass your budget.',
       _ => 'We cannot say yet whether it fits your budget.',
     };
-    return Column(
+    return Container(
       key: const ValueKey('timeline-budget'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Costs', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-        const SizedBox(height: 6),
-        Text('Known: ${formatAmount(budget.knownTotal)}'),
-        Text('Estimated: ${formatAmount(budget.estimatedTotal)}'),
-        Text('Subtotal: ${formatAmount(budget.subtotal)}'),
-        if (budget.remaining != null) Text('Remaining: ${formatAmount(budget.remaining!)}'),
-        const SizedBox(height: 6),
-        Text(fit, style: const TextStyle(fontWeight: FontWeight.w600)),
-        if (budget.unknown.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          const Text('Unknown costs (not in the subtotal):'),
-          for (final u in budget.unknown)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 2),
-              child: Text('• $u', style: const TextStyle(fontSize: 13)),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: LakbayColors.surfaceWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: LakbayColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Costs',
+            style: TextStyle(
+              fontFamily: 'FigGrotesk',
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: LakbayColors.tealDeep,
             ),
-        ],
-        if (budget.unbased.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          const Text('Estimates with no recorded basis (not used to judge your budget):'),
-          for (final u in budget.unbased)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 2),
-              child: Text('• $u', style: const TextStyle(fontSize: 13)),
-            ),
-        ],
-        if (budget.toComplete.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          const Text('To complete the estimate:'),
-          for (final p in budget.toComplete)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 2),
-              child: Text('• $p', style: const TextStyle(fontSize: 13)),
-            ),
-        ],
-        for (final note in budget.notes)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(note, style: const TextStyle(fontSize: 12.5)),
           ),
-      ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: _costStat('Known', formatAmount(budget.knownTotal))),
+              Expanded(child: _costStat('Estimated', formatAmount(budget.estimatedTotal))),
+              Expanded(child: _costStat('Subtotal', formatAmount(budget.subtotal))),
+            ],
+          ),
+          if (budget.remaining != null) ...[
+            const SizedBox(height: 6),
+            Text('Remaining: ${formatAmount(budget.remaining!)}'),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            fit,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              color: LakbayColors.tealDeep,
+            ),
+          ),
+          if (budget.unknown.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Unknown costs (not in the subtotal):',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            for (final u in budget.unknown)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 2),
+                child: Text('• $u', style: const TextStyle(fontSize: 12.5)),
+              ),
+          ],
+          if (budget.unbased.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Estimates with no recorded basis (not used to judge your budget):',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            for (final u in budget.unbased)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 2),
+                child: Text('• $u', style: const TextStyle(fontSize: 12.5)),
+              ),
+          ],
+          if (budget.toComplete.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'To complete the estimate:',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            for (final p in budget.toComplete)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 2),
+                child: Text('• $p', style: const TextStyle(fontSize: 12.5)),
+              ),
+          ],
+          for (final note in budget.notes)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                note,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: LakbayColors.textSecondary,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
+
+  Widget _costStat(String label, String value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: LakbayColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'FigGrotesk',
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              color: LakbayColors.tealDeep,
+            ),
+          ),
+        ],
+      );
 }
 
 /// The Revise sheet: change the start, the deadline, the days, the pace, or which places

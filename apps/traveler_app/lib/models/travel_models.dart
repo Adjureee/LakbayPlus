@@ -2359,6 +2359,7 @@ class TripMemberItem {
   final int userId;
   final String fullName;
   final String? username;
+  final String? avatarUrl;
   final String email;
   final String role;
   final String status;
@@ -2369,6 +2370,7 @@ class TripMemberItem {
     required this.userId,
     required this.fullName,
     this.username,
+    this.avatarUrl,
     required this.email,
     required this.role,
     required this.status,
@@ -2383,6 +2385,7 @@ class TripMemberItem {
         userId: (json['user_id'] as num?)?.toInt() ?? 0,
         fullName: (json['full_name'] ?? '').toString(),
         username: json['username']?.toString(),
+        avatarUrl: _cleanOptionalUrl(json['avatar_url']),
         email: (json['email'] ?? '').toString(),
         role: (json['role'] ?? 'member').toString(),
         status: (json['status'] ?? 'active').toString(),
@@ -2420,17 +2423,20 @@ class UserSearchItem {
   final int userId;
   final String username;
   final String fullName;
+  final String? avatarUrl;
 
   const UserSearchItem({
     required this.userId,
     required this.username,
     required this.fullName,
+    this.avatarUrl,
   });
 
   factory UserSearchItem.fromJson(Map<String, dynamic> json) => UserSearchItem(
         userId: (json['user_id'] as num?)?.toInt() ?? 0,
         username: (json['username'] ?? '').toString(),
         fullName: (json['full_name'] ?? '').toString(),
+        avatarUrl: _cleanOptionalUrl(json['avatar_url']),
       );
 }
 
@@ -2771,48 +2777,80 @@ class PublicDestinationMemory {
 
 class AppNotificationItem {
   final int notificationId;
+  final int? actorUserId;
+  final String? actorFullName;
   final int? tripId;
   final String? tripTitle;
   final String eventType;
   final String title;
   final String message;
+  final String? entityType;
+  final int? entityId;
+  final Map<String, dynamic> metadata;
   final bool isRead;
   final DateTime createdAt;
 
   const AppNotificationItem({
     required this.notificationId,
+    this.actorUserId,
+    this.actorFullName,
     this.tripId,
     this.tripTitle,
     required this.eventType,
     required this.title,
     required this.message,
+    this.entityType,
+    this.entityId,
+    this.metadata = const {},
     required this.isRead,
     required this.createdAt,
   });
 
+  int? get resolvedFriendshipId => entityType == 'friendship'
+      ? entityId
+      : (metadata['friendship_id'] as num?)?.toInt();
+
+  int? get resolvedAiRunId => entityType == 'ai_run'
+      ? entityId
+      : (metadata['ai_generation_run_id'] as num?)?.toInt();
+
   AppNotificationItem copyWith({bool? isRead}) => AppNotificationItem(
         notificationId: notificationId,
+        actorUserId: actorUserId,
+        actorFullName: actorFullName,
         tripId: tripId,
         tripTitle: tripTitle,
         eventType: eventType,
         title: title,
         message: message,
+        entityType: entityType,
+        entityId: entityId,
+        metadata: metadata,
         isRead: isRead ?? this.isRead,
         createdAt: createdAt,
       );
 
-  factory AppNotificationItem.fromJson(Map<String, dynamic> json) =>
-      AppNotificationItem(
-        notificationId: (json['notification_id'] as num?)?.toInt() ?? 0,
-        tripId: (json['trip_id'] as num?)?.toInt(),
-        tripTitle: json['trip_title']?.toString(),
-        eventType: (json['event_type'] ?? '').toString(),
-        title: (json['title'] ?? '').toString(),
-        message: (json['message'] ?? '').toString(),
-        isRead: json['is_read'] == true,
-        createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
-            DateTime.now(),
-      );
+  factory AppNotificationItem.fromJson(Map<String, dynamic> json) {
+    final rawMeta = json['metadata'];
+    return AppNotificationItem(
+      notificationId: (json['notification_id'] as num?)?.toInt() ?? 0,
+      actorUserId: (json['actor_user_id'] as num?)?.toInt(),
+      actorFullName: _cleanOptionalUrl(json['actor_full_name']),
+      tripId: (json['trip_id'] as num?)?.toInt(),
+      tripTitle: json['trip_title']?.toString(),
+      eventType: (json['event_type'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      message: (json['message'] ?? '').toString(),
+      entityType: _cleanOptionalUrl(json['entity_type']),
+      entityId: (json['entity_id'] as num?)?.toInt(),
+      metadata: rawMeta is Map
+          ? rawMeta.map((k, v) => MapEntry(k.toString(), v))
+          : const {},
+      isRead: json['is_read'] == true,
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+          DateTime.now(),
+    );
+  }
 }
 
 class TripReviewItem {
@@ -3143,3 +3181,283 @@ double _parseDoubleModel(dynamic value) {
 /// "Dec – May (Dry)") is treated as not set.
 String _unlessInvented(String? value, String invented) =>
     (value == null || value.trim() == invented) ? '' : value;
+
+String? _cleanOptionalUrl(Object? raw) {
+  final text = raw?.toString().trim();
+  return (text == null || text.isEmpty) ? null : text;
+}
+
+class FriendUserSummary {
+  final int userId;
+  final String fullName;
+  final String? username;
+  final String? avatarUrl;
+  final String? coverUrl;
+  final String? headline;
+  final String? location;
+
+  const FriendUserSummary({
+    required this.userId,
+    required this.fullName,
+    this.username,
+    this.avatarUrl,
+    this.coverUrl,
+    this.headline,
+    this.location,
+  });
+
+  String get initials {
+    final parts = fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'L';
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
+
+  factory FriendUserSummary.fromJson(Map<String, dynamic> json) =>
+      FriendUserSummary(
+        userId: (json['user_id'] as num?)?.toInt() ?? 0,
+        fullName: (json['full_name'] ?? '').toString(),
+        username: _cleanOptionalUrl(json['username']),
+        avatarUrl: _cleanOptionalUrl(json['avatar_url']),
+        coverUrl: _cleanOptionalUrl(json['cover_url']),
+        headline: _cleanOptionalUrl(json['headline']),
+        location: _cleanOptionalUrl(json['location']),
+      );
+}
+
+class FriendListItem extends FriendUserSummary {
+  final int friendshipId;
+  final int mutualFriendsCount;
+  final int sharedTripsCount;
+  final DateTime? friendsSince;
+
+  const FriendListItem({
+    required this.friendshipId,
+    required super.userId,
+    required super.fullName,
+    super.username,
+    super.avatarUrl,
+    super.coverUrl,
+    super.headline,
+    super.location,
+    this.mutualFriendsCount = 0,
+    this.sharedTripsCount = 0,
+    this.friendsSince,
+  });
+
+  factory FriendListItem.fromJson(Map<String, dynamic> json) => FriendListItem(
+        friendshipId: (json['friendship_id'] as num?)?.toInt() ?? 0,
+        userId: (json['user_id'] as num?)?.toInt() ?? 0,
+        fullName: (json['full_name'] ?? '').toString(),
+        username: _cleanOptionalUrl(json['username']),
+        avatarUrl: _cleanOptionalUrl(json['avatar_url']),
+        coverUrl: _cleanOptionalUrl(json['cover_url']),
+        headline: _cleanOptionalUrl(json['headline']),
+        location: _cleanOptionalUrl(json['location']),
+        mutualFriendsCount:
+            (json['mutual_friends_count'] as num?)?.toInt() ?? 0,
+        sharedTripsCount: (json['shared_trips_count'] as num?)?.toInt() ?? 0,
+        friendsSince:
+            DateTime.tryParse(json['friends_since']?.toString() ?? ''),
+      );
+}
+
+class FriendRequestItem {
+  final int friendshipId;
+  final String direction; // incoming | outgoing
+  final FriendUserSummary otherUser;
+  final int mutualFriendsCount;
+  final DateTime createdAt;
+
+  const FriendRequestItem({
+    required this.friendshipId,
+    required this.direction,
+    required this.otherUser,
+    this.mutualFriendsCount = 0,
+    required this.createdAt,
+  });
+
+  factory FriendRequestItem.fromJson(Map<String, dynamic> json) {
+    final other = json['other_user'];
+    return FriendRequestItem(
+      friendshipId: (json['friendship_id'] as num?)?.toInt() ?? 0,
+      direction: (json['direction'] ?? 'incoming').toString(),
+      otherUser: other is Map<String, dynamic>
+          ? FriendUserSummary.fromJson(other)
+          : const FriendUserSummary(userId: 0, fullName: 'Traveler'),
+      mutualFriendsCount: (json['mutual_friends_count'] as num?)?.toInt() ?? 0,
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+              DateTime.now(),
+    );
+  }
+}
+
+class FriendSearchResult {
+  final int userId;
+  final String username;
+  final String fullName;
+  final String? avatarUrl;
+  final String? headline;
+  final String? location;
+  final String friendshipStatus; // none | outgoing_pending | incoming_pending | friends
+  final int? friendshipId;
+  final int mutualFriendsCount;
+
+  const FriendSearchResult({
+    required this.userId,
+    required this.username,
+    required this.fullName,
+    this.avatarUrl,
+    this.headline,
+    this.location,
+    required this.friendshipStatus,
+    this.friendshipId,
+    this.mutualFriendsCount = 0,
+  });
+
+  String get initials {
+    final parts = fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'L';
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
+
+  FriendSearchResult copyWith({
+    String? friendshipStatus,
+    int? friendshipId,
+    bool clearFriendshipId = false,
+  }) =>
+      FriendSearchResult(
+        userId: userId,
+        username: username,
+        fullName: fullName,
+        avatarUrl: avatarUrl,
+        headline: headline,
+        location: location,
+        friendshipStatus: friendshipStatus ?? this.friendshipStatus,
+        friendshipId:
+            clearFriendshipId ? null : (friendshipId ?? this.friendshipId),
+        mutualFriendsCount: mutualFriendsCount,
+      );
+
+  factory FriendSearchResult.fromJson(Map<String, dynamic> json) =>
+      FriendSearchResult(
+        userId: (json['user_id'] as num?)?.toInt() ?? 0,
+        username: (json['username'] ?? '').toString(),
+        fullName: (json['full_name'] ?? '').toString(),
+        avatarUrl: _cleanOptionalUrl(json['avatar_url']),
+        headline: _cleanOptionalUrl(json['headline']),
+        location: _cleanOptionalUrl(json['location']),
+        friendshipStatus: (json['friendship_status'] ?? 'none').toString(),
+        friendshipId: (json['friendship_id'] as num?)?.toInt(),
+        mutualFriendsCount:
+            (json['mutual_friends_count'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class TravelerPublicProfile extends FriendUserSummary {
+  final String friendshipStatus;
+  final int? friendshipId;
+  final int friendsCount;
+  final int mutualFriendsCount;
+  final int sharedTripsCount;
+
+  const TravelerPublicProfile({
+    required super.userId,
+    required super.fullName,
+    super.username,
+    super.avatarUrl,
+    super.coverUrl,
+    super.headline,
+    super.location,
+    required this.friendshipStatus,
+    this.friendshipId,
+    this.friendsCount = 0,
+    this.mutualFriendsCount = 0,
+    this.sharedTripsCount = 0,
+  });
+
+  TravelerPublicProfile copyWith({
+    String? friendshipStatus,
+    int? friendshipId,
+    bool clearFriendshipId = false,
+    int? friendsCount,
+  }) =>
+      TravelerPublicProfile(
+        userId: userId,
+        fullName: fullName,
+        username: username,
+        avatarUrl: avatarUrl,
+        coverUrl: coverUrl,
+        headline: headline,
+        location: location,
+        friendshipStatus: friendshipStatus ?? this.friendshipStatus,
+        friendshipId:
+            clearFriendshipId ? null : (friendshipId ?? this.friendshipId),
+        friendsCount: friendsCount ?? this.friendsCount,
+        mutualFriendsCount: mutualFriendsCount,
+        sharedTripsCount: sharedTripsCount,
+      );
+
+  factory TravelerPublicProfile.fromJson(Map<String, dynamic> json) =>
+      TravelerPublicProfile(
+        userId: (json['user_id'] as num?)?.toInt() ?? 0,
+        fullName: (json['full_name'] ?? '').toString(),
+        username: _cleanOptionalUrl(json['username']),
+        avatarUrl: _cleanOptionalUrl(json['avatar_url']),
+        coverUrl: _cleanOptionalUrl(json['cover_url']),
+        headline: _cleanOptionalUrl(json['headline']),
+        location: _cleanOptionalUrl(json['location']),
+        friendshipStatus: (json['friendship_status'] ?? 'none').toString(),
+        friendshipId: (json['friendship_id'] as num?)?.toInt(),
+        friendsCount: (json['friends_count'] as num?)?.toInt() ?? 0,
+        mutualFriendsCount:
+            (json['mutual_friends_count'] as num?)?.toInt() ?? 0,
+        sharedTripsCount: (json['shared_trips_count'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class AiRunStatusItem {
+  final int aiGenerationRunId;
+  final String requestPurpose; // chat | itinerary_generation | itinerary_refinement
+  final String status; // running | succeeded | failed
+  final String? errorMessage;
+  final Map<String, dynamic>? resultPayload;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const AiRunStatusItem({
+    required this.aiGenerationRunId,
+    required this.requestPurpose,
+    required this.status,
+    this.errorMessage,
+    this.resultPayload,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory AiRunStatusItem.fromJson(Map<String, dynamic> json) {
+    final rawPayload = json['result_payload'];
+    return AiRunStatusItem(
+      aiGenerationRunId:
+          (json['ai_generation_run_id'] as num?)?.toInt() ?? 0,
+      requestPurpose: (json['request_purpose'] ?? '').toString(),
+      status: (json['status'] ?? 'running').toString(),
+      errorMessage: _cleanOptionalUrl(json['error_message']),
+      resultPayload: rawPayload is Map
+          ? rawPayload.map((k, v) => MapEntry(k.toString(), v))
+          : null,
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+          DateTime.now(),
+      updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
+          DateTime.now(),
+    );
+  }
+}

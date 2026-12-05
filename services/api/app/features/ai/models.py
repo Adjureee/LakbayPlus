@@ -70,6 +70,7 @@ class AIGenerationRun(Base):
     error_message: Mapped[str | None] = mapped_column(Text)
     input_summary: Mapped[dict | None] = mapped_column(JSON)
     output_summary: Mapped[dict | None] = mapped_column(JSON)
+    result_payload: Mapped[dict | None] = mapped_column(JSON)
     fallback_used: Mapped[bool] = mapped_column(
         Boolean,
         default=False,

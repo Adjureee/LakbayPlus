@@ -8,8 +8,10 @@ import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import '../widgets/lakbay_image.dart';
+import '../widgets/notifications_sheet.dart';
 import '../widgets/user_avatar.dart';
 import 'auth_screen.dart';
+import 'friends_screen.dart';
 import 'my_trips_screen.dart';
 import 'settings_screen.dart';
 import 'trip_detail_screen.dart';
@@ -37,14 +39,21 @@ class ProfileScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
           children: [
-            const Text(
-              'Profile',
-              style: TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w800,
-                color: LakbayColors.tealDeep,
-                letterSpacing: -0.6,
-              ),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Profile',
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      color: LakbayColors.tealDeep,
+                      letterSpacing: -0.6,
+                    ),
+                  ),
+                ),
+                NotificationBellButton(repo: repo),
+              ],
             ),
             const SizedBox(height: 14),
 
@@ -323,6 +332,23 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
+            if (repo.isSignedIn) ...[
+              const SizedBox(height: 10),
+              _SettingsRowCard(
+                key: const ValueKey('profile-friends-card'),
+                icon: Icons.people_outline_rounded,
+                title: 'Friends',
+                trailingText: repo.incomingFriendRequestCount > 0
+                    ? '${repo.friends.length} • ${repo.incomingFriendRequestCount} new'
+                    : '${repo.friends.length}',
+                onTap: () => Navigator.of(context).push(
+                  LakbayMotion.route(
+                    FriendsScreen(repo: repo),
+                    context: context,
+                  ),
+                ),
+              ),
+            ],
 
             // Signed-in travelers log out from Settings. Guests keep one way in.
             if (!repo.isSignedIn) ...[
@@ -980,6 +1006,7 @@ class _SettingsRowCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _SettingsRowCard({
+    super.key,
     required this.icon,
     required this.title,
     this.trailingText,

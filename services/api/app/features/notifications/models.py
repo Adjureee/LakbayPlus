@@ -35,7 +35,11 @@ class Notification(Base):
                 "'expense_updated', "
                 "'expense_voided', "
                 "'trip_updated', "
-                "'trip_route_updated'"
+                "'trip_route_updated', "
+                "'friend_request', "
+                "'friend_request_accepted', "
+                "'ai_itinerary_ready', "
+                "'ai_chat_ready'"
                 ")"
             ),
             name="ck_notifications_event_type",
@@ -47,7 +51,9 @@ class Notification(Base):
                 "'trip_member', "
                 "'trip_task', "
                 "'trip_expense', "
-                "'trip_route'"
+                "'trip_route', "
+                "'friendship', "
+                "'ai_run'"
                 ")"
             ),
             name="ck_notifications_entity_type",

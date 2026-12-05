@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   // Canonical Lakbay+ Brand Palette
@@ -59,6 +58,12 @@ class AppTheme {
         fontWeight: FontWeight.w600,
         color: primary,
       ),
+      titleSmall: TextStyle(
+        fontSize: 14,
+        height: 1.35,
+        fontWeight: FontWeight.w600,
+        color: primary,
+      ),
       bodyLarge: TextStyle(
         fontSize: 15,
         height: 1.45,
@@ -69,10 +74,27 @@ class AppTheme {
         height: 1.45,
         color: secondary,
       ),
+      bodySmall: TextStyle(
+        fontSize: 12.5,
+        height: 1.4,
+        color: secondary,
+      ),
+      labelLarge: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: primary,
+      ),
+      labelMedium: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: secondary,
+      ),
+      labelSmall: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: secondary,
+      ),
     );
-    if (!GoogleFonts.config.allowRuntimeFetching) {
-      return base.apply(fontFamily: 'FigGrotesk');
-    }
-    return GoogleFonts.outfitTextTheme(base);
+    return base.apply(fontFamily: 'FigGrotesk');
   }
 }

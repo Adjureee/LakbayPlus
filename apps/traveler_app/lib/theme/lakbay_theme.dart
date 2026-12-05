@@ -1,7 +1,6 @@
 import 'package:animations/animations.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/brand/lakbay_ai_avatar.dart';
 import '../widgets/brand/lakbay_compass_mark.dart';
@@ -59,12 +58,9 @@ class LakbayTheme {
       LakbayColors.textPrimary,
       LakbayColors.textSecondary,
     );
-    final allowOnlineFonts = GoogleFonts.config.allowRuntimeFetching;
     return ThemeData(
       useMaterial3: true,
-      fontFamily: allowOnlineFonts
-          ? GoogleFonts.outfit().fontFamily
-          : 'FigGrotesk',
+      fontFamily: 'FigGrotesk',
       scaffoldBackgroundColor: LakbayColors.canvasBg,
       // One page transition everywhere, so screens do not each move their own
       // way: a short horizontal shared-axis slide on Android, so going deeper
@@ -135,16 +131,11 @@ class LakbayTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28),
           ),
-          textStyle: allowOnlineFonts
-              ? GoogleFonts.outfit(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                )
-              : const TextStyle(
-                  fontFamily: 'FigGrotesk',
-                  fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                ),
+          textStyle: const TextStyle(
+            fontFamily: 'FigGrotesk',
+            fontWeight: FontWeight.w600,
+            fontSize: 16,
+          ),
         ),
       ),
     );
@@ -181,7 +172,7 @@ class LakbayAvatar extends StatelessWidget {
   }
 }
 
-/// Lakbay+ wordmark: the logo beside the name, in Outfit typography.
+/// Lakbay+ wordmark: the logo beside the name, in FigGrotesk typography.
 class LakbayBrandWordmark extends StatelessWidget {
   final double fontSize;
   final bool lightText;
@@ -214,20 +205,13 @@ class LakbayBrandWordmark extends StatelessWidget {
           children: [
             Text.rich(
               TextSpan(
-                style: GoogleFonts.config.allowRuntimeFetching
-                    ? GoogleFonts.outfit(
-                        fontWeight: FontWeight.w800,
-                        fontSize: fontSize,
-                        letterSpacing: -0.5,
-                        color: textColor,
-                      )
-                    : TextStyle(
-                        fontFamily: 'FigGrotesk',
-                        fontWeight: FontWeight.w800,
-                        fontSize: fontSize,
-                        letterSpacing: -0.5,
-                        color: textColor,
-                      ),
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontWeight: FontWeight.w800,
+                  fontSize: fontSize,
+                  letterSpacing: -0.5,
+                  color: textColor,
+                ),
                 children: [
                   const TextSpan(text: 'Lakbay'),
                   TextSpan(
@@ -240,20 +224,13 @@ class LakbayBrandWordmark extends StatelessWidget {
             if (showTagline)
               Text(
                 'Davao Region AI Travel Planner',
-                style: GoogleFonts.config.allowRuntimeFetching
-                    ? GoogleFonts.outfit(
-                        fontSize: fontSize * 0.46,
-                        color: lightText
-                            ? Colors.white.withValues(alpha: 0.85)
-                            : LakbayColors.textSecondary,
-                      )
-                    : TextStyle(
-                        fontFamily: 'FigGrotesk',
-                        fontSize: fontSize * 0.46,
-                        color: lightText
-                            ? Colors.white.withValues(alpha: 0.85)
-                            : LakbayColors.textSecondary,
-                      ),
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontSize: fontSize * 0.46,
+                  color: lightText
+                      ? Colors.white.withValues(alpha: 0.85)
+                      : LakbayColors.textSecondary,
+                ),
               ),
           ],
         ),

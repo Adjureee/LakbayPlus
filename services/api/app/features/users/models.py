@@ -22,6 +22,8 @@ class User(Base):
     avatar_url: Mapped[str | None] = mapped_column(Text)
     # The banner photo on the traveler's own profile; empty = the app's default.
     cover_url: Mapped[str | None] = mapped_column(Text)
+    headline: Mapped[str | None] = mapped_column(String(160))
+    location: Mapped[str | None] = mapped_column(String(160))
     contact_number: Mapped[str | None] = mapped_column(String(20))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(

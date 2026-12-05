@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/timeline_models.dart';
 import '../../services/travel_repository.dart';
@@ -136,7 +135,8 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
                   const SizedBox(width: 8),
                   Text(
                     'Timeline Revisions',
-                    style: GoogleFonts.poppins(
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
                       color: LakbayColors.textPrimary,
@@ -147,7 +147,8 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
               const SizedBox(height: 4),
               Text(
                 'Restore an earlier server-saved timeline snapshot anytime.',
-                style: GoogleFonts.poppins(
+                style: const TextStyle(
+                  fontFamily: 'FigGrotesk',
                   fontSize: 12.5,
                   color: LakbayColors.textSecondary,
                 ),
@@ -160,7 +161,8 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
                         ? Center(
                             child: Text(
                               _error!,
-                              style: GoogleFonts.poppins(
+                              style: const TextStyle(
+                                fontFamily: 'FigGrotesk',
                                 fontSize: 13,
                                 color: LakbayColors.textSecondary,
                               ),
@@ -170,7 +172,8 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
                             ? Center(
                                 child: Text(
                                   'No timeline revisions saved yet for this trip.',
-                                  style: GoogleFonts.poppins(
+                                  style: const TextStyle(
+                                    fontFamily: 'FigGrotesk',
                                     fontSize: 13,
                                     color: LakbayColors.textSecondary,
                                   ),
@@ -188,7 +191,8 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(
                                       'Revision #${rev.revision}${isLatest ? ' (Current)' : ''}',
-                                      style: GoogleFonts.poppins(
+                                      style: const TextStyle(
+                                        fontFamily: 'FigGrotesk',
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -199,7 +203,8 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
                                           : 'Saved itinerary snapshot',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.poppins(
+                                      style: const TextStyle(
+                                        fontFamily: 'FigGrotesk',
                                         fontSize: 12,
                                         color: LakbayColors.textSecondary,
                                       ),

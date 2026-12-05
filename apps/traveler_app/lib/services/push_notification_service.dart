@@ -15,6 +15,7 @@ class PushNotificationService {
     this.tokenRefreshStream,
     this.foregroundMessageStream,
     this.openedMessageStream,
+    this.localNotifier,
   });
 
   final Future<String?> Function()? tokenFetcher;
@@ -22,6 +23,12 @@ class PushNotificationService {
   final Stream<String>? tokenRefreshStream;
   final Stream<Map<String, dynamic>>? foregroundMessageStream;
   final Stream<Map<String, dynamic>>? openedMessageStream;
+  final Future<void> Function({
+    required int id,
+    required String title,
+    required String body,
+    required Map<String, dynamic> data,
+  })? localNotifier;
 
   StreamSubscription<String>? _refreshSub;
   StreamSubscription<Map<String, dynamic>>? _foregroundSub;
@@ -29,6 +36,26 @@ class PushNotificationService {
 
   String? _lastRegisteredToken;
   String? get lastRegisteredToken => _lastRegisteredToken;
+
+  Future<void> showLocalNotification({
+    int? id,
+    required String title,
+    required String body,
+    Map<String, dynamic> data = const {},
+  }) async {
+    final notifier = localNotifier;
+    if (notifier == null) return;
+    try {
+      await notifier(
+        id: id ?? (DateTime.now().millisecondsSinceEpoch & 0x7fffffff),
+        title: title,
+        body: body,
+        data: data,
+      );
+    } catch (_) {
+      // Never break app flow if platform notification channel is unavailable.
+    }
+  }
 
   String resolvePlatform() {
     if (platformResolver != null) return platformResolver!();

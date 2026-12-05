@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/travel_models.dart';
 import '../../theme/lakbay_theme.dart';
@@ -199,7 +198,8 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
               const SizedBox(height: 12),
               Text(
                 'Add Stop to Day ${widget.dayNumber}',
-                style: GoogleFonts.poppins(
+                style: const TextStyle(
+                  fontFamily: 'FigGrotesk',
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
                   color: LakbayColors.textPrimary,
@@ -269,7 +269,8 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
               ? Center(
                   child: Text(
                     'No matching places found. Try Custom Pin.',
-                    style: GoogleFonts.poppins(
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
                       fontSize: 13,
                       color: LakbayColors.textSecondary,
                     ),
@@ -287,7 +288,8 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
                       ),
                       title: Text(
                         place.title,
-                        style: GoogleFonts.poppins(
+                        style: const TextStyle(
+                          fontFamily: 'FigGrotesk',
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -304,7 +306,8 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
                         ].join(' • '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
+                        style: const TextStyle(
+                          fontFamily: 'FigGrotesk',
                           fontSize: 12,
                           color: LakbayColors.textSecondary,
                         ),

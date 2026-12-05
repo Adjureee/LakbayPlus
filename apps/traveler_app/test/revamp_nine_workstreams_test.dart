@@ -210,7 +210,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('timeline-unverified-card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('timeline-unverified-card')), findsNothing);
+      expect(find.byKey(const ValueKey('timeline-checks')), findsOneWidget);
       expect(find.textContaining('Ferry schedule after 17:00 unconfirmed.'), findsOneWidget);
       expect(find.text('Inspect'), findsNothing);
       expect(find.text('Open Trip'), findsOneWidget);

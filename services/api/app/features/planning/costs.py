@@ -19,6 +19,12 @@ from app.features.planning.schemas import (
 
 ZERO = Decimal("0.00")
 CATEGORIES = ("transportation", "food", "other", "destination", "activity", "accommodation")
+_TRIP_DETAIL_LABELS = {
+    "traveler_count": "number of travelers",
+    "day_count": "number of days",
+    "night_count": "number of overnight nights",
+    "return_to_origin": "whether the trip is round-trip or one-way",
+}
 
 
 def build_budget(
@@ -39,7 +45,12 @@ def build_budget(
 
     for field in ("traveler_count", "day_count", "night_count", "return_to_origin"):
         if getattr(state, field) is None:
-            projection.missing("trip_details_missing", field, f"Provide {field} before completing the estimate.")
+            label = _TRIP_DETAIL_LABELS.get(field, field.replace("_", " "))
+            projection.missing(
+                "trip_details_missing",
+                field,
+                f"Confirm {label} before completing the estimate.",
+            )
     if not destinations_by_id:
         projection.missing("destination_selection_missing", "destination_ids", "Choose an active catalog destination.")
     for field, selected, available in (
@@ -361,13 +372,24 @@ def _transport_costs(projection, options, allowances, fuel, age_rules):
                         "Multiple selected fares cover the same full-group journey direction; choose one fare and use its charge or vehicle count instead of charging alternative services together.",
                     )
                     assumptions.pop(option.option_id)
-    if not selected:
-        projection.missing("transport_selection_missing", "transportation", "Choose a valid transportation option or personal vehicle mode.")
     override = allowances.get(("transportation", None, None))
     if override is not None:
         projection.allowance(override, "allowance:transportation", "Whole-trip transportation allowance")
         projection.assumptions.append("The transportation allowance replaces individual fares and covers all selected travel, transfers, return legs, and vehicle expenses.")
         return
+    if not selected:
+        if state.route_preferences is not None and state.route_preferences.travel_mode == "public_transport":
+            projection.missing(
+                "transport_selection_missing",
+                "transportation",
+                "Set a whole-trip transit allowance or pick a listed fare to include public transport costs.",
+            )
+        else:
+            projection.missing(
+                "transport_selection_missing",
+                "transportation",
+                "Choose a valid transportation option or personal vehicle mode.",
+            )
     if (
         state.route_preferences is not None
         and len(selected) == 1 and selected[0].kind == "personal_vehicle"

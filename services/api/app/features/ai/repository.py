@@ -95,6 +95,7 @@ class AIItineraryRepository(CatalogSelectionQueries):
         total_tokens: int | None = None,
         error_message: str | None = None,
         output_summary: dict | None = None,
+        result_payload: dict | None = None,
     ) -> AIGenerationRun:
         run.status = status
         run.validation_status = validation_status
@@ -104,6 +105,44 @@ class AIItineraryRepository(CatalogSelectionQueries):
         run.total_tokens = total_tokens
         run.error_message = error_message
         run.output_summary = output_summary
+        if result_payload is not None:
+            run.result_payload = result_payload
         await self.session.flush()
 
         return run
+
+    async def get_run_for_user(
+        self,
+        *,
+        run_id: int,
+        user_id: int,
+    ) -> AIGenerationRun | None:
+        return (
+            await self.session.execute(
+                select(AIGenerationRun).where(
+                    AIGenerationRun.ai_generation_run_id == run_id,
+                    AIGenerationRun.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+
+    async def list_recent_ready_runs(
+        self,
+        *,
+        user_id: int,
+        limit: int = 5,
+    ) -> list[AIGenerationRun]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(AIGenerationRun)
+                    .where(
+                        AIGenerationRun.user_id == user_id,
+                        AIGenerationRun.status == "succeeded",
+                        AIGenerationRun.result_payload.is_not(None),
+                    )
+                    .order_by(AIGenerationRun.ai_generation_run_id.desc())
+                    .limit(limit)
+                )
+            ).all()
+        )

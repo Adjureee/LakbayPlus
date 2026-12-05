@@ -114,6 +114,7 @@ class PlanningAgePricingRule(PlanningInput):
 class PlanningRoutePreferences(PlanningInput):
     optimize_order: bool = False
     road_access_confirmed: bool = False
+    travel_mode: TravelMode | None = None
 
 
 class PlanningFuelAssumptions(PlanningInput):
