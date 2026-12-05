@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:geolocator/geolocator.dart';
 
 import 'push_notification_service.dart';
 
@@ -134,6 +135,11 @@ class FirebasePush {
             FirebaseMessaging.onMessage.map((m) => _foregroundData(m)),
         openedMessageStream: openedController.stream,
         localNotifier: showLocal,
+        permissionChecker: () =>
+            _checkPermission(localPlugin, messaging: messaging),
+        permissionRequester: () =>
+            _requestPermission(localPlugin, messaging: messaging),
+        notificationSettingsOpener: () => _openNotificationSettings(localPlugin),
       );
     } catch (error) {
       openedSub?.cancel();
@@ -145,7 +151,65 @@ class FirebasePush {
       return PushNotificationService(
         openedMessageStream: openedController.stream,
         localNotifier: showLocal,
+        permissionChecker: () => _checkPermission(localPlugin),
+        permissionRequester: () => _requestPermission(localPlugin),
+        notificationSettingsOpener: () => _openNotificationSettings(localPlugin),
       );
+    }
+  }
+
+  static Future<bool?> _checkPermission(
+    FlutterLocalNotificationsPlugin localPlugin, {
+    FirebaseMessaging? messaging,
+  }) async {
+    try {
+      final android = localPlugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final androidEnabled = await android?.areNotificationsEnabled();
+      if (androidEnabled == false) return false;
+      if (messaging != null) {
+        final settings = await messaging.getNotificationSettings();
+        return settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+      }
+      return androidEnabled;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> _requestPermission(
+    FlutterLocalNotificationsPlugin localPlugin, {
+    FirebaseMessaging? messaging,
+  }) async {
+    try {
+      final android = localPlugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final androidGranted = await android?.requestNotificationsPermission();
+      if (messaging != null) {
+        final settings = await messaging.requestPermission();
+        final ok =
+            settings.authorizationStatus == AuthorizationStatus.authorized ||
+                settings.authorizationStatus == AuthorizationStatus.provisional;
+        if (ok) return true;
+      }
+      return androidGranted == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> _openNotificationSettings(
+    FlutterLocalNotificationsPlugin localPlugin,
+  ) async {
+    try {
+      final android = localPlugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final openedAndroid = await android?.openAppNotificationSettings();
+      if (openedAndroid == true) return true;
+      return await Geolocator.openAppSettings();
+    } catch (_) {
+      return false;
     }
   }
 

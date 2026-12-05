@@ -8,6 +8,7 @@ export '../services/notification_routing.dart'
     show targetManagementSheetForNotification;
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import 'permissions/permission_prompt_modal.dart';
 import 'user_avatar.dart';
 
 /// Shared notification bell for the Chat and Trips headers.
@@ -125,6 +126,33 @@ class _NotificationInbox extends StatefulWidget {
 class _NotificationInboxState extends State<_NotificationInbox> {
   bool _unreadOnly = false;
   NotificationGroup? _group;
+  bool? _deviceAlertsEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncDeviceAlertStatus();
+  }
+
+  Future<void> _syncDeviceAlertStatus() async {
+    final enabled = await widget.repo.checkDeviceNotificationPermission();
+    if (!mounted) return;
+    setState(() => _deviceAlertsEnabled = enabled);
+    if (enabled == false && widget.repo.canPromptNotificationPermission) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final action = await showNotificationPermissionModal(
+          context,
+          repo: widget.repo,
+        );
+        if (!mounted) return;
+        if (action == PermissionPromptAction.enabled ||
+            action == PermissionPromptAction.alreadyGranted) {
+          setState(() => _deviceAlertsEnabled = true);
+        }
+      });
+    }
+  }
 
   static const _groupLabels = {
     NotificationGroup.invitations: 'Invitations',
@@ -195,6 +223,53 @@ class _NotificationInboxState extends State<_NotificationInbox> {
             ],
           ),
           const SizedBox(height: 8),
+          if (_deviceAlertsEnabled == false) ...[
+            Container(
+              key: const ValueKey('notifications-permission-banner'),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: LakbayColors.primaryLight.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.notifications_off_outlined,
+                    size: 18,
+                    color: LakbayColors.tealDeep,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Device alerts are off — turn on notifications for instant updates.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final action = await showNotificationPermissionModal(
+                        context,
+                        repo: repo,
+                        force: true,
+                      );
+                      if (mounted &&
+                          (action == PermissionPromptAction.enabled ||
+                              action == PermissionPromptAction.alreadyGranted)) {
+                        setState(() => _deviceAlertsEnabled = true);
+                      }
+                    },
+                    child: const Text('Turn on'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),

@@ -7,7 +7,6 @@ import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/home_chat_screen.dart';
 import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
-import 'package:lakbay_travel/widgets/chat/trip_context_bar.dart';
 import 'package:lakbay_travel/widgets/chat/trip_summary_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -67,58 +66,6 @@ void main() {
     });
   });
 
-  group('TripContextBar', () {
-    Widget bar({bool compact = false, VoidCallback? onDismiss, VoidCallback? onMap}) {
-      SharedPreferences.setMockInitialValues({});
-      final trip = TravelRepository().generateCustomTrip(destination: 'Mati', daysCount: 2, vibe: 'Beach');
-      return MaterialApp(
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.bottomCenter,
-            child: TripContextBar(
-              trip: trip,
-              compact: compact,
-              onDismiss: onDismiss ?? () {},
-              onAddStops: () {},
-              onAdjustBudget: () {},
-              onViewMap: onMap ?? () {},
-            ),
-          ),
-        ),
-      );
-    }
-
-    testWidgets('names the trip and offers three follow-ups', (tester) async {
-      await tester.pumpWidget(bar());
-      expect(find.textContaining('Refining: '), findsOneWidget);
-      for (final label in ['Add stops', 'Adjust budget', 'View map']) {
-        expect(find.widgetWithText(ActionChip, label), findsOneWidget, reason: label);
-      }
-    });
-
-    testWidgets('compact (keyboard open) keeps the pill and drops the chips', (tester) async {
-      await tester.pumpWidget(bar(compact: true));
-      expect(find.textContaining('Refining: '), findsOneWidget);
-      expect(find.byType(ActionChip), findsNothing);
-    });
-
-    testWidgets('close and View map call back; a narrow phone does not overflow', (tester) async {
-      tester.view.physicalSize = const Size(320, 568);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      var dismissed = 0;
-      var mapped = 0;
-      await tester.pumpWidget(bar(onDismiss: () => dismissed++, onMap: () => mapped++));
-      await tester.tap(find.byTooltip('Stop refining this trip'));
-      await tester.ensureVisible(find.widgetWithText(ActionChip, 'View map'));
-      await tester.pump();
-      await tester.tap(find.widgetWithText(ActionChip, 'View map'));
-      expect([dismissed, mapped], [1, 1]);
-      expect(tester.takeException(), isNull);
-    });
-  });
-
   group('HomeChatScreen with a plan in the conversation', () {
     setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
@@ -155,8 +102,8 @@ void main() {
       return repo;
     }
 
-    testWidgets('shows the summary card, opens the itinerary, and pins the trip bar', (tester) async {
-      tester.view.physicalSize = const Size(412, 915);
+    testWidgets('shows the summary card without the redundant Draft bottom bar', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -167,23 +114,9 @@ void main() {
 
       expect(find.text('Open Itinerary'), findsOneWidget);
       expect(find.text('View on Map'), findsOneWidget);
-      expect(find.byKey(const ValueKey('trip-context-bar')), findsOneWidget);
-
-      // The bar's chips only start a sentence; nothing is sent.
-      final composer = find.byWidgetPredicate(
-        (w) => w is TextField && w.decoration?.hintText == 'Plan a trip or ask about a place',
-      );
-      final before = repo.chatMessages.length;
-      await tester.tap(find.widgetWithText(ActionChip, 'Adjust budget'));
-      await tester.pump();
-      expect(tester.widget<TextField>(composer).controller!.text, startsWith('Adjust the budget of my '));
-      expect(repo.chatMessages.length, before);
-
-      // Closing the bar hides it; the summary card stays in the conversation.
-      await tester.tap(find.byTooltip('Stop refining this trip'));
-      await tester.pump();
       expect(find.byKey(const ValueKey('trip-context-bar')), findsNothing);
-      expect(find.text('Open Itinerary'), findsOneWidget);
+      expect(find.textContaining('Draft:'), findsNothing);
+      expect(find.textContaining('to my Your itinerary'), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('trip-summary-open')));
       await tester.pump();

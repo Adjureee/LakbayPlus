@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/lakbay_motion.dart';
 import '../core/plain_words.dart';
 import '../models/travel_models.dart';
+import '../services/location_service.dart';
 import '../services/mapbox_service.dart';
 import '../services/route_optimizer.dart';
 import '../services/travel_repository.dart';
@@ -12,6 +13,7 @@ import '../widgets/explore/explore_map_split_view.dart';
 import '../widgets/lakbay_destination_media.dart';
 import '../widgets/lakbay_image.dart';
 import '../widgets/notifications_sheet.dart';
+import '../widgets/permissions/permission_prompt_modal.dart';
 import 'trip_detail_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -3618,9 +3620,21 @@ class _MultiStopPlanSheetState extends State<_MultiStopPlanSheet> {
                                   ),
                                   label: const Text('My location'),
                                   selected: startMode == 'gps',
-                                  onSelected: (_) {
+                                  onSelected: (_) async {
                                     widget.repo.setBuilderStartMode('gps');
                                     _scheduleRecalc();
+                                    if (!widget.repo.hasUserLocation) {
+                                      final outcome = await widget.repo.locationService
+                                          .checkPermissionOutcome();
+                                      if (!context.mounted) return;
+                                      if (outcome != LocationPermissionOutcome.granted) {
+                                        await showLocationPermissionModal(
+                                          context,
+                                          repo: widget.repo,
+                                        );
+                                        if (mounted) _scheduleRecalc();
+                                      }
+                                    }
                                   },
                                 ),
                                 ChoiceChip(

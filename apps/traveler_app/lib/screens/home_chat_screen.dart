@@ -12,7 +12,6 @@ import '../services/route_summary.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import '../widgets/chat/lakbay_generating_card.dart';
-import '../widgets/chat/trip_context_bar.dart';
 import '../widgets/chat/trip_summary_card.dart';
 import '../widgets/lakbay_image.dart';
 import '../widgets/notifications_sheet.dart';
@@ -37,7 +36,6 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _inputController = TextEditingController();
   final FocusNode _inputFocus = FocusNode();
-  String? _dismissedContextTripId;
   final TextEditingController _drawerSearchController = TextEditingController();
   final VoiceInputService _voiceInput = const VoiceInputService();
   bool _isListeningVoice = false;
@@ -364,13 +362,13 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                   Flexible(
                                     child: Text(
                                       widget.repo.hasOrigin
-                                          ? 'Start: ${widget.repo.originDisplayName}'
+                                          ? 'Start: ${widget.repo.originHeaderName}'
                                           : 'Set starting place',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 13,
+                                        fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -871,7 +869,6 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     BuildContext context,
     List<ChatMessage> messages,
   ) {
-    final contextTrip = _contextTrip();
     final hasActiveTimeline = widget.repo.chatMessages.isNotEmpty &&
         widget.repo.chatMessages.last.timeline != null;
     final latestAi =
@@ -941,21 +938,8 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         if (widget.repo.chatPickCount > 0 &&
             !widget.repo.isAiTyping &&
             !hasInlineChosenCard &&
-            !(contextTrip != null && hasActiveTimeline))
+            !hasActiveTimeline)
           _buildPlanWithPicksBar(context),
-        if (contextTrip != null)
-          TripContextBar(
-            trip: contextTrip,
-            isDraft: !widget.repo.savedTrips.any((t) => t.id == contextTrip.id),
-            compact: MediaQuery.viewInsetsOf(context).bottom > 0,
-            onDismiss: () =>
-                setState(() => _dismissedContextTripId = contextTrip.id),
-            onAddStops: () =>
-                _prefillComposer('Add stops to my ${contextTrip.title}: '),
-            onAdjustBudget: () => _prefillComposer(
-                'Adjust the budget of my ${contextTrip.title} to ₱'),
-            onViewMap: () => _openTripMap(context, contextTrip),
-          ),
         // Bottom Chat Input Bar (above floating nav bar). It drops down to
         // take the bar's place while the bar is hidden.
         ValueListenableBuilder<bool>(
@@ -2444,8 +2428,8 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       if (districtLabel.isNotEmpty) districtLabel,
       if (recommendation?.travelMinutes != null)
         widget.repo.travelTimeLabel(recommendation!.travelMinutes!)
-      else if (resolved.typicalVisitLabel != null)
-        resolved.typicalVisitLabel!,
+      else if (resolved.stayDurationLabel != null)
+        'Visit: ${resolved.stayDurationLabel!}',
     ].join(' • ');
     final price = recommendation != null
         ? (_priceLine(recommendation.reasons) ?? _explorePriceLine(resolved))
@@ -2715,7 +2699,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             final textScale =
                 MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
             return SizedBox(
-              height: 256 + (textScale - 1.0) * 150,
+              height: 308 + (textScale - 1.0) * 168,
               child: ListView.separated(
                 key: const ValueKey('place-carousel'),
                 scrollDirection: Axis.horizontal,
@@ -2741,7 +2725,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
   }
 
   /// The one line about cost: the server's own "Cost not listed" or price
-  /// wording, never a number made up here.
+  /// wording formatted cleanly for narrow horizontal cards.
   static String? _priceLine(List<String> reasons) {
     for (final reason in reasons) {
       final lower = reason.toLowerCase();
@@ -2749,7 +2733,26 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
           lower.contains('₱') ||
           lower.contains('budget') ||
           lower.contains('price')) {
-        return reason.trim();
+        var compact = reason.trim();
+        compact = compact.replaceFirst(
+          RegExp(r'\s*\(catalog estimate\)\.?$', caseSensitive: false),
+          '',
+        );
+        compact = compact.replaceFirstMapped(
+          RegExp(
+            r'^About\s+(₱[\d,]+(?:\.\d+)?)\s+per person$',
+            caseSensitive: false,
+          ),
+          (m) => 'Est. ${m.group(1)} / person',
+        );
+        compact = compact.replaceFirstMapped(
+          RegExp(
+            r'^About\s+(₱[\d,]+(?:\.\d+)?)\s+per person,\s+within your .*$',
+            caseSensitive: false,
+          ),
+          (m) => 'Est. ${m.group(1)} / person • Within budget',
+        );
+        return compact;
       }
     }
     return null;
@@ -2786,8 +2789,8 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       if (districtLabel.isNotEmpty) districtLabel,
       if (recommendation?.travelMinutes != null)
         widget.repo.travelTimeLabel(recommendation!.travelMinutes!)
-      else if (resolved.typicalVisitLabel != null)
-        resolved.typicalVisitLabel!,
+      else if (resolved.stayDurationLabel != null)
+        'Visit: ${resolved.stayDurationLabel!}',
     ].join(' • ');
     final price = recommendation != null
         ? (_priceLine(recommendation.reasons) ?? _explorePriceLine(resolved))
@@ -2928,7 +2931,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                         const SizedBox(height: 2),
                         Text(
                           infoLine,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12.5,
@@ -2940,7 +2943,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                         const SizedBox(height: 2),
                         Text(
                           price,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
@@ -3412,7 +3415,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         style: OutlinedButton.styleFrom(
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           side: const BorderSide(color: LakbayColors.cardBorder),
           foregroundColor: LakbayColors.tealDeep,
         ),
@@ -3484,7 +3487,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         compactAction(
           key: const ValueKey('timeline-view'),
           icon: Icons.view_timeline_outlined,
-          label: 'View timeline',
+          label: 'Timeline',
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => TimelineScreen(
@@ -3504,7 +3507,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         compactAction(
           key: const ValueKey('timeline-export-pdf'),
           icon: Icons.picture_as_pdf_outlined,
-          label: 'Export PDF',
+          label: 'PDF',
           onPressed: () => exportTimelinePdf(
             context,
             timeline,
@@ -3525,7 +3528,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             style: OutlinedButton.styleFrom(
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
             ),
             icon: const Icon(Icons.auto_awesome_rounded, size: 15),
             label: const Text('Improve with AI', style: TextStyle(fontSize: 12)),
@@ -3600,27 +3603,6 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         builder: (_) => TripRouteMapScreen(trip: trip, repo: widget.repo),
       ),
     );
-  }
-
-  /// The newest plan in this conversation, unless the traveler closed its bar.
-  ItineraryTrip? _contextTrip() {
-    for (final m in widget.repo.chatMessages.reversed) {
-      final trip = m.attachedTrip;
-      if (trip != null) {
-        return trip.id == _dismissedContextTripId ? null : trip;
-      }
-    }
-    return null;
-  }
-
-  /// Starts a sentence in the composer and puts the cursor at its end. Nothing is
-  /// sent until the traveler finishes it and taps send.
-  void _prefillComposer(String text) {
-    _inputController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-    _inputFocus.requestFocus();
   }
 }
 

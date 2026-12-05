@@ -4,6 +4,7 @@ import '../services/mapbox_service.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import 'lakbay_mapbox_widget.dart';
+import 'permissions/permission_prompt_modal.dart';
 
 /// Opens a modal sheet letting the traveler set their starting place via GPS,
 /// place search, or map pin without ever assuming Davao City.
@@ -64,11 +65,40 @@ class _OriginPickerSheetBodyState extends State<_OriginPickerSheetBody> {
       _locatingGps = true;
       _statusNote = null;
     });
+    final outcome = await widget.repo.locationService.checkPermissionOutcome();
+    if (!mounted) return;
+    if (outcome != LocationPermissionOutcome.granted) {
+      setState(() => _locatingGps = false);
+      final action = await showLocationPermissionModal(
+        context,
+        repo: widget.repo,
+        force: true,
+        onUseManualLocation: () {
+          if (mounted) {
+            setState(() {
+              _statusNote =
+                  'Search for a starting place or pin one on the map below.';
+            });
+          }
+        },
+      );
+      if (!mounted) return;
+      if (action == PermissionPromptAction.enabled && widget.repo.hasUserLocation) {
+        Navigator.of(context).pop(true);
+      }
+      return;
+    }
     final res = await widget.repo.requestAndSaveCurrentLocation();
     if (!mounted) return;
     setState(() => _locatingGps = false);
     if (res.granted && res.lat != null && res.lng != null) {
       Navigator.of(context).pop(true);
+    } else if (res.isPermanentlyDenied || res.isServiceDisabled) {
+      await showLocationPermissionModal(
+        context,
+        repo: widget.repo,
+        force: true,
+      );
     } else {
       setState(() {
         _statusNote =

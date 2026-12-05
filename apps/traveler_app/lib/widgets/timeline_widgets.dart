@@ -243,9 +243,37 @@ class _TimelineScreenState extends State<TimelineScreen> {
         final avgTempText = matchingTrip?.formattedAvgTemp(widget.repo.temperatureUnit) ?? '';
         final day1Trip = matchingTrip?.days.firstOrNull;
         final day1DateLabel = activeTimeline.days.firstOrNull?.date ?? 'Day 1';
-        final hasUnconfirmedGaps = activeTimeline.unverified.isNotEmpty ||
-            activeTimeline.budget.unknown.isNotEmpty ||
-            activeTimeline.budget.toComplete.isNotEmpty;
+        final pState = widget.repo.planningStateView;
+        final allChecksVerified = activeTimeline.checks.isNotEmpty &&
+            activeTimeline.unverified.isEmpty &&
+            activeTimeline.count('failed') == 0 &&
+            activeTimeline.count('cannot_verify') == 0;
+        final missingPreflightFields = <String>[
+          if (pState['return_to_origin'] == null ||
+              pState['route_preferences'] == null)
+            'route mode',
+          if (!widget.repo.preflightCostConfirmed &&
+              activeTimeline.budget.unknown.any(
+                (u) =>
+                    u.startsWith('Food') ||
+                    u.startsWith('Transport') ||
+                    u.startsWith('Fuel'),
+              ))
+            'budget scope',
+          if (activeTimeline.unverified.any(
+            (n) =>
+                n.toLowerCase().contains('route') ||
+                n.toLowerCase().contains('straight-line'),
+          ))
+            'road route',
+        ];
+        final hasUnconfirmedGaps = widget.followRepo &&
+            !allChecksVerified &&
+            (missingPreflightFields.isNotEmpty ||
+                activeTimeline.unverified.isNotEmpty);
+        final unconfirmedBannerText = missingPreflightFields.isEmpty
+            ? 'Some route or visit details are still unconfirmed.'
+            : 'Still unconfirmed: ${missingPreflightFields.join(' & ')}.';
         return Scaffold(
           appBar: AppBar(
             title: const Text('Your itinerary'),
@@ -336,7 +364,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (hasUnconfirmedGaps && widget.followRepo) ...[
+              if (hasUnconfirmedGaps) ...[
                 Container(
                   key: const ValueKey('timeline-solve-preflight-bar'),
                   margin: const EdgeInsets.only(bottom: 12),
@@ -356,10 +384,10 @@ class _TimelineScreenState extends State<TimelineScreen> {
                         color: LakbayColors.cocoaOrange,
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Route mode or budget scope still unconfirmed.',
-                          style: TextStyle(
+                          unconfirmedBannerText,
+                          style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             color: LakbayColors.tealDeep,
@@ -630,7 +658,10 @@ class _ItemTile extends StatelessWidget {
 
   static String _conciseLabel(TimelineItem item) {
     final raw = item.label.trim();
-    if (item.kind == 'depart' || item.kind == 'return') {
+    final isOriginBoundary = item.kind == 'depart' ||
+        item.kind == 'return' ||
+        (item.kind == 'travel' && raw.startsWith('Return to '));
+    if (isOriginBoundary) {
       final parts = raw
           .split(',')
           .map((p) => p.trim())

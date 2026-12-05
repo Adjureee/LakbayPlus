@@ -161,3 +161,15 @@ def test_when_nothing_is_left_the_caption_names_the_cards():
 def test_the_figure_note_still_appears_when_useful_text_remains():
     text, dropped = ground_figures("It costs ₱999. Bring a hat.", "")
     assert dropped == 1 and text.endswith(FIGURE_NOTE)
+
+
+def test_suppress_figure_note_removes_unconfirmed_figures_without_disclaimer():
+    text, dropped = ground_figures(
+        "It costs ₱999. What kind of places do you enjoy?",
+        "",
+        suppress_figure_note=True,
+    )
+    assert dropped == 1
+    assert "₱999" not in text
+    assert FIGURE_NOTE not in text
+    assert text == "What kind of places do you enjoy?"

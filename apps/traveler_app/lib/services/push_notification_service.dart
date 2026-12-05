@@ -16,6 +16,9 @@ class PushNotificationService {
     this.foregroundMessageStream,
     this.openedMessageStream,
     this.localNotifier,
+    this.permissionChecker,
+    this.permissionRequester,
+    this.notificationSettingsOpener,
   });
 
   final Future<String?> Function()? tokenFetcher;
@@ -29,6 +32,9 @@ class PushNotificationService {
     required String body,
     required Map<String, dynamic> data,
   })? localNotifier;
+  final Future<bool?> Function()? permissionChecker;
+  final Future<bool> Function()? permissionRequester;
+  final Future<bool> Function()? notificationSettingsOpener;
 
   StreamSubscription<String>? _refreshSub;
   StreamSubscription<Map<String, dynamic>>? _foregroundSub;
@@ -61,6 +67,33 @@ class PushNotificationService {
     if (platformResolver != null) return platformResolver!();
     if (kIsWeb) return 'web';
     return defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
+  }
+
+  Future<bool?> areNotificationsEnabled() async {
+    if (permissionChecker == null) return null;
+    try {
+      return await permissionChecker!();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> requestPermission() async {
+    if (permissionRequester == null) return false;
+    try {
+      return await permissionRequester!();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openNotificationSettings() async {
+    if (notificationSettingsOpener == null) return false;
+    try {
+      return await notificationSettingsOpener!();
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<String?> fetchToken() async {

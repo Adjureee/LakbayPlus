@@ -31,8 +31,10 @@ from app.features.ai.grounding import (
     card_figures_text,
     facts_by_destination,
     facts_text,
+    filter_sentences,
     ground_figures,
     strip_missing_catalog_claims,
+    _SENTENCE_END,
 )
 from app.features.ai.destination_resolver import (
     _distinctive,
@@ -2766,16 +2768,22 @@ async def _build_planning_chat_result(
             support_parts.append(fragment)
         merged_general = " ".join(part for part in general_parts if part)
         merged_support = " ".join(part for part in support_parts if part)
-        chat_response, _ = ground_figures(
+        has_recommendation_cards = bool(recommendations)
+        is_discovery_turn = has_recommendation_cards and output_intent not in {
+            "question",
+            "logistics",
+        }
+        chat_response, dropped_figures = ground_figures(
             chat_response,
             merged_support,
             general_text=merged_general,
             by_place=by_place,
             names=catalog or [],
+            suppress_figure_note=is_discovery_turn,
         )
         # Statements about a place that its records do not hold (no figures involved).
         # In the default "log" mode this only records what it found.
-        chat_response, _ = check_claims(
+        chat_response, dropped_claims = check_claims(
             chat_response,
             mode=get_settings().claims_check_mode,
             message=data.message,
@@ -2784,6 +2792,20 @@ async def _build_planning_chat_result(
             extra_support=merged_general,
             log=_log_claims,
         )
+        if is_discovery_turn:
+            chat_response = _polish_discovery_reply(
+                chat_response,
+                message=data.message,
+                cards=[(item.destination_id, item.name) for item in recommendations],
+            )
+            chat_response = align_text_with_cards(
+                chat_response,
+                cards=[(item.destination_id, item.name) for item in recommendations],
+                allowed_ids=set(next_state.destination_ids)
+                | {match.destination_id for match in (match_destinations(data.message, catalog or []))},
+                catalog=catalog or [],
+                origin_label=(next_state.origin.label if next_state.origin else None),
+            )
     chat_response = _sanitize_chat_response(chat_response) or (
         "I added those places to your plan. Want to add more or start planning?"
         if named_add_done
@@ -2935,6 +2957,49 @@ def _strip_grounding_notes(text: str) -> str:
         .replace(CLAIM_NOTE, "")
         .strip()
     )
+
+
+_GENERIC_TIP_SENTENCE_RX = re.compile(
+    r"^\s*(?:a\s+)?tip:\s+.*$",
+    re.IGNORECASE,
+)
+_ASKS_FOR_TIPS_RX = re.compile(
+    r"\b(?:tip|tips|advice|bring|pack|wear|crowd|when should|best time)\b",
+    re.IGNORECASE,
+)
+
+
+def _polish_discovery_reply(
+    reply: str,
+    *,
+    message: str,
+    cards: list[tuple[int, str]],
+) -> str:
+    """Keep discovery carousel replies free of generic tips and figure disclaimers."""
+    text = _strip_grounding_notes(reply)
+    if not _ASKS_FOR_TIPS_RX.search(message or ""):
+        stripped, _ = filter_sentences(
+            text,
+            lambda sentence: bool(_GENERIC_TIP_SENTENCE_RX.match(sentence.strip())),
+        )
+        text = stripped.strip()
+    sentences = [s for line in text.split("\n") for s in _SENTENCE_END.split(line) if s.strip()]
+    only_questions = bool(sentences) and all(s.rstrip().endswith("?") for s in sentences)
+    if not text or only_questions:
+        names = [name.strip() for _, name in cards if name.strip()]
+        if names:
+            shown = (
+                ", ".join(names[:-1]) + f" and {names[-1]}"
+                if len(names) > 1
+                else names[0]
+            )
+            lead = (
+                f"Here is {shown} from our catalog — tap + Add on the card below to include it in your plan."
+                if len(names) == 1
+                else f"Here are {len(names)} places from our catalog: {shown}."
+            )
+            return f"{lead} {text}".strip() if only_questions else lead
+    return text
 
 
 def _destination_support_text(

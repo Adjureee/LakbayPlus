@@ -2221,3 +2221,56 @@ def test_planning_chat_recovery_prompt_includes_next_question_after_failed_retry
     assert "couldn't safely update your plan" in body["chat_response"]
     assert "How many days do you have?" in body["chat_response"]
 
+
+def test_recommendation_turn_drops_generic_tip_and_omits_figure_note_when_cards_present(
+    client, monkeypatch,
+) -> None:
+    configure_ai(monkeypatch)
+    admin = admin_headers(client)
+    create_destination(
+        client,
+        headers=admin,
+        name="Eden Nature Park",
+        category="Nature Resort",
+        vibes="nature,cool",
+        district="Davao City",
+        lat=7.0321,
+        lng=125.4391,
+        estimated_cost="1500.00",
+    )
+    create_destination(
+        client,
+        headers=admin,
+        name="Museo Dabawenyo",
+        category="Museum",
+        vibes="culture",
+        district="Davao City",
+        lat=7.0644,
+        lng=125.6080,
+        estimated_cost="50.00",
+    )
+    model_reply = json.dumps({
+        "chat_response": (
+            "Eden Nature Park is about 999 km away for ₱9,999.\n\n"
+            "Tip: Go early in the morning to beat the crowds and bring sunscreen, water, and a light jacket for the mountain breeze.\n\n"
+            "What kind of places do you enjoy?"
+        ),
+        "state_updates": {},
+        "intent": "show_places",
+        "place_query": {"categories": [], "limit": 5},
+    })
+    _, body, fake_client = _chat_with_model_replies(
+        client,
+        [model_reply],
+        "What places do you recommend?",
+        admin=admin,
+        state={"origin": {"label": "Panabo", "lat": 7.308, "lng": 125.684}},
+        use_rag=False,
+    )
+    assert len(body["planning"]["recommendations"]) >= 2
+    assert "Tip: Go early in the morning" not in body["chat_response"]
+    assert "I left out some times, distances and prices" not in body["chat_response"]
+    assert "What kind of places do you enjoy?" in body["chat_response"]
+    assert "Eden Nature Park" in body["chat_response"]
+    assert "never add generic packing or weather filler" in fake_client.calls[0]["messages"][0]["content"]
+

@@ -7,6 +7,7 @@ import '../services/app_update_service.dart';
 import '../services/location_service.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../widgets/permissions/permission_prompt_modal.dart';
 
 class SettingsScreen extends StatelessWidget {
   final TravelRepository repo;
@@ -138,7 +139,23 @@ class SettingsScreen extends StatelessWidget {
                         icon: Icons.notifications_none_rounded,
                         title: 'Notifications',
                         value: repo.priceDropAlertsEnabled,
-                        onChanged: repo.setNotificationsEnabled,
+                        onChanged: (enabled) async {
+                          if (!enabled) {
+                            repo.setNotificationsEnabled(false);
+                            return;
+                          }
+                          final osEnabled =
+                              await repo.checkDeviceNotificationPermission();
+                          if (osEnabled == false && context.mounted) {
+                            await showNotificationPermissionModal(
+                              context,
+                              repo: repo,
+                              force: true,
+                            );
+                            return;
+                          }
+                          repo.setNotificationsEnabled(true);
+                        },
                       ),
                       _SettingsToggleCard(
                         icon: Icons.insights_outlined,

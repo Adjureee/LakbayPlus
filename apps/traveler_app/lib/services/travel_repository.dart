@@ -1187,6 +1187,12 @@ class TravelRepository extends ChangeNotifier {
         'chatSessions': _chatSessions.take(12).map((s) => s.toJson()).toList(),
         'activeChatId': _activeChatId,
         'hydratedAiRunIds': _hydratedAiRunIds.toList().reversed.take(40).toList(),
+        'preflightCostConfirmed': _preflightCostConfirmed,
+        if (_locationPromptDismissedUntilMs != null)
+          'locationPromptDismissedUntilMs': _locationPromptDismissedUntilMs,
+        if (_notificationPromptDismissedUntilMs != null)
+          'notificationPromptDismissedUntilMs':
+              _notificationPromptDismissedUntilMs,
         if (_pendingAiSinceEpochMs != null)
           'pendingAiSinceEpochMs': _pendingAiSinceEpochMs,
         if (_authSession != null) 'authSession': _authSession!.toJson(),
@@ -1232,6 +1238,12 @@ class TravelRepository extends ChangeNotifier {
           (savedManualLabel != null && savedManualLabel.isNotEmpty)
               ? savedManualLabel
               : null;
+      _preflightCostConfirmed =
+          map['preflightCostConfirmed'] as bool? ?? _preflightCostConfirmed;
+      _locationPromptDismissedUntilMs =
+          (map['locationPromptDismissedUntilMs'] as num?)?.toInt();
+      _notificationPromptDismissedUntilMs =
+          (map['notificationPromptDismissedUntilMs'] as num?)?.toInt();
 
       final vibes = map['selectedVibes'] as List<dynamic>?;
       if (vibes != null) {
@@ -3973,6 +3985,23 @@ class TravelRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool?> checkDeviceNotificationPermission() =>
+      pushService.areNotificationsEnabled();
+
+  Future<bool> requestDeviceNotificationPermission() async {
+    final granted = await pushService.requestPermission();
+    if (granted) {
+      priceDropAlertsEnabled = true;
+      _scheduleSaveState();
+      notifyListeners();
+      unawaited(_syncPushNotifications());
+    }
+    return granted;
+  }
+
+  Future<bool> openNotificationAppSettings() =>
+      pushService.openNotificationSettings();
+
   void setLocationSharingEnabled(bool enabled) {
     locationSharingEnabled = enabled;
     if (!enabled) {
@@ -5909,6 +5938,47 @@ class TravelRepository extends ChangeNotifier {
   bool _prioritySkipped = false;
   bool _pendingItineraryIntent = false;
   bool _preflightCostConfirmed = false;
+  bool get preflightCostConfirmed => _preflightCostConfirmed;
+
+  int? _locationPromptDismissedUntilMs;
+  int? _notificationPromptDismissedUntilMs;
+
+  bool get canPromptLocationPermission {
+    final until = _locationPromptDismissedUntilMs;
+    if (until == null) return true;
+    return DateTime.now().millisecondsSinceEpoch >= until;
+  }
+
+  bool get canPromptNotificationPermission {
+    final until = _notificationPromptDismissedUntilMs;
+    if (until == null) return true;
+    return DateTime.now().millisecondsSinceEpoch >= until;
+  }
+
+  void dismissLocationPermissionPrompt({
+    Duration cooldown = const Duration(days: 3),
+  }) {
+    _locationPromptDismissedUntilMs =
+        DateTime.now().add(cooldown).millisecondsSinceEpoch;
+    _scheduleSaveState();
+    notifyListeners();
+  }
+
+  void dismissNotificationPermissionPrompt({
+    Duration cooldown = const Duration(days: 3),
+  }) {
+    _notificationPromptDismissedUntilMs =
+        DateTime.now().add(cooldown).millisecondsSinceEpoch;
+    _scheduleSaveState();
+    notifyListeners();
+  }
+
+  void resetPermissionPromptCooldowns() {
+    _locationPromptDismissedUntilMs = null;
+    _notificationPromptDismissedUntilMs = null;
+    _scheduleSaveState();
+    notifyListeners();
+  }
 
   /// True once picks, day count, traveler count, and whole-trip budget exist.
   bool get hasCorePlanningSlots {
@@ -6480,10 +6550,30 @@ class TravelRepository extends ChangeNotifier {
     final startDateIso = t.days.firstOrNull?.date ??
         activePlanningStartDate?.toIso8601String().split('T').first;
     final activeMode = activePlanningTravelMode ?? preferredTravelMode;
+    final stopNames = <String>[];
+    for (final day in t.days) {
+      for (final item in day.items) {
+        if (item.kind != 'visit') continue;
+        final name = item.label.trim();
+        if (name.isNotEmpty && !stopNames.contains(name)) {
+          stopNames.add(name);
+        }
+      }
+    }
+    final firstArea =
+        serializedDays.isNotEmpty ? (serializedDays.first['title']?.toString().trim() ?? '') : '';
+    final tripTitle = switch (stopNames.length) {
+      0 => t.days.length <= 1 ? 'Your Davao Itinerary' : '${t.days.length}-Day Davao Plan',
+      1 => t.days.length <= 1
+          ? '${stopNames.first} Day Trip'
+          : '${t.days.length}-Day ${stopNames.first}',
+      2 when t.days.length <= 1 => '${stopNames[0]} & ${stopNames[1]}',
+      _ => '${t.days.length}-Day ${firstArea.isNotEmpty ? firstArea : stopNames.first} Plan',
+    };
 
     return {
       'option_number': 1,
-      'title': 'Your itinerary',
+      'title': tripTitle,
       'traveler_count': travelerCount,
       if (startDateIso != null && startDateIso.isNotEmpty)
         'start_date': startDateIso,
@@ -8419,6 +8509,26 @@ class TravelRepository extends ChangeNotifier {
   /// Where a trip starts, in a word or two ("Tubaon", "Pinned location"), for
   /// lines like "~34 min from Tubaon". Empty when no start is set.
   String get originShortName => originDisplayName.split(',').first.trim();
+
+  /// Concise start label for top header pills: keeps 2-part names like
+  /// "Tubaon, Tarragona" and trims multi-part geocoder strings ("New Visayas,
+  /// Panabo, Davao del Norte, Philippines" -> "New Visayas, Panabo") or
+  /// over-long names cleanly without mid-word truncation on narrow phones.
+  String get originHeaderName {
+    final full = originDisplayName.trim();
+    if (full.isEmpty || full == 'Pinned location') return full;
+    final parts = full
+        .split(',')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return full;
+    if (parts.length >= 2) {
+      final twoParts = '${parts[0]}, ${parts[1]}';
+      if (twoParts.length <= 22) return twoParts;
+    }
+    return parts.first;
+  }
 
   /// A travel time always says where it starts, so "~34 min" is never a guess
   /// about which start it means.

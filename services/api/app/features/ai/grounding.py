@@ -360,6 +360,7 @@ def ground_figures(
     general_text: str = "",
     by_place: dict[int, str] | None = None,
     names: list[tuple[int, str]] | None = None,
+    suppress_figure_note: bool = False,
 ) -> tuple[str, int]:
     """The reply without sentences whose figures the supporting facts do not hold.
 
@@ -389,6 +390,8 @@ def ground_figures(
     text, removed = filter_sentences(reply, drop)
     if not removed:
         return reply, 0
+    if suppress_figure_note:
+        return text, removed
     if NO_DATA_ANSWER in text or FIGURE_NOTE in text:
         return text, removed
     sentences = [s for line in text.split("\n") for s in _SENTENCE_END.split(line) if s.strip()]
