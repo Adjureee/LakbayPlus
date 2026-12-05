@@ -72,6 +72,41 @@ class TripStatus {
     return null;
   }
 
+  /// The order of the My Trips list: under way first, then the soonest to start,
+  /// then plans without dates (newest first, as saved), then past trips with the
+  /// most recent first. [trips] is newest first, as saved; ties keep that order.
+  static List<ItineraryTrip> inListOrder(List<ItineraryTrip> trips, {DateTime? now}) {
+    int rank(ItineraryTrip t) {
+      if (isOngoing(t, now: now)) return 0;
+      return switch (bucketOf(t, now: now)) {
+        TripBucket.upcoming => 1,
+        TripBucket.planning => 2,
+        TripBucket.past => 3,
+      };
+    }
+
+    int byDate(ItineraryTrip a, ItineraryTrip b) {
+      switch (rank(a)) {
+        case 1:
+          final x = a.startDate, y = b.startDate;
+          if (x != null && y != null) return x.compareTo(y);
+        case 3:
+          final x = lastDay(a), y = lastDay(b);
+          if (x != null && y != null) return y.compareTo(x);
+      }
+      return 0;
+    }
+
+    final indexed = [for (var i = 0; i < trips.length; i++) (i, trips[i])];
+    indexed.sort((a, b) {
+      final byRank = rank(a.$2).compareTo(rank(b.$2));
+      if (byRank != 0) return byRank;
+      final dated = byDate(a.$2, b.$2);
+      return dated != 0 ? dated : a.$1.compareTo(b.$1);
+    });
+    return [for (final e in indexed) e.$2];
+  }
+
   /// Stops actually in the plan, counted once each. An empty day adds none.
   static int stopCount(ItineraryTrip t) =>
       t.days.fold<int>(0, (n, d) => n + d.stops.length);

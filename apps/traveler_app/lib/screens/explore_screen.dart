@@ -16,6 +16,7 @@ import '../widgets/notifications_sheet.dart';
 import '../widgets/permissions/permission_prompt_modal.dart';
 import 'trip_detail_screen.dart';
 import '../widgets/min_tap_height.dart';
+import '../core/day_labels.dart';
 
 class ExploreScreen extends StatefulWidget {
   final TravelRepository repo;
@@ -1531,8 +1532,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         SnackBar(
                           content: Text(
                             missing > 0
-                                ? 'Loaded $loaded of ${route.destinationIds.length} places from "${route.title}" ($missing not in the catalog right now).'
-                                : 'Loaded $loaded places from "${route.title}".',
+                                ? 'Loaded $loaded of ${DayLabels.countOf(route.destinationIds.length, 'place')} from "${route.title}" ($missing not in the catalog right now).'
+                                : 'Loaded ${DayLabels.countOf(loaded, 'place')} from "${route.title}".',
                           ),
                           backgroundColor: LakbayColors.tealDeep,
                           action: SnackBarAction(
@@ -1597,8 +1598,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                       ),
                                       child: Text(
                                         route.suggestedDays == null
-                                            ? '${places.length} places'
-                                            : '${places.length} places · ~${route.suggestedDays}d',
+                                            ? DayLabels.countOf(places.length, 'place')
+                                            : '${DayLabels.countOf(places.length, 'place')} · ~${route.suggestedDays}d',
                                         style: const TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w800,

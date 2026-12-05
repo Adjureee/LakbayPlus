@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lakbay_travel/core/day_labels.dart';
 import 'package:lakbay_travel/core/trip_status.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/my_trips_screen.dart';
@@ -70,6 +71,28 @@ void main() {
       expect(TripStatus.featured([old, plan], now: now)!.id, 'plan');
       expect(TripStatus.featured([old], now: now), isNull);
       expect(TripStatus.featured([later, live, soon], now: now)!.id, 'live');
+    });
+
+    test('the list runs under way, soonest first, plans, then past with the latest first', () {
+      final later = trip('later', start: DateTime(2026, 12, 20));
+      final soon = trip('soon', start: DateTime(2026, 12, 5));
+      final newPlan = trip('new-plan');
+      final olderPlan = trip('older-plan');
+      final longAgo = trip('long-ago', start: DateTime(2026, 9, 1), end: DateTime(2026, 9, 2));
+      final lastMonth = trip('last-month', start: DateTime(2026, 11, 1), end: DateTime(2026, 11, 3));
+      final live = trip('live', start: DateTime(2026, 12, 1), end: DateTime(2026, 12, 2), status: 'ongoing');
+      // Saved order is newest first, so this is how My Trips used to show them.
+      final saved = [newPlan, longAgo, later, olderPlan, lastMonth, live, soon];
+
+      final ids = TripStatus.inListOrder(saved, now: now).map((t) => t.id).toList();
+
+      expect(ids, ['live', 'soon', 'later', 'new-plan', 'older-plan', 'last-month', 'long-ago']);
+    });
+
+    test('counts say "1 stop", never "1 stops"', () {
+      expect(DayLabels.countOf(1, 'stop'), '1 stop');
+      expect(DayLabels.countOf(0, 'stop'), '0 stops');
+      expect(DayLabels.countOf(3, 'place'), '3 places');
     });
 
     test('datesLabel is short and honest about unknown dates', () {

@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/travel_models.dart';
 import '../models/weather_models.dart';
 import 'pdf_design_tokens.dart';
+import '../core/day_labels.dart';
 
 /// Builds a flagship Lakbay+ trip dossier PDF on the phone from the trip
 /// itself: no server, no sign-in, and no connection needed.
@@ -152,7 +153,7 @@ class TripPdfBuilder {
         PdfKpiItem(
           label: 'Duration',
           value: '${trip.daysCount} ${trip.daysCount == 1 ? 'Day' : 'Days'}',
-          subtitle: '${trip.days.expand((d) => d.stops).length} stops',
+          subtitle: DayLabels.countOf(trip.days.expand((d) => d.stops).length, 'stop'),
         ),
         PdfKpiItem(
           label: 'Schedule',

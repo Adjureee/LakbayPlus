@@ -8,6 +8,7 @@ import '../../services/trip_itinerary_controller.dart';
 import '../../theme/lakbay_theme.dart';
 import '../lakbay_image.dart';
 import '../lakbay_mapbox_widget.dart';
+import '../../core/day_labels.dart';
 
 /// Synchronized Map + List Explore experience:
 /// - Desktop / wide (`>= 960px`): split-pane (filterable list left, map right)
@@ -369,7 +370,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               lat: avgLat,
               lng: avgLng,
               badgeText: '${group.length}',
-              title: '${lead.municipalityLabel} (${group.length} places)',
+              title: '${lead.municipalityLabel} (${DayLabels.countOf(group.length, 'place')})',
               subtitle: group.take(3).map((e) => e.title).join(', '),
               imageUrl: lead.hasRemoteThumbnail ? lead.thumbnailUrl : null,
               imageAsset: lead.localAssetPath,

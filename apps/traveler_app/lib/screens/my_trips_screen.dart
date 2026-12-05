@@ -201,7 +201,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                   icon: const Icon(Icons.remove_circle_outline),
                                 ),
                                 Text(
-                                  '$days days',
+                                  DayLabels.count(days),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 16,
@@ -294,7 +294,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
               (p.tag ?? '').toLowerCase().contains(query);
         }).toList();
 
-        final filtered = allTrips.where((t) {
+        final filtered = TripStatus.inListOrder(allTrips).where((t) {
           if (query.isNotEmpty &&
               !t.title.toLowerCase().contains(query) &&
               !t.destination.toLowerCase().contains(query)) {
@@ -657,7 +657,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                             Text(
                               DayLabels.joinDistinct([
                                 DayLabels.countTitle(heroTrip.daysCount),
-                                '${heroTrip.routeWaypoints.length} stops',
+                                DayLabels.countOf(TripStatus.stopCount(heroTrip), 'stop'),
                                 if (heroTrip.hasCostEstimate)
                                   widget.repo.formatTripTotal(heroTrip),
                                 heroTrip.destination,

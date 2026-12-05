@@ -5,6 +5,9 @@ class DayLabels {
   /// "1 day" or "3 days".
   static String count(int days) => days == 1 ? '1 day' : '$days days';
 
+  /// "1 stop" or "3 stops": [noun] gets an "s" unless there is exactly one.
+  static String countOf(int n, String noun) => n == 1 ? '1 $noun' : '$n ${noun}s';
+
   /// Title-case version for list rows: "1 Day", "3 Days".
   static String countTitle(int days) => days == 1 ? '1 Day' : '$days Days';
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/travel_models.dart';
 import '../../theme/lakbay_theme.dart';
+import '../../core/day_labels.dart';
 
 /// Comparable, scannable AI itinerary option cards + full day-by-day comparison
 /// bottom sheet so travelers can evaluate pace, budget fit, stop counts, and
@@ -137,7 +138,7 @@ class _AiOptionComparisonSheetState extends State<AiOptionComparisonSheet> {
                       children: [
                         _MetricPill(
                           icon: Icons.calendar_today_rounded,
-                          label: '${trip.days.length} days • $totalStops stops',
+                          label: '${DayLabels.count(trip.days.length)} • ${DayLabels.countOf(totalStops, 'stop')}',
                         ),
                         _MetricPill(
                           icon: Icons.speed_rounded,

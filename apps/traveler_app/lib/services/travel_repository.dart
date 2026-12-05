@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import '../core/day_labels.dart';
 import '../models/commute.dart';
 import '../models/timeline_models.dart';
 import '../models/travel_models.dart';
@@ -1620,7 +1621,7 @@ class TravelRepository extends ChangeNotifier {
         DiscoverySection(
           id: 'region_${entry.key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}',
           title: entry.key,
-          subtitle: '${entry.value.length} places to explore',
+          subtitle: '${DayLabels.countOf(entry.value.length, 'place')} to explore',
           items: entry.value
               .take(8)
               .map(
