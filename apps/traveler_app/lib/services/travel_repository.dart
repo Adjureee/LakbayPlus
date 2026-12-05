@@ -160,6 +160,11 @@ class TravelRepository extends ChangeNotifier {
   bool _hasCompletedOnboarding = false;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
 
+  /// The traveler chose "Continue as guest" on the sign-in screen. Saved so a
+  /// returning guest lands in the app instead of back on the sign-in screen.
+  bool _isGuestBrowsing = false;
+  bool get isGuestBrowsing => _isGuestBrowsing;
+
   bool _hasCompletedPostAuthSetup = false;
   bool get hasCompletedPostAuthSetup => _hasCompletedPostAuthSetup;
 
@@ -1153,6 +1158,7 @@ class TravelRepository extends ChangeNotifier {
     try {
       final payload = <String, dynamic>{
         'hasCompletedOnboarding': _hasCompletedOnboarding,
+        'isGuestBrowsing': _isGuestBrowsing,
         'hasCompletedPostAuthSetup': _hasCompletedPostAuthSetup,
         'locale': _locale,
         'aiLanguage': _aiLanguage,
@@ -1210,6 +1216,7 @@ class TravelRepository extends ChangeNotifier {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       _hasCompletedOnboarding =
           map['hasCompletedOnboarding'] as bool? ?? _hasCompletedOnboarding;
+      _isGuestBrowsing = map['isGuestBrowsing'] as bool? ?? _isGuestBrowsing;
       _hasCompletedPostAuthSetup =
           map['hasCompletedPostAuthSetup'] as bool? ??
               _hasCompletedPostAuthSetup;
@@ -1880,6 +1887,7 @@ class TravelRepository extends ChangeNotifier {
       _clearUserSessionData();
     }
     _authSession = session;
+    _isGuestBrowsing = false;
     final cleanFull = session.fullName.trim();
     final isPlaceholder = cleanFull.toLowerCase() == 'lakbay traveler';
     final parts = isPlaceholder
@@ -2011,6 +2019,7 @@ class TravelRepository extends ChangeNotifier {
     }
     _invitations.clear();
     _authSession = null;
+    _isGuestBrowsing = false;
     _clearUserSessionData();
     await googleAuthService.signOut();
     if (refreshToken.isNotEmpty) {
@@ -4215,6 +4224,7 @@ class TravelRepository extends ChangeNotifier {
 
   void resetAccountData() {
     _authSession = null;
+    _isGuestBrowsing = false;
     _clearUserSessionData();
     googleAuthService.signOut();
     _hasCompletedOnboarding = false;
@@ -4254,8 +4264,16 @@ class TravelRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// "Continue as guest": finishes onboarding and lets the traveler into the app
+  /// without an account.
+  void continueAsGuest() {
+    _isGuestBrowsing = true;
+    completeOnboarding();
+  }
+
   void restartOnboarding() {
     _hasCompletedOnboarding = false;
+    _isGuestBrowsing = false;
     _scheduleSaveState();
     notifyListeners();
   }
@@ -4284,9 +4302,18 @@ class TravelRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Local trip ids whose cloud copy is being created right now, so a second
+  /// save (double tap, or a stale copy of the trip) cannot create it twice.
+  final Set<String> _tripCreatesInFlight = {};
+
   void saveTripToMyTrips(ItineraryTrip trip) {
     final existingIdx = _savedTrips.indexWhere((t) => t.id == trip.id);
     if (existingIdx >= 0) {
+      // A caller may hold a copy made before the cloud link arrived; keep it.
+      final linked = _savedTrips[existingIdx].backendTripId;
+      if (trip.backendTripId == null && linked != null) {
+        trip = trip.copyWith(backendTripId: linked);
+      }
       _savedTrips[existingIdx] = trip;
     } else {
       _savedTrips.insert(0, trip);
@@ -4300,7 +4327,10 @@ class TravelRepository extends ChangeNotifier {
       unawaited(_enrichSavedTripInBackground(trip));
     }
 
-    if (isSignedIn && trip.backendTripId == null) {
+    if (isSignedIn &&
+        trip.backendTripId == null &&
+        _tripCreatesInFlight.add(trip.id)) {
+      final localId = trip.id;
       if (trip.aiGenerationRunId != null && trip.aiOptionNumber != null) {
         apiCatalog
             .createTripFromAiOption(
@@ -4320,7 +4350,7 @@ class TravelRepository extends ChangeNotifier {
             notifyListeners();
           }
           _saveLinkedTimeline(trip.id, cloudId);
-        });
+        }).whenComplete(() => _tripCreatesInFlight.remove(localId));
       } else if (trip.effectiveBackendDestinationIds.isNotEmpty) {
         final phpRate = _currencyRates['PHP'] ?? 57.0;
         final totalPhp =
@@ -4349,7 +4379,9 @@ class TravelRepository extends ChangeNotifier {
             notifyListeners();
           }
           _saveLinkedTimeline(trip.id, cloudId);
-        });
+        }).whenComplete(() => _tripCreatesInFlight.remove(localId));
+      } else {
+        _tripCreatesInFlight.remove(localId);
       }
     }
   }
@@ -6446,10 +6478,21 @@ class TravelRepository extends ChangeNotifier {
   }
 
   /// The sentence under a timeline: what the checks found, in counts, never "verified".
-  String _timelineSummary(TimelineData t, List<int> unavailable) {
+  @visibleForTesting
+  static String timelineSummary(
+    TimelineData t,
+    List<int> unavailable, {
+    int? requestedDays,
+  }) {
     final failed = t.count('failed');
     final cannot = t.count('cannot_verify');
+    final planned = t.days.length;
     final parts = <String>[
+      // Never change the length of the trip silently: say what was asked for.
+      if (requestedDays != null && planned > 0 && planned < requestedDays)
+        'You asked for $requestedDays days, but these places fill $planned. '
+            'Add more places if you want the extra '
+            '${requestedDays - planned == 1 ? 'day' : 'days'} planned.',
       if (unavailable.isNotEmpty)
         '${unavailable.length} of your places ${unavailable.length == 1 ? 'is' : 'are'} no longer available.',
       if (t.conflicts.isNotEmpty)
@@ -6457,7 +6500,7 @@ class TravelRepository extends ChangeNotifier {
       else if (failed > 0)
         '$failed ${failed == 1 ? 'check needs' : 'checks need'} attention.'
       else
-        'Nothing we can check conflicts with your picks.',
+        'No conflicts found in the details we have.',
       if (cannot > 0)
         '$cannot ${cannot == 1 ? 'detail' : 'details'} could not be confirmed, so those times are provisional.',
     ];
@@ -6606,7 +6649,11 @@ class TravelRepository extends ChangeNotifier {
         fallbackDestinationIds: destinationIds,
       ).trip;
     }
-    final summary = _timelineSummary(timeline, result.unavailableDestinationIds);
+    final summary = timelineSummary(
+      timeline,
+      result.unavailableDestinationIds,
+      requestedDays: (_planningState?['day_count'] as num?)?.toInt(),
+    );
     _lastTimeline = timeline;
     if (trip != null && _planningState != null) {
       _timelineStateByTripId[trip.id] = Map<String, dynamic>.from(_planningState!);
@@ -7253,14 +7300,30 @@ class TravelRepository extends ChangeNotifier {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
 
-    _chatMessages.add(
-      ChatMessage(
-        id: 'user_${DateTime.now().millisecondsSinceEpoch}',
-        isUser: true,
-        text: trimmed,
-        timestamp: DateTime.now(),
-      ),
-    );
+    // Retrying a failed question replaces the error bubble; the question that
+    // is already in the thread stays, so retries do not stack copies of it.
+    final last = _chatMessages.isEmpty ? null : _chatMessages.last;
+    final asked = _chatMessages.length < 2
+        ? null
+        : _chatMessages[_chatMessages.length - 2];
+    final isRetry = last != null &&
+        last.isError &&
+        last.retryText == trimmed &&
+        asked != null &&
+        asked.isUser &&
+        asked.text == trimmed;
+    if (isRetry) {
+      _chatMessages.removeLast();
+    } else {
+      _chatMessages.add(
+        ChatMessage(
+          id: 'user_${DateTime.now().millisecondsSinceEpoch}',
+          isUser: true,
+          text: trimmed,
+          timestamp: DateTime.now(),
+        ),
+      );
+    }
 
     if (!apiCatalog.isConfigured) {
       _addChatError(

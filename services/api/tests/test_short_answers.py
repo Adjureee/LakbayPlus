@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from app.features.ai import router as ai_router_module
 from app.features.ai.schemas import AIPlanningStateUpdates
+from app.core.config import get_settings
 from app.features.ai.short_answers import describe, interpret_short_answer, parse_travel_date
 from app.features.planning.schemas import PlanningState
 from app.integrations.groq.client import get_groq_client
@@ -350,3 +351,50 @@ def test_flexible_departure_and_return_times_and_safe_disambiguation():
         "Make it 8am", _state(), TODAY, last_assistant="What time do you want to depart?",
     ) == {"departure_time": time(8, 0)}
 
+
+
+# --- hyphenated lengths, and replies that say more than the reader understands ----------
+
+
+def test_hyphenated_lengths_are_read_like_spaced_ones():
+    state = _state()
+    assert interpret_short_answer("3-day beach getaway", state, TODAY) == {"day_count": 3}
+    assert interpret_short_answer("3-day, 2-night trip", state, TODAY) == {
+        "day_count": 3, "night_count": 2,
+    }
+    assert interpret_short_answer("2-night 3-day", state, TODAY) == {
+        "day_count": 3, "night_count": 2,
+    }
+
+
+def test_a_reply_that_also_names_an_interest_goes_to_the_model(client, monkeypatch) -> None:
+    """Live case: "3 days 2 nights beaches" got a canned "Got it: 3 days" and lost "beaches"."""
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(ai_router_module, "get_osrm_client", lambda: CandidateOSRM())
+    place = create_destination(client, headers=admin_headers(client))
+    reply = json.dumps({
+        "chat_response": "Beaches it is, for three days.", "state_updates": {},
+        "intent": "plan_trip",
+    })
+
+    body = _ask(client, "3 days 2 nights beaches", reply, {
+        "destination_ids": [place["destination_id"]],
+    })
+
+    assert body["model_id"] != "lakbay-fastpath"  # the model read it, not the canned reader
+
+
+def test_a_plain_answer_still_skips_the_model(client, monkeypatch) -> None:
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("AI_FAST_PATH_ENABLED", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(ai_router_module, "get_osrm_client", lambda: CandidateOSRM())
+    place = create_destination(client, headers=admin_headers(client))
+    reply = json.dumps({"chat_response": "MODEL REPLY", "state_updates": {}, "intent": "plan_trip"})
+
+    body = _ask(client, "3 days 2 nights", reply, {"destination_ids": [place["destination_id"]]})
+
+    assert body["model_id"] == "lakbay-fastpath"
+    assert body["planning"]["state_updates"] == {"day_count": 3, "night_count": 2}

@@ -283,6 +283,39 @@ void main() {
     expect(find.textContaining('Provide night_count'), findsOneWidget);
   });
 
+  testWidgets('timeline cards never overlap on a narrow phone', (tester) async {
+    final repo = _repo(MockClient((_) async => http.Response('{}', 200)));
+    // A plain stop whose time is provisional: its chip wraps under the time.
+    final json = _timeline();
+    ((json['days'] as List).first['items'] as List).add(
+      _item('visit', 'Kaputian Beach Park',
+          start: '08:00:00', end: '14:00:00', minutes: 360, basis: 'provisional'),
+    );
+    await _show(
+      tester,
+      TimelineCard(timeline: TimelineData.fromJson(json), repo: repo),
+    );
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.tap(find.byKey(const ValueKey('timeline-view')));
+    await tester.pumpAndSettle();
+
+    final cards = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('timeline-item-'),
+    );
+    expect(cards, findsAtLeastNWidgets(2));
+    final rects = [
+      for (final e in cards.evaluate()) tester.getRect(find.byElementPredicate((x) => x == e)),
+    ]..sort((a, b) => a.top.compareTo(b.top));
+    for (var i = 1; i < rects.length; i++) {
+      expect(
+        rects[i].top,
+        greaterThanOrEqualTo(rects[i - 1].bottom),
+        reason: 'card ${i - 1} runs into card $i',
+      );
+    }
+  });
+
   testWidgets('a conflict keeps the pick and offers the three choices', (tester) async {
     final repo = _repo(MockClient((_) async => http.Response('{}', 200)));
     await _show(

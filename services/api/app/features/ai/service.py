@@ -49,6 +49,7 @@ from app.features.ai.geo_context import (
 )
 from app.features.ai.repository import AIItineraryRepository
 from app.features.ai.rag import VectorRAGRetriever
+from app.features.ai.retrieval_intent import resolve_retrieval_intent
 from app.features.ai.schemas import (
     AIChatRequest,
     AIChatResponse,
@@ -627,7 +628,17 @@ class AIItineraryService:
         data: AIChatRequest,
         last_assistant: str | None,
         catalog: list[tuple[int, str]],
+        *,
+        only_if_fully_read: bool = False,
     ) -> str | None:
+        """Answer a short reply to the last question without calling the model.
+
+        ``only_if_fully_read`` is for the normal path, where the model is still
+        available: a reply that also names an interest or a place ("3 days 2
+        nights beaches") carries more than this reader understands, so it goes to
+        the model instead of getting a canned answer that drops those words. The
+        rescue path, where the model already failed, leaves it off.
+        """
         if (
             data.planning_state is None
             or len(data.message.strip()) > 60
@@ -635,6 +646,12 @@ class AIItineraryService:
             or match_destinations(data.message, catalog)
         ):
             return None
+        if only_if_fully_read:
+            intent = resolve_retrieval_intent(
+                data.message, locations=[name for _, name in catalog],
+            )
+            if intent.interest or intent.target_locations or intent.region_wide:
+                return None
         answered = {
             field: value
             for field, value in interpret_short_answer(
@@ -740,7 +757,7 @@ class AIItineraryService:
             ):
                 catalog_fast = await self.ai.list_active_destination_names()
                 short_content = self._try_short_answer_fast_path_content(
-                    data, last_assistant, catalog_fast,
+                    data, last_assistant, catalog_fast, only_if_fully_read=True,
                 )
                 if short_content is not None:
                     return await self._respond_synthetic_chat(

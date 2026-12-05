@@ -753,89 +753,92 @@ class _ItemTile extends StatelessWidget {
       _ => LakbayColors.textMuted,
     };
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 34,
-            child: Column(
-              children: [
-                Container(
-                  width: 2,
-                  height: 12,
-                  color: isFirst ? Colors.transparent : LakbayColors.cardBorder,
-                ),
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: nodeColor.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: nodeColor.withValues(alpha: 0.45)),
-                  ),
-                  child: Icon(_kindIcon(item.kind), size: 15, color: nodeColor),
-                ),
-                Expanded(
-                  child: Container(
-                    width: 2,
-                    color: isLast ? Colors.transparent : LakbayColors.cardBorder,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Card(
-              key: ValueKey('timeline-item-${item.day}-${item.kind}-${item.label}'),
-              margin: const EdgeInsets.only(bottom: 8),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: LakbayColors.cardBorder),
+    // A Stack, not IntrinsicHeight: the card's height depends on how its chip
+    // row wraps, which IntrinsicHeight under-measures, so cards overlapped.
+    // The card sizes the row; the rail fills whatever height the card takes.
+    return Stack(
+      children: [
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 34,
+          child: Column(
+            children: [
+              Container(
+                width: 2,
+                height: 12,
+                color: isFirst ? Colors.transparent : LakbayColors.cardBorder,
               ),
-              child: detailed
-                  ? Theme(
-                      data: Theme.of(context)
-                          .copyWith(dividerColor: Colors.transparent),
-                      child: ExpansionTile(
-                        tilePadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        title: headerTitle,
-                        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (labelTruncated)
-                            _line(Icons.place_outlined, item.label),
-                          if (item.durationBasis != 'unknown' &&
-                              item.durationBasis != item.timeBasis)
-                            _line(
-                              Icons.schedule_outlined,
-                              'Duration basis: ${_basisLabels[item.durationBasis] ?? item.durationBasis}',
-                            ),
-                          if (item.travel != null) _travelDetail(item.travel!),
-                          if (item.booking != null && item.booking!.isNotEmpty)
-                            _line(Icons.event_available_outlined, item.booking!),
-                          for (final cost in item.costs) _costLine(cost),
-                          for (final note in item.notes)
-                            _line(Icons.info_outline_rounded, note),
-                        ],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      child: headerTitle,
-                    ),
-            ),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: nodeColor.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: nodeColor.withValues(alpha: 0.45)),
+                ),
+                child: Icon(_kindIcon(item.kind), size: 15, color: nodeColor),
+              ),
+              Expanded(
+                child: Container(
+                  width: 2,
+                  color: isLast ? Colors.transparent : LakbayColors.cardBorder,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 42),
+          child: Card(
+            key: ValueKey('timeline-item-${item.day}-${item.kind}-${item.label}'),
+            margin: const EdgeInsets.only(bottom: 8),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: LakbayColors.cardBorder),
+            ),
+            child: detailed
+                ? Theme(
+                    data: Theme.of(context)
+                        .copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      title: headerTitle,
+                      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (labelTruncated)
+                          _line(Icons.place_outlined, item.label),
+                        if (item.durationBasis != 'unknown' &&
+                            item.durationBasis != item.timeBasis)
+                          _line(
+                            Icons.schedule_outlined,
+                            'Duration basis: ${_basisLabels[item.durationBasis] ?? item.durationBasis}',
+                          ),
+                        if (item.travel != null) _travelDetail(item.travel!),
+                        if (item.booking != null && item.booking!.isNotEmpty)
+                          _line(Icons.event_available_outlined, item.booking!),
+                        for (final cost in item.costs) _costLine(cost),
+                        for (final note in item.notes)
+                          _line(Icons.info_outline_rounded, note),
+                      ],
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: headerTitle,
+                  ),
+          ),
+        ),
+      ],
     );
   }
 

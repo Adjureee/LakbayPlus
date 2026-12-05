@@ -84,7 +84,7 @@ class _LakbayGeneratingCardState extends State<LakbayGeneratingCard>
         hasCustomStatus ? customStatus : _stages[_stageIndex];
     final subtitle = hasCustomStatus
         ? _stages[_stageIndex]
-        : 'Verified Davao places · zero invented details';
+        : 'Built from the Lakbay Davao place catalog';
     final avatarDiameter = widget.compact ? 28.0 : 34.0;
     final haloSize = avatarDiameter + 10.0;
 

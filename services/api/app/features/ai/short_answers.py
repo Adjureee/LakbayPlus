@@ -51,10 +51,10 @@ _CHILD_AGES_PARENS = re.compile(
 _CHILD_AGE_YEARS_OLD = re.compile(r"\b(\d{1,2})[- ]?(?:years?[- ]?old|yrs?[- ]?old|yo)\b")
 _DAY_TRIP = re.compile(r"\b(?:day trip|one[- ]day|1[- ]day|same[- ]day)\b")
 _DAYS_NIGHTS = re.compile(
-    r"\b" + _NUMBER + r" days?(?:\s*(?:,|and|&)?\s*" + _NUMBER + r" nights?)?\b"
+    r"\b" + _NUMBER + r"[- ]days?(?:\s*(?:,|and|&)?\s*" + _NUMBER + r"[- ]nights?)?\b"
 )
 _NIGHTS_DAYS = re.compile(
-    r"\b" + _NUMBER + r" nights?\s*(?:,|and|&)?\s*" + _NUMBER + r" days?\b"
+    r"\b" + _NUMBER + r"[- ]nights?\s*(?:,|and|&)?\s*" + _NUMBER + r"[- ]days?\b"
 )
 _BARE_AMOUNT = re.compile(r"^(?:₱|php|p)?\s*([\d,]+(?:\.\d+)?)\s*(k|pesos?|php)?$")
 _EXPLICIT_AMOUNT = re.compile(

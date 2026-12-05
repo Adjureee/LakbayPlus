@@ -565,7 +565,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               onPressed: _busy || _googleBusy
                                   ? null
                                   : () {
-                                      widget.repo.completeOnboarding();
+                                      widget.repo.continueAsGuest();
                                       if (Navigator.of(context).canPop()) {
                                         Navigator.of(context)
                                             .popUntil((route) => route.isFirst);

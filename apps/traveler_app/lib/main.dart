@@ -122,7 +122,7 @@ class _LakbayTravelAppState extends State<LakbayTravelApp>
                 )
               : (!_repo.hasCompletedOnboarding
                   ? OnboardingScreen(repo: _repo)
-                  : (!_repo.isSignedIn
+                  : (!(_repo.isSignedIn || _repo.isGuestBrowsing)
                       ? AuthScreen(repo: _repo, initialRegisterMode: false)
                       : (_repo.needsPostAuthSetup
                           ? PostAuthSetupScreen(
