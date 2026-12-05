@@ -1048,6 +1048,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                   onSubmitted:
                       widget.repo.isAiTyping ? null : (_) => _handleSend(),
                   decoration: const InputDecoration(
+                    constraints: BoxConstraints(minHeight: 48),
                     hintText:
                         'Plan a trip or ask about a place',
                     hintStyle: TextStyle(
@@ -2017,7 +2018,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: LakbayColors.primary,
               foregroundColor: Colors.white,
-              minimumSize: Size.zero,
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             ),
             child: Text(
@@ -3337,7 +3338,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                       horizontal: 10,
                                       vertical: 4,
                                     ),
-                                    minimumSize: Size.zero,
+                                    minimumSize: const Size(0, 48),
                                   ),
                                   child: const Text(
                                     'Open',
@@ -3362,7 +3363,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                       horizontal: 10,
                                       vertical: 4,
                                     ),
-                                    minimumSize: Size.zero,
+                                    minimumSize: const Size(0, 48),
                                   ),
                                   child: const Text(
                                     'Save',
@@ -3447,7 +3448,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         key: key,
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          minimumSize: Size.zero,
+          minimumSize: const Size(0, 48),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           side: const BorderSide(color: LakbayColors.cardBorder),
@@ -3531,7 +3532,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
           OutlinedButton.icon(
             onPressed: () => widget.repo.improveCatalogTripWithAi(trip),
             style: OutlinedButton.styleFrom(
-              minimumSize: Size.zero,
+              minimumSize: const Size(0, 48),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
             ),
@@ -3631,7 +3632,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               );
             },
       style: FilledButton.styleFrom(
-        minimumSize: Size.zero,
+        minimumSize: const Size(0, 48),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),

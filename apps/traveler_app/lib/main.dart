@@ -18,6 +18,7 @@ import 'services/travel_repository.dart';
 import 'theme/lakbay_theme.dart';
 import 'widgets/brand/lakbay_compass_mark.dart';
 import 'widgets/brand/lakbay_launch_splash.dart';
+import 'widgets/min_tap_height.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -261,11 +262,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       bottom: false,
                       child: InkWell(
                         onTap: () => widget.repo.refreshFromApi(),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
+                        // The whole banner retries, so it is a full-size tap target.
+                        child: const MinTapHeight(
+                          child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -288,6 +288,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                                 ),
                               ),
                             ],
+                          ),
                           ),
                         ),
                       ),

@@ -9,6 +9,13 @@ import '../services/trip_pdf.dart';
 import '../theme/lakbay_theme.dart';
 import 'user_avatar.dart';
 
+/// What to tell someone whose trip is not in their account yet. A traveler who is already
+/// signed in only has to save it, so do not ask them to sign in.
+String tripNeedsAccountMessage(TravelRepository repo, String toDoWhat) =>
+    repo.isSignedIn
+        ? 'Save this trip to your account to $toDoWhat.'
+        : 'Sign in and save this trip to your account to $toDoWhat.';
+
 Future<void> showTripCollaborationSheet(
   BuildContext context, {
   required TravelRepository repo,
@@ -246,7 +253,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
     final tripId = _liveTrip.backendTripId;
     if (!widget.repo.isSignedIn || tripId == null) {
       setState(() => _statusMessage =
-          'Sign in and save this trip to your account to invite companions.');
+          tripNeedsAccountMessage(widget.repo, 'invite companions'));
       return;
     }
     final isEmail = _emailPattern.hasMatch(typed);
@@ -409,7 +416,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
     if (!widget.repo.isSignedIn || tripId == null) {
       setState(() {
         _statusMessage =
-            'Sign in and save this trip to your account to manage shared tasks.';
+            tripNeedsAccountMessage(widget.repo, 'manage shared tasks');
       });
       return;
     }
@@ -883,7 +890,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
                     child: Text(
                       isSyncedTrip
                           ? 'No members yet.'
-                          : 'Sign in and save this trip to invite companions.',
+                          : tripNeedsAccountMessage(widget.repo, 'invite companions'),
                       style: TextStyle(color: Colors.grey.shade600),
                     ),
                   )
@@ -1469,8 +1476,10 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
     final accepted = _acceptedMembers;
     if (!widget.repo.isSignedIn || tripId == null || accepted.isEmpty) {
       setState(() {
-        _bannerMsg =
-            'Sign in and save this trip to your account to log shared expenses.';
+        // A saved trip with nobody who has joined yet needs a companion, not a sign-in.
+        _bannerMsg = widget.repo.isSignedIn && tripId != null
+            ? 'Invite a companion and wait for them to join to log shared expenses.'
+            : tripNeedsAccountMessage(widget.repo, 'log shared expenses');
       });
       return;
     }

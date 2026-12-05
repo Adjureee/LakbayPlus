@@ -45,6 +45,7 @@ class SettingsScreen extends StatelessWidget {
                         shape: const CircleBorder(),
                         elevation: 1,
                         child: IconButton(
+                          tooltip: 'Back',
                           onPressed: () => Navigator.of(context).pop(),
                           icon: const Icon(
                             Icons.chevron_left_rounded,

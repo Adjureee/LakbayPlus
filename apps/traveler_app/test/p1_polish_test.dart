@@ -355,6 +355,8 @@ void main() {
       await tester.runAsync(() => repo.apiCatalog.fetchAllActiveDestinations());
       await tester.pump();
       expect(find.textContaining('You are offline'), findsOneWidget);
+      // Tapping it retries, so it is a full-size target.
+      expect(tester.getSize(find.ancestor(of: find.textContaining('You are offline'), matching: find.byType(InkWell)).first).height, greaterThanOrEqualTo(48));
 
       online = true;
       await tester.runAsync(() async {

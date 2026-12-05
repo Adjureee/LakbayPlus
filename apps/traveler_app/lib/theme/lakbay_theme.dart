@@ -60,6 +60,10 @@ class LakbayTheme {
     );
     return ThemeData(
       useMaterial3: true,
+      // Flutter shrinks controls to 32-40 px on web and desktop by default. A thumb needs
+      // 48 px wherever the app runs, including a phone's browser.
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
       fontFamily: 'FigGrotesk',
       scaffoldBackgroundColor: LakbayColors.canvasBg,
       // One page transition everywhere, so screens do not each move their own
