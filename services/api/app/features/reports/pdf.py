@@ -215,16 +215,23 @@ def _add_expenses(story: list, report: TripReportSummaryResponse, styles) -> Non
         _add_table(story, data)
 
     if expenses.member_balances:
-        balances = [["Member", "Paid", "Share", "Net"]]
-        balances.extend(
-            [
-                balance.full_name,
-                _money(balance.paid_total),
-                _money(balance.share_total),
-                _money(balance.net_balance),
-            ]
-            for balance in expenses.member_balances
-        )
+        balances = [["Member", "Paid", "Share", "Balance"]]
+        for balance in expenses.member_balances:
+            net = balance.net_balance
+            if net > 0:
+                status = f"Is owed {_money(net)}"
+            elif net < 0:
+                status = f"Owes {_money(abs(net))}"
+            else:
+                status = "Settled"
+            balances.append(
+                [
+                    balance.full_name,
+                    _money(balance.paid_total),
+                    _money(balance.share_total),
+                    status,
+                ]
+            )
         _add_table(story, balances)
 
 

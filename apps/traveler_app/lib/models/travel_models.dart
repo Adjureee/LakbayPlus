@@ -3,6 +3,7 @@ import '../core/plain_words.dart';
 // Core domain models for Lakbay+ — Davao Region (Region XI) AI Travel Planner.
 
 import 'timeline_models.dart';
+import 'weather_models.dart';
 
 enum TransportMode { flight, train, car, bus, ferry }
 
@@ -142,6 +143,12 @@ class ExploreTrip {
   /// The on-foot access trail drawn by an admin (an encoded polyline), or null
   /// when the place has none.
   final String? accessTrailPolyline;
+  final String? howToGetThere;
+  final String? estimatedTravelTime;
+  final String? parkingNote;
+  final String? transportAccessibility;
+  final int? typicalVisitMinMinutes;
+  final int? typicalVisitMaxMinutes;
 
   const ExploreTrip({
     required this.locale,
@@ -169,6 +176,12 @@ class ExploreTrip {
     this.mediaType,
     this.mediaDurationSeconds,
     this.accessTrailPolyline,
+    this.howToGetThere,
+    this.estimatedTravelTime,
+    this.parkingNote,
+    this.transportAccessibility,
+    this.typicalVisitMinMinutes,
+    this.typicalVisitMaxMinutes,
   });
 
   bool get isApiBacked => apiDestinationId != null || id.startsWith('api_');
@@ -650,6 +663,10 @@ class ItineraryStop {
   final String? whyThisFits;
   final String? localTip;
   final bool isPinned;
+  final String? timeBasis; // confirmed | estimated | provisional | unknown
+  final String? durationBasis;
+  final String? legBasis;
+  final String? costBasis;
 
   const ItineraryStop({
     required this.time,
@@ -671,6 +688,10 @@ class ItineraryStop {
     this.whyThisFits,
     this.localTip,
     this.isPinned = false,
+    this.timeBasis,
+    this.durationBasis,
+    this.legBasis,
+    this.costBasis,
   });
 
   ItineraryStop copyWith({
@@ -693,6 +714,10 @@ class ItineraryStop {
     String? whyThisFits,
     String? localTip,
     bool? isPinned,
+    String? timeBasis,
+    String? durationBasis,
+    String? legBasis,
+    String? costBasis,
   }) {
     return ItineraryStop(
       time: time ?? this.time,
@@ -716,6 +741,10 @@ class ItineraryStop {
       whyThisFits: whyThisFits ?? this.whyThisFits,
       localTip: localTip ?? this.localTip,
       isPinned: isPinned ?? this.isPinned,
+      timeBasis: timeBasis ?? this.timeBasis,
+      durationBasis: durationBasis ?? this.durationBasis,
+      legBasis: legBasis ?? this.legBasis,
+      costBasis: costBasis ?? this.costBasis,
     );
   }
 
@@ -743,32 +772,46 @@ class ItineraryStop {
           'whyThisFits': whyThisFits,
         if (localTip != null && localTip!.isNotEmpty) 'localTip': localTip,
         if (isPinned) 'isPinned': isPinned,
+        if (timeBasis != null) 'timeBasis': timeBasis,
+        if (durationBasis != null) 'durationBasis': durationBasis,
+        if (legBasis != null) 'legBasis': legBasis,
+        if (costBasis != null) 'costBasis': costBasis,
       };
 
-  factory ItineraryStop.fromJson(Map<String, dynamic> json) => ItineraryStop(
-        time: json['time'] as String? ?? '09:00 AM',
-        title: json['title'] as String? ?? '',
-        description: json['description'] as String? ?? '',
-        category: json['category'] as String? ?? 'sight',
-        costEstimateUsd: (json['costEstimateUsd'] as num?)?.toDouble() ?? 0,
-        lat: (json['lat'] as num?)?.toDouble() ?? 7.0731,
-        lng: (json['lng'] as num?)?.toDouble() ?? 125.6128,
-        destinationId: (json['destinationId'] as num?)?.toInt(),
-        stayDurationType: json['stayDurationType'] as String?,
-        islandGroup: json['islandGroup'] as String?,
-        travelFromPrevMinutes: (json['travelFromPrevMinutes'] as num?)?.toInt(),
-        travelFromPrevKm: (json['travelFromPrevKm'] as num?)?.toDouble(),
-        travelFromPrevMode: json['travelFromPrevMode'] != null
-            ? _transportModeFromName(json['travelFromPrevMode'] as String?)
-            : null,
-        isSeaCrossingFromPrev: json['isSeaCrossingFromPrev'] == true,
-        durationMinutes: (json['durationMinutes'] as num?)?.toInt() ??
-            (json['duration_minutes'] as num?)?.toInt(),
-        notes: json['notes'] as String?,
-        whyThisFits: (json['whyThisFits'] ?? json['why_this_fits']) as String?,
-        localTip: (json['localTip'] ?? json['local_tip']) as String?,
-        isPinned: json['isPinned'] == true || json['is_pinned'] == true,
-      );
+  factory ItineraryStop.fromJson(Map<String, dynamic> json) {
+    final rawTime = (json['time'] as String?)?.trim();
+    return ItineraryStop(
+      time: (rawTime != null && rawTime.isNotEmpty)
+          ? rawTime
+          : 'Time unconfirmed',
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      category: json['category'] as String? ?? 'sight',
+      costEstimateUsd: (json['costEstimateUsd'] as num?)?.toDouble() ?? 0,
+      lat: (json['lat'] as num?)?.toDouble() ?? 7.0731,
+      lng: (json['lng'] as num?)?.toDouble() ?? 125.6128,
+      destinationId: (json['destinationId'] as num?)?.toInt(),
+      stayDurationType: json['stayDurationType'] as String?,
+      islandGroup: json['islandGroup'] as String?,
+      travelFromPrevMinutes: (json['travelFromPrevMinutes'] as num?)?.toInt(),
+      travelFromPrevKm: (json['travelFromPrevKm'] as num?)?.toDouble(),
+      travelFromPrevMode: json['travelFromPrevMode'] != null
+          ? _transportModeFromName(json['travelFromPrevMode'] as String?)
+          : null,
+      isSeaCrossingFromPrev: json['isSeaCrossingFromPrev'] == true,
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt() ??
+          (json['duration_minutes'] as num?)?.toInt(),
+      notes: json['notes'] as String?,
+      whyThisFits: (json['whyThisFits'] ?? json['why_this_fits']) as String?,
+      localTip: (json['localTip'] ?? json['local_tip']) as String?,
+      isPinned: json['isPinned'] == true || json['is_pinned'] == true,
+      timeBasis: (json['timeBasis'] ?? json['time_basis']) as String?,
+      durationBasis:
+          (json['durationBasis'] ?? json['duration_basis']) as String?,
+      legBasis: (json['legBasis'] ?? json['leg_basis']) as String?,
+      costBasis: (json['costBasis'] ?? json['cost_basis']) as String?,
+    );
+  }
 }
 
 /// A stay from the Lakbay catalog. Anything the catalog does not say is null,
@@ -1238,7 +1281,10 @@ class ItineraryTrip {
   final String bestMonths;
   /// Today's real weather at the place (for example "29°C • Clear"), or empty.
   final String avgTemp;
+  final double? avgTempC;
+  final String? weatherCondition;
   final int? wmoWeatherCode;
+  final List<String> unverifiedNotes;
 
   /// The day the trip starts, or null until the traveler sets it. Needed to show a forecast.
   final DateTime? startDate;
@@ -1291,6 +1337,15 @@ class ItineraryTrip {
       isCompleted ||
       (endDate != null && endDate!.isBefore(DateTime.now()));
 
+  String formattedAvgTemp(String unit) {
+    if (avgTempC != null) {
+      final t = formatTemperature(avgTempC, unit);
+      final cond = (weatherCondition ?? '').trim();
+      return cond.isEmpty ? t : '$t • $cond';
+    }
+    return avgTemp;
+  }
+
   const ItineraryTrip({
     required this.id,
     required this.title,
@@ -1309,7 +1364,10 @@ class ItineraryTrip {
     required this.overviewText,
     required this.bestMonths,
     required this.avgTemp,
+    this.avgTempC,
+    this.weatherCondition,
     this.wmoWeatherCode,
+    this.unverifiedNotes = const [],
     this.startDate,
     required this.expertName,
     this.expertAvatarAsset = '',
@@ -1442,7 +1500,10 @@ class ItineraryTrip {
     List<HotelOffer>? hotels,
     List<FlightOffer>? flights,
     String? avgTemp,
+    double? avgTempC,
+    String? weatherCondition,
     int? wmoWeatherCode,
+    List<String>? unverifiedNotes,
     DateTime? startDate,
     List<ItineraryDay>? days,
     String? whatToBring,
@@ -1489,7 +1550,10 @@ class ItineraryTrip {
       overviewText: overviewText,
       bestMonths: bestMonths,
       avgTemp: avgTemp ?? this.avgTemp,
+      avgTempC: avgTempC ?? this.avgTempC,
+      weatherCondition: weatherCondition ?? this.weatherCondition,
       wmoWeatherCode: wmoWeatherCode ?? this.wmoWeatherCode,
+      unverifiedNotes: unverifiedNotes ?? this.unverifiedNotes,
       startDate: startDate ?? this.startDate,
       expertName: expertName ?? this.expertName,
       expertAvatarAsset: expertAvatarAsset,
@@ -1549,7 +1613,10 @@ class ItineraryTrip {
         'overviewText': overviewText,
         'bestMonths': bestMonths,
         'avgTemp': avgTemp,
+        if (avgTempC != null) 'avgTempC': avgTempC,
+        if (weatherCondition != null) 'weatherCondition': weatherCondition,
         if (wmoWeatherCode != null) 'wmoWeatherCode': wmoWeatherCode,
+        if (unverifiedNotes.isNotEmpty) 'unverifiedNotes': unverifiedNotes,
         if (startDate != null) 'startDate': startDate!.toIso8601String(),
         'expertName': expertName,
         'expertAvatarAsset': expertAvatarAsset,
@@ -1616,9 +1683,14 @@ class ItineraryTrip {
         overviewText: json['overviewText'] as String? ?? '',
         bestMonths: _unlessInvented(json['bestMonths'] as String?, 'Dec – May (Dry)'),
         avgTemp: _unlessInvented(json['avgTemp'] as String?, '29°C / 84°F'),
+        avgTempC: (json['avgTempC'] as num?)?.toDouble(),
+        weatherCondition: json['weatherCondition'] as String?,
         wmoWeatherCode: _unlessInvented(json['avgTemp'] as String?, '29°C / 84°F').isEmpty
             ? null
             : (json['wmoWeatherCode'] as num?)?.toInt(),
+        unverifiedNotes: (json['unverifiedNotes'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
         startDate: DateTime.tryParse((json['startDate'] ?? '').toString()),
         expertName: json['expertName'] as String? ?? 'Lakbay+ AI',
         expertAvatarAsset:
@@ -2368,7 +2440,7 @@ class TripTaskItem {
   final int? assignedTripMemberId;
   final String title;
   final String? description;
-  final String status; // pending | in_progress | completed
+  final String status; // pending | ongoing | completed
   final DateTime? dueDate;
 
   const TripTaskItem({
@@ -2381,15 +2453,18 @@ class TripTaskItem {
     this.dueDate,
   });
 
-  factory TripTaskItem.fromJson(Map<String, dynamic> json) => TripTaskItem(
-        tripTaskId: (json['trip_task_id'] as num?)?.toInt() ?? 0,
-        tripId: (json['trip_id'] as num?)?.toInt() ?? 0,
-        assignedTripMemberId: (json['assigned_trip_member_id'] as num?)?.toInt(),
-        title: (json['title'] ?? '').toString(),
-        description: json['description']?.toString(),
-        status: (json['status'] ?? 'pending').toString(),
-        dueDate: DateTime.tryParse(json['due_date']?.toString() ?? ''),
-      );
+  factory TripTaskItem.fromJson(Map<String, dynamic> json) {
+    final rawStatus = (json['status'] ?? 'pending').toString();
+    return TripTaskItem(
+      tripTaskId: (json['trip_task_id'] as num?)?.toInt() ?? 0,
+      tripId: (json['trip_id'] as num?)?.toInt() ?? 0,
+      assignedTripMemberId: (json['assigned_trip_member_id'] as num?)?.toInt(),
+      title: (json['title'] ?? '').toString(),
+      description: json['description']?.toString(),
+      status: rawStatus == 'in_progress' ? 'ongoing' : rawStatus,
+      dueDate: DateTime.tryParse(json['due_date']?.toString() ?? ''),
+    );
+  }
 }
 
 class TripExpenseItem {

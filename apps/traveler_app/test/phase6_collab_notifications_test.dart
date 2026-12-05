@@ -85,7 +85,7 @@ void main() {
               'user_id': 22,
               'full_name': 'Claire Tan',
               'email': 'claire@lakbay.ph',
-              'role': 'member',
+              'role': 'organizer',
               'status': 'active',
             },
             {
@@ -254,7 +254,7 @@ void main() {
               'user_id': 22,
               'full_name': 'Claire Tan',
               'email': 'claire@lakbay.ph',
-              'role': 'member',
+              'role': 'organizer',
               'status': 'active',
             },
             {

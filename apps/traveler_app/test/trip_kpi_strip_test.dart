@@ -118,7 +118,7 @@ void main() {
       return r;
     }
 
-    testWidgets('tabs read Day by day, Overview, Stays & Transit and open on Overview',
+    testWidgets('tabs read Overview, Day by day, Stays & Transit and open on Overview',
         (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -139,8 +139,8 @@ void main() {
           .widgetList<Tab>(find.byType(Tab))
           .map((t) => t.text)
           .toList();
-      expect(labels, ['Day by day', 'Overview', 'Stays & Transit']);
-      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+      expect(labels, ['Overview', 'Day by day', 'Stays & Transit']);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
       expect(find.text('2 DAYS'), findsWidgets);
       expect(tester.takeException(), isNull);
     });

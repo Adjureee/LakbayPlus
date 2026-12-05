@@ -416,7 +416,10 @@ class _AiRefineDiffSheetState extends State<AiRefineDiffSheet> {
             Expanded(
               flex: 2,
               child: FilledButton.icon(
-                onPressed: () => Navigator.of(context).pop(preview),
+                onPressed: () {
+                  widget.repo.loadLiveDetailsForTrip(preview);
+                  Navigator.of(context).pop(preview);
+                },
                 icon: const Icon(Icons.check_rounded),
                 label: const Text('Apply changes'),
               ),

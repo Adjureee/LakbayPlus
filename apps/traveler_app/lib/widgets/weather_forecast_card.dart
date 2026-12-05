@@ -9,6 +9,8 @@ class WeatherForecastCard extends StatelessWidget {
   final String locationLabel;
   final WeatherForecastBundle? forecast;
   final String temperatureUnit;
+  final DateTime? tripStartDate;
+  final DateTime? tripEndDate;
   final bool loading;
   final bool requiresSignIn;
   final VoidCallback? onRetry;
@@ -18,6 +20,8 @@ class WeatherForecastCard extends StatelessWidget {
     required this.locationLabel,
     required this.forecast,
     required this.temperatureUnit,
+    this.tripStartDate,
+    this.tripEndDate,
     this.loading = false,
     this.requiresSignIn = false,
     this.onRetry,
@@ -229,26 +233,59 @@ class WeatherForecastCard extends StatelessWidget {
     );
   }
 
+  bool _isWithinTripWindow(DateTime date) {
+    final s = tripStartDate;
+    if (s == null) return false;
+    final dayOnly = DateTime(date.year, date.month, date.day);
+    final startOnly = DateTime(s.year, s.month, s.day);
+    final endOnly = tripEndDate == null
+        ? startOnly
+        : DateTime(tripEndDate!.year, tripEndDate!.month, tripEndDate!.day);
+    return !dayOnly.isBefore(startOnly) && !dayOnly.isAfter(endOnly);
+  }
+
   Widget _buildDayTile(WeatherDayForecast day, {double width = 78}) {
     final label = _weekdays[(day.date.weekday - 1).clamp(0, 6)];
+    final inTrip = _isWithinTripWindow(day.date);
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: LakbayColors.canvasBg,
+        color: inTrip ? LakbayColors.primarySoft : LakbayColors.canvasBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: LakbayColors.cardBorder),
+        border: Border.all(
+          color: inTrip ? LakbayColors.primary : LakbayColors.cardBorder,
+          width: inTrip ? 1.3 : 1,
+        ),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: LakbayColors.textSecondary,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: inTrip
+                      ? LakbayColors.primaryDark
+                      : LakbayColors.textSecondary,
+                ),
+              ),
+              if (inTrip) ...[
+                const SizedBox(width: 3),
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: const BoxDecoration(
+                    color: LakbayColors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 2),
           Icon(

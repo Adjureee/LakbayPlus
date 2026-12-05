@@ -409,9 +409,9 @@ void main() {
         await tester.tap(find.text('Budget & PDF'));
         await pumpBounded(tester);
 
-        expect(find.text('Export PDF'), findsOneWidget);
+        expect(find.text('Itinerary PDF'), findsOneWidget);
         await tester.runAsync(() async {
-          await tester.tap(find.text('Export PDF'));
+          await tester.tap(find.text('Itinerary PDF'));
           await Future<void>.delayed(const Duration(milliseconds: 500));
         });
         await tester.pump();
@@ -706,11 +706,11 @@ void main() {
         await tester.pumpWidget(wrapE2eApp(ExploreScreen(repo: repo)));
         await tester.pumpAndSettle();
 
-        // The header holds a List | Map toggle; only the list view has the Top 5 shortcut.
+        // The header holds a List | Map toggle; Map view keeps the Top 5 filter pill.
         expect(find.text('Top 5 for you'), findsOneWidget);
         await tester.tap(find.text(PlainWords.map));
         await pumpBounded(tester);
-        expect(find.text('Top 5 for you'), findsNothing);
+        expect(find.byKey(const ValueKey('map-filter-top5')), findsOneWidget);
         expect(find.byKey(const ValueKey('filters-chip')), findsOneWidget);
 
         await tester.tap(find.text('List'));

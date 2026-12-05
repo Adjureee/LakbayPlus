@@ -99,23 +99,26 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeStop = _stop;
-    if (activeStop == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Commute directions')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: _note('Add at least one stop to view commute directions.'),
-          ),
-        ),
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(title: Text('Getting to ${activeStop.name}')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
+    return ListenableBuilder(
+      listenable: widget.repo,
+      builder: (context, _) {
+        final activeStop = _stop;
+        if (activeStop == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Commute directions')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: _note('Add at least one stop to view commute directions.'),
+              ),
+            ),
+          );
+        }
+        return Scaffold(
+          appBar: AppBar(title: Text('Getting to ${activeStop.name}')),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
           if (widget.stops.length > 1) ...[
             Wrap(
               spacing: 8,
@@ -160,6 +163,8 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
           ],
         ],
       ),
+        );
+      },
     );
   }
 
@@ -186,6 +191,30 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
     );
   }
 
+  String _formatRouteFareLabel(CommuteRoute route) {
+    if (route.fareLabel == null || route.totalFarePerPersonPhp <= 0) {
+      return 'Cost not listed';
+    }
+    final formatted = widget.repo.formatCurrencyAmount(route.totalFarePerPersonPhp);
+    return route.fareComplete
+        ? '$formatted per person'
+        : 'At least $formatted per person';
+  }
+
+  String? _formatStepFareLabel(CommuteStep step) {
+    final fare = step.farePhp;
+    if (fare == null) return null;
+    final formatted = widget.repo.formatCurrencyAmount(
+      fare,
+      decimals: (fare == fare.roundToDouble()) ? 0 : 2,
+    );
+    return switch (step.chargingUnit) {
+      'per_person' => '$formatted per person',
+      'per_trip' => '$formatted per trip',
+      _ => formatted,
+    };
+  }
+
   Widget _routeCard(int index) {
     final route = _routes[index];
     final selected = index == _selected;
@@ -202,7 +231,7 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
         }),
         lines: [
           route.timeLabel ?? 'Time not listed',
-          route.fareLabel ?? 'Cost not listed',
+          _formatRouteFareLabel(route),
           if (route.summary.isNotEmpty) route.summary,
           if (route.transfers > 0)
             '${route.transfers} transfer${route.transfers == 1 ? '' : 's'}',
@@ -229,46 +258,51 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
               style: theme.textTheme.bodySmall,
             ),
           ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('commute-start'),
-                onPressed: () => setState(() {
-                  _started = !_started;
-                  if (!_started) _done.clear();
-                }),
-                icon: Icon(_started ? Icons.stop_rounded : Icons.navigation),
-                label: Text(_started ? 'Stop' : 'Start'),
+        if (_routes.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  key: const ValueKey('commute-start'),
+                  onPressed: () => setState(() {
+                    _started = !_started;
+                    if (!_started) _done.clear();
+                  }),
+                  icon: Icon(_started ? Icons.stop_rounded : Icons.navigation),
+                  label: Text(_started ? 'Stop' : 'Start'),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            OutlinedButton.icon(
-              key: const ValueKey('commute-copy'),
-              onPressed: () async {
-                await Clipboard.setData(
-                  ClipboardData(text: route.toPlainText(_stop?.name ?? '')),
-                );
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Directions copied')),
-                );
-              },
-              icon: const Icon(Icons.copy_rounded),
-              label: const Text('Copy'),
-            ),
-          ],
-        ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                key: const ValueKey('commute-copy'),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: _routes[_selected].toPlainText(_stop?.name ?? ''),
+                    ),
+                  );
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Directions copied')),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('Copy'),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
 
   Widget _stepTile(int index, CommuteStep step) {
+    final stepFare = _formatStepFareLabel(step);
     final details = [
       if (step.getOffAt != null) 'Get off at ${step.getOffAt}',
       if (step.minutes != null) RouteSummaryText.durationText(step.minutes!),
-      ?step.fareLabel,
+      ?stepFare,
       if (step.notes != null && step.vehicle != 'fee') step.notes!,
     ];
     final done = _done.contains(index);

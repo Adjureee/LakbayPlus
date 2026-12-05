@@ -1,16 +1,23 @@
 import '../core/day_labels.dart';
+import '../core/lakbay_motion.dart';
 import '../core/trip_status.dart';
 import 'package:flutter/material.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import '../widgets/explore/destination_overview_sheet.dart';
 import '../widgets/lakbay_image.dart';
 import 'trip_detail_screen.dart';
 
 class MyTripsScreen extends StatefulWidget {
   final TravelRepository repo;
+  final int initialTab;
 
-  const MyTripsScreen({super.key, required this.repo});
+  const MyTripsScreen({
+    super.key,
+    required this.repo,
+    this.initialTab = 0,
+  });
 
   @override
   State<MyTripsScreen> createState() => _MyTripsScreenState();
@@ -18,8 +25,15 @@ class MyTripsScreen extends StatefulWidget {
 
 class _MyTripsScreenState extends State<MyTripsScreen> {
   final TextEditingController _searchController = TextEditingController();
+  late int _activeTab;
   String _selectedFilter = 'All';
   bool _sortAlphabetical = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeTab = widget.initialTab.clamp(0, 1);
+  }
 
   @override
   void dispose() {
@@ -266,40 +280,51 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final query = _searchController.text.trim().toLowerCase();
-    final allTrips = widget.repo.savedTrips;
+    return ListenableBuilder(
+      listenable: widget.repo,
+      builder: (context, _) {
+        final query = _searchController.text.trim().toLowerCase();
+        final allTrips = widget.repo.savedTrips;
+        final allSavedPlaces = widget.repo.savedPlaces;
+        final filteredSavedPlaces = allSavedPlaces.where((p) {
+          if (query.isEmpty) return true;
+          return p.title.toLowerCase().contains(query) ||
+              p.municipalityLabel.toLowerCase().contains(query) ||
+              (p.tag ?? '').toLowerCase().contains(query);
+        }).toList();
 
-    final filtered = allTrips.where((t) {
-      if (query.isNotEmpty &&
-          !t.title.toLowerCase().contains(query) &&
-          !t.destination.toLowerCase().contains(query)) {
-        return false;
-      }
-      switch (_selectedFilter) {
-        case 'Past':
-          return TripStatus.bucketOf(t) == TripBucket.past;
-        case 'Upcoming':
-          return TripStatus.bucketOf(t) == TripBucket.upcoming;
-        case 'Planning':
-          return TripStatus.bucketOf(t) == TripBucket.planning;
-      }
-      return true;
-    }).toList();
+        final filtered = allTrips.where((t) {
+          if (query.isNotEmpty &&
+              !t.title.toLowerCase().contains(query) &&
+              !t.destination.toLowerCase().contains(query)) {
+            return false;
+          }
+          switch (_selectedFilter) {
+            case 'Past':
+              return TripStatus.bucketOf(t) == TripBucket.past;
+            case 'Upcoming':
+              return TripStatus.bucketOf(t) == TripBucket.upcoming;
+            case 'Planning':
+              return TripStatus.bucketOf(t) == TripBucket.planning;
+          }
+          return true;
+        }).toList();
 
-    if (_sortAlphabetical) {
-      filtered.sort((a, b) => a.title.compareTo(b.title));
-    }
+        if (_sortAlphabetical) {
+          filtered.sort((a, b) => a.title.compareTo(b.title));
+          filteredSavedPlaces.sort((a, b) => a.title.compareTo(b.title));
+        }
 
-    // The featured trip is the one under way, else the soonest to start, else the newest plan.
-    final heroTrip = TripStatus.featured(allTrips);
-    final showHero =
-        _selectedFilter == 'All' && heroTrip != null && query.isEmpty;
-    // The featured trip is not repeated in the list below it.
-    final listTrips = showHero
-        ? filtered.where((t) => t.id != heroTrip.id).toList()
-        : filtered;
+        // The featured trip is the one under way, else the soonest to start, else the newest plan.
+        final heroTrip = TripStatus.featured(allTrips);
+        final showHero =
+            _selectedFilter == 'All' && heroTrip != null && query.isEmpty;
+        // The featured trip is not repeated in the list below it.
+        final listTrips = showHero
+            ? filtered.where((t) => t.id != heroTrip.id).toList()
+            : filtered;
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: LakbayColors.canvasBg,
       body: SafeArea(
         child: ListView(
@@ -308,10 +333,20 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
             // Editorial header
             Row(
               children: [
-                const Expanded(
+                if (Navigator.canPop(context)) ...[
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.chevron_left_rounded,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
                   child: Text(
-                    'My Trips',
-                    style: TextStyle(
+                    _activeTab == 0 ? 'My Trips' : 'Saved Places',
+                    style: const TextStyle(
                       fontFamily: 'FigGrotesk',
                       fontSize: 26,
                       fontWeight: FontWeight.w800,
@@ -345,7 +380,38 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            // Search Trips
+            // Trips | Saved Places segmented switcher
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: LakbayColors.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildSegmentTabButton(
+                      key: const ValueKey('my-trips-tab-btn'),
+                      label: 'Trips (${allTrips.length})',
+                      selected: _activeTab == 0,
+                      onTap: () => setState(() => _activeTab = 0),
+                    ),
+                  ),
+                  Expanded(
+                    child: _buildSegmentTabButton(
+                      key: const ValueKey('saved-places-tab-btn'),
+                      label: 'Saved Places (${allSavedPlaces.length})',
+                      selected: _activeTab == 1,
+                      onTap: () => setState(() => _activeTab = 1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Search Trips / Saved Places
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
@@ -356,12 +422,14 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
               child: TextField(
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  icon: Icon(
+                decoration: InputDecoration(
+                  icon: const Icon(
                     Icons.search_rounded,
                     color: LakbayColors.textSecondary,
                   ),
-                  hintText: 'Search Trips...',
+                  hintText: _activeTab == 0
+                      ? 'Search Trips...'
+                      : 'Search Saved Places...',
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
@@ -431,13 +499,28 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
 
             const SizedBox(height: 16),
 
+            AnimatedSwitcher(
+              duration: LakbayMotion.of(context, LakbayMotion.standard),
+              child: _activeTab == 1
+                  ? KeyedSubtree(
+                      key: const ValueKey('saved-places-body'),
+                      child: _buildSavedPlacesSection(
+                        filteredSavedPlaces,
+                        query: query,
+                      ),
+                    )
+                  : Column(
+                      key: const ValueKey('trips-list-body'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
             // Featured "Starts tomorrow" Hero Card (Image 7)
             if (showHero) ...[
-              GestureDetector(
+              LakbayTapScale(
+                child: GestureDetector(
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        TripDetailScreen(repo: widget.repo, trip: heroTrip),
+                  LakbayMotion.route(
+                    TripDetailScreen(repo: widget.repo, trip: heroTrip),
+                    context: context,
                   ),
                 ),
                 child: Container(
@@ -593,6 +676,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                   ),
                 ),
               ),
+              ),
               const SizedBox(height: 16),
             ],
 
@@ -607,6 +691,9 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                         for (final f in ['All', 'Upcoming', 'Planning', 'Past']) ...[
                           ChoiceChip(
                             label: Text(f),
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            labelPadding:
+                                const EdgeInsets.symmetric(horizontal: 6),
                             selected: _selectedFilter == f,
                             onSelected: (_) =>
                                 setState(() => _selectedFilter = f),
@@ -619,7 +706,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                   ? Colors.white
                                   : LakbayColors.tealDeep,
                               fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                              fontSize: 12,
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(22),
@@ -628,7 +715,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 4),
                         ],
                       ],
                     ),
@@ -705,48 +792,294 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                 ),
               )
             else
-              for (final trip in listTrips)
-                Dismissible(
-                  key: ValueKey('trip-dismiss-${trip.id}'),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    alignment: Alignment.centerRight,
-                    decoration: BoxDecoration(
-                      color: Colors.red.shade600,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.delete_outline_rounded, color: Colors.white),
-                        SizedBox(width: 6),
-                        Text(
-                          'Remove',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
+              for (var i = 0; i < listTrips.length; i++)
+                Builder(
+                  builder: (_) {
+                    final trip = listTrips[i];
+                    return LakbayEntrance(
+                      child: Dismissible(
+                        key: ValueKey('trip-dismiss-${trip.id}'),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          alignment: Alignment.centerRight,
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade600,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                'Remove',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        confirmDismiss: (_) => _confirmAndDeleteTrip(trip),
+                        child: LakbayTapScale(
+                          child: _TripListTile(
+                            trip: trip,
+                            repo: widget.repo,
+                            onTap: () => Navigator.of(context).push(
+                              LakbayMotion.route(
+                                TripDetailScreen(repo: widget.repo, trip: trip),
+                                context: context,
+                              ),
+                            ),
+                            onDelete: () => _stageTripRemovalWithUndo(trip),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
                       ],
                     ),
-                  ),
-                  confirmDismiss: (_) => _confirmAndDeleteTrip(trip),
-                  child: _TripListTile(
-                    trip: trip,
-                    repo: widget.repo,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            TripDetailScreen(repo: widget.repo, trip: trip),
-                      ),
-                    ),
-                    onDelete: () => _stageTripRemovalWithUndo(trip),
-                  ),
-                ),
+            ),
           ],
         ),
       ),
+    );
+      },
+    );
+  }
+
+  Widget _buildSegmentTabButton({
+    Key? key,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      key: key,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: LakbayMotion.of(context, LakbayMotion.quick),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected ? LakbayColors.tealDeep : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : LakbayColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSavedPlacesSection(
+    List<ExploreTrip> places, {
+    required String query,
+  }) {
+    if (places.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: LakbayColors.cardBorder),
+        ),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.favorite_border_rounded,
+              size: 40,
+              color: LakbayColors.cocoaOrange,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              query.isEmpty
+                  ? 'No saved places yet'
+                  : 'No saved places match "$query"',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Tap the heart icon on any place in Discover to keep it handy here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: LakbayColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () {
+                if (Navigator.canPop(context)) Navigator.of(context).pop();
+                widget.repo.setActiveNavIndex(1);
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: LakbayColors.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(140, 48),
+              ),
+              icon: const Icon(Icons.explore_outlined, size: 18),
+              label: const Text('Browse Discover'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        for (var i = 0; i < places.length; i++)
+          Builder(
+            builder: (_) {
+              final place = places[i];
+              final inTray = widget.repo.isInTripBuilder(place.id);
+              final feeText = (place.estimatedCostPhp ?? 0) > 0
+                  ? widget.repo.formatCurrencyAmount(place.estimatedCostPhp!)
+                  : ((place.entranceFee ?? '').trim().isNotEmpty
+                      ? place.entranceFee!
+                      : null);
+              final meta = [
+                place.municipalityLabel,
+                if (place.typicalVisitLabel != null) place.typicalVisitLabel!,
+                ?feeText,
+              ].join(' · ');
+
+              return LakbayEntrance(
+                child: LakbayTapScale(
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: LakbayColors.cardBorder),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => showDestinationOverviewSheet(
+                        context,
+                        place: place,
+                        repo: widget.repo,
+                        onAddToTrip: () {
+                          widget.repo.toggleTripBuilderStop(place);
+                          ScaffoldMessenger.of(context)
+                            ..clearSnackBars()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  widget.repo.isInTripBuilder(place.id)
+                                      ? 'Added "${place.title}" to Trip Builder.'
+                                      : 'Removed "${place.title}" from Trip Builder.',
+                                ),
+                              ),
+                            );
+                        },
+                        onPlanWithAi: () {
+                          widget.repo.planInChat(
+                            'Help me plan a Davao Region trip including ${place.title}.',
+                          );
+                          if (Navigator.canPop(context)) {
+                            Navigator.of(context).pop();
+                          }
+                          widget.repo.setActiveNavIndex(2);
+                        },
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: LakbayNetworkOrAssetImage(
+                                networkUrl: place.hasRemoteThumbnail
+                                    ? place.thumbnailUrl
+                                    : null,
+                                assetPath: place.localAssetPath,
+                                category: place.tag,
+                                width: 58,
+                                height: 58,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    place.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'FigGrotesk',
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                      color: LakbayColors.tealDeep,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    meta,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: LakbayColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip:
+                                  inTray ? 'In Trip Builder' : 'Add to Trip Builder',
+                              onPressed: () {
+                                widget.repo.toggleTripBuilderStop(place);
+                              },
+                              icon: Icon(
+                                inTray
+                                    ? Icons.check_circle_rounded
+                                    : Icons.add_circle_outline_rounded,
+                                color: inTray
+                                    ? LakbayColors.primary
+                                    : LakbayColors.tealDeep,
+                              ),
+                            ),
+                            IconButton(
+                              key: ValueKey('saved-place-heart-${place.id}'),
+                              tooltip: 'Remove from Saved Places',
+                              onPressed: () =>
+                                  widget.repo.toggleBucketListTrip(place.id),
+                              icon: const Icon(
+                                Icons.favorite_rounded,
+                                color: LakbayColors.cocoaOrange,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 

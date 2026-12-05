@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../core/lakbay_motion.dart';
 import '../core/plain_words.dart';
 import '../models/travel_models.dart';
 import '../services/mapbox_service.dart';
@@ -29,6 +30,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   static const List<String> _filters = [
     'All',
+    'Top 5 for you',
     'Saved',
     'Davao City',
     'Samal',
@@ -39,6 +41,40 @@ class _ExploreScreenState extends State<ExploreScreen> {
     'Davao Occidental',
     'City Guides',
   ];
+
+  List<int> _serverTop5DestIds = const [];
+  bool _loadingTop5 = false;
+
+  Future<void> _ensureServerTop5Loaded() async {
+    if (_loadingTop5 ||
+        _serverTop5DestIds.isNotEmpty ||
+        !widget.repo.isSignedIn ||
+        widget.repo.authSession == null ||
+        !widget.repo.apiCatalog.isConfigured) {
+      return;
+    }
+    _loadingTop5 = true;
+    try {
+      final res = await widget.repo.apiCatalog.fetchTopPlaces(
+        widget.repo.authSession!.accessToken,
+        interests: widget.repo.selectedVibes.toList(),
+        originLat: widget.repo.originLat,
+        originLng: widget.repo.originLng,
+        travelMode: widget.repo.preferredTravelMode,
+        limit: 5,
+      );
+      if (!mounted) return;
+      if (res != null && res.items.isNotEmpty) {
+        setState(() {
+          _serverTop5DestIds = [
+            for (final item in res.items) item.destinationId,
+          ];
+        });
+      }
+    } finally {
+      _loadingTop5 = false;
+    }
+  }
 
   void _toggleBucketListWithFeedback(ExploreTrip trip) {
     widget.repo.toggleBucketListTrip(trip.id);
@@ -52,8 +88,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
           backgroundColor: LakbayColors.tealDeep,
           content: Text(
             saved
-                ? 'Saved "${trip.title}" to Bucket List'
-                : 'Removed "${trip.title}" from Bucket List',
+                ? 'Saved "${trip.title}" to Saved destinations'
+                : 'Removed "${trip.title}" from Saved destinations',
           ),
           action: saved && _selectedFilter != 'Saved'
               ? SnackBarAction(
@@ -274,6 +310,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ),
                       onSelected: (_) {
                         setState(() => _selectedFilter = f);
+                        if (f == 'Top 5 for you') {
+                          unawaited(_ensureServerTop5Loaded());
+                        }
                         Navigator.of(ctx).pop();
                       },
                     ),
@@ -485,6 +524,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
       trip.hasRemoteThumbnail || trip.localAssetPath.trim().isNotEmpty;
 
   List<ExploreTrip> _filteredMapTrips() {
+    if (_selectedFilter == 'Top 5 for you') {
+      List<ExploreTrip> top5;
+      if (_serverTop5DestIds.isNotEmpty) {
+        final byApiId = {
+          for (final t in widget.repo.allTrips)
+            if (t.apiDestinationId != null) t.apiDestinationId!: t,
+        };
+        final ranked = [
+          for (final id in _serverTop5DestIds)
+            if (byApiId.containsKey(id)) byApiId[id]!,
+        ];
+        top5 = ranked.isNotEmpty ? ranked : widget.repo.localTop5ExploreTrips();
+      } else {
+        top5 = widget.repo.localTop5ExploreTrips();
+      }
+      if (_searchQuery.isEmpty) return top5;
+      final q = _searchQuery.toLowerCase();
+      return top5
+          .where(
+            (t) =>
+                t.title.toLowerCase().contains(q) ||
+                t.regionName.toLowerCase().contains(q),
+          )
+          .toList();
+    }
     final filtered = widget.repo.allTrips.where((t) {
       if (_searchQuery.isNotEmpty &&
           !t.title.toLowerCase().contains(_searchQuery.toLowerCase()) &&
@@ -733,8 +797,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              onSelected: (_) =>
-                                  setState(() => _selectedFilter = f),
+                              onSelected: (_) {
+                                setState(() => _selectedFilter = f);
+                                if (f == 'Top 5 for you') {
+                                  unawaited(_ensureServerTop5Loaded());
+                                }
+                              },
                             );
                           },
                         ),
@@ -746,10 +814,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
 
             Expanded(
-              child: _isMapView
-                  ? _buildInteractiveMapboxExplorer()
-                  : RefreshIndicator(
-                      onRefresh: _refreshCatalog,
+              child: AnimatedSwitcher(
+                duration: LakbayMotion.of(context, LakbayMotion.standard),
+                child: _isMapView
+                    ? KeyedSubtree(
+                        key: const ValueKey('discover-map'),
+                        child: _buildInteractiveMapboxExplorer(),
+                      )
+                    : RefreshIndicator(
+                        key: const ValueKey('discover-list'),
+                        onRefresh: _refreshCatalog,
                       color: LakbayColors.primary,
                       backgroundColor: Colors.white,
                       displacement: 48,
@@ -797,8 +871,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                   final trip = _filteredMapTrips()[idx];
                                   final inTray =
                                       widget.repo.isInTripBuilder(trip.id);
-                                  return GestureDetector(
-                                    onTap: () => _openExploreTrip(trip),
+                                  final isBucketed =
+                                      widget.repo.isTripInBucketList(trip.id);
+                                  return LakbayTapScale(
+                                    child: GestureDetector(
+                                      onTap: () => _openExploreTrip(trip),
                                     child: Container(
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(20),
@@ -842,32 +919,73 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                             top: 10,
                                             left: 10,
                                             right: 10,
-                                            child: Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 9,
-                                                  vertical: 4,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: LakbayColors.primaryLight,
-                                                  borderRadius:
-                                                      BorderRadius.circular(14),
-                                                ),
-                                                child: Text(
-                                                  _titleCaseTag(trip.tag),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: LakbayColors
-                                                        .primaryDark,
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                Flexible(
+                                                  child: Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 9,
+                                                      vertical: 4,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: LakbayColors
+                                                          .primaryLight,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              14),
+                                                    ),
+                                                    child: Text(
+                                                      _titleCaseTag(trip.tag),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: LakbayColors
+                                                            .primaryDark,
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
+                                                const SizedBox(width: 6),
+                                                Material(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.42),
+                                                  shape: const CircleBorder(),
+                                                  clipBehavior: Clip.antiAlias,
+                                                  child: InkWell(
+                                                    key: ValueKey(
+                                                      'discover-grid-heart-${trip.id}',
+                                                    ),
+                                                    onTap: () =>
+                                                        _toggleBucketListWithFeedback(
+                                                            trip),
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                              6),
+                                                      child: Icon(
+                                                        isBucketed
+                                                            ? Icons
+                                                                .favorite_rounded
+                                                            : Icons
+                                                                .favorite_border_rounded,
+                                                        size: 16,
+                                                        color: isBucketed
+                                                            ? LakbayColors
+                                                                .cocoaOrange
+                                                            : Colors.white,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                           Positioned(
@@ -991,9 +1109,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                         ],
                                       ),
                                     ),
+                                    ),
                                   );
                                 },
-                                childCount: _filteredMapTrips().take(6).length,
+                                childCount: (_selectedFilter == 'Saved' ||
+                                        _selectedFilter == 'Top 5 for you')
+                                    ? _filteredMapTrips().length
+                                    : _filteredMapTrips().take(6).length,
                               ),
                             ),
                           ),
@@ -1045,6 +1167,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ],
                     ),
                     ),
+              ),
             ),
           ],
         ),
@@ -1217,10 +1340,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
       selectedPlace: _selectedMapTrip,
       onSelectPlace: (place) => setState(() => _selectedMapTrip = place),
       onOpenPlace: _openExploreTrip,
+      onToggleSavePlace: _toggleBucketListWithFeedback,
+      showTop5Active: _selectedFilter == 'Top 5 for you',
+      onToggleTop5: () {
+        final next =
+            _selectedFilter == 'Top 5 for you' ? 'All' : 'Top 5 for you';
+        setState(() {
+          _selectedFilter = next;
+          _selectedMapTrip = null;
+        });
+        if (next == 'Top 5 for you') {
+          unawaited(_ensureServerTop5Loaded());
+        }
+      },
+      savedOnlyActive: _selectedFilter == 'Saved',
+      onToggleSavedOnly: () {
+        setState(() {
+          _selectedFilter = _selectedFilter == 'Saved' ? 'All' : 'Saved';
+          _selectedMapTrip = null;
+        });
+      },
     );
   }
 
   bool _matchesSectionFilter(DiscoverySection section) {
+    if (_selectedFilter == 'Top 5 for you') return false;
     if (_selectedFilter == 'All') return true;
     if (_selectedFilter == 'Saved') {
       return widget.repo
@@ -1657,8 +1801,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
               right: 10,
               child: IconButton.filled(
                 tooltip: isBucketed
-                    ? 'Remove from Bucket List'
-                    : 'Save to Bucket List',
+                    ? 'Remove from Saved destinations'
+                    : 'Save to Saved destinations',
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.black.withValues(alpha: 0.35),
                 ),
@@ -1789,9 +1933,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
               itemBuilder: (context, index) {
                 final trip = trips[index];
                 final isBucketed = widget.repo.isTripInBucketList(trip.id);
-                return InkWell(
-                  onTap: () => _openExploreTrip(trip),
-                  borderRadius: BorderRadius.circular(20),
+                return LakbayTapScale(
+                  child: InkWell(
+                    onTap: () => _openExploreTrip(trip),
+                    borderRadius: BorderRadius.circular(20),
                   child: Container(
                     width: 210,
                     decoration: BoxDecoration(
@@ -1873,8 +2018,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                     const SizedBox(width: 2),
                                     IconButton(
                                       tooltip: isBucketed
-                                          ? 'Remove from Bucket List'
-                                          : 'Save to Bucket List',
+                                          ? 'Remove from Saved destinations'
+                                          : 'Save to Saved destinations',
                                       onPressed: () =>
                                           _toggleBucketListWithFeedback(trip),
                                       icon: Icon(
@@ -1991,7 +2136,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ],
                     ),
                   ),
-                );
+                ),
+              );
               },
             ),
           ),
@@ -2215,7 +2361,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Save to Bucket List',
+                          tooltip: 'Save to Saved destinations',
                           onPressed: () {
                             widget.repo.toggleBucketListCity(city.city);
                             setState(() {});
@@ -2386,7 +2532,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Save to Bucket List',
+                        tooltip: 'Save to Saved destinations',
                         visualDensity: VisualDensity.compact,
                         onPressed: () {
                           widget.repo.toggleBucketListCity(cityName);
@@ -2485,30 +2631,70 @@ class _ExploreScreenState extends State<ExploreScreen> {
         return StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             Future<void> runMatch() async {
-              if (!repo.isSignedIn || repo.authSession == null) {
-                setSheetState(() => message =
-                    'Sign in to get matches ranked for you.');
+              if (!repo.isSignedIn ||
+                  repo.authSession == null ||
+                  !repo.apiCatalog.isConfigured) {
+                final localItems = repo.computeGuestTop5Places(
+                  interests: selected,
+                  budgetPhp: double.tryParse(budgetCtrl.text.trim()),
+                  limit: 5,
+                );
+                if (!sheetCtx.mounted) return;
+                setSheetState(() {
+                  loading = false;
+                  result = TopPlacesResult(
+                    method: 'simple_additive_weighting',
+                    items: localItems,
+                  );
+                  message = localItems.isEmpty
+                      ? 'Catalog places are still loading. Try again in a moment.'
+                      : 'Ranked locally from verified catalog data & your vibes (sign in for live route scoring).';
+                });
                 return;
               }
               setSheetState(() {
                 loading = true;
                 message = null;
               });
+              final budgetVal = double.tryParse(budgetCtrl.text.trim());
               final live = await repo.apiCatalog.fetchTopPlaces(
                 repo.authSession!.accessToken,
                 interests: selected.toList(),
                 travelMode: repo.preferredTravelMode,
                 // Empty means no budget limit; no amount is assumed.
-                totalBudgetPhp: double.tryParse(budgetCtrl.text.trim()),
-                originLat: repo.userLat,
-                originLng: repo.userLng,
+                totalBudgetPhp: budgetVal,
+                originLat: repo.originLat,
+                originLng: repo.originLng,
               );
+              if (live != null && live.items.isNotEmpty && mounted) {
+                setState(() {
+                  _serverTop5DestIds = [
+                    for (final item in live.items) item.destinationId,
+                  ];
+                });
+              }
               if (!sheetCtx.mounted) return;
+              if (live == null) {
+                final fallback = repo.computeGuestTop5Places(
+                  interests: selected,
+                  budgetPhp: budgetVal,
+                  limit: 5,
+                );
+                setSheetState(() {
+                  loading = false;
+                  result = TopPlacesResult(
+                    method: 'simple_additive_weighting',
+                    items: fallback,
+                  );
+                  message = fallback.isEmpty
+                      ? "Lakbay couldn't rank places right now. Please try again."
+                      : 'Showing offline Top 5 match from cached places while server is busy.';
+                });
+                return;
+              }
               setSheetState(() {
                 result = live;
-                message = live == null
-                    ? "Lakbay couldn't rank places right now. Please try again."
-                    : null;
+                message = null;
                 loading = false;
               });
             }

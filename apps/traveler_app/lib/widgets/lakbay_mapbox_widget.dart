@@ -108,6 +108,7 @@ class LakbayMapboxMap extends StatefulWidget {
   final bool clampToDavao;
   final double borderRadius;
   final double controlsBottomOffset;
+  final double? legendBottomOffset;
   final int? focusedDayNumber;
   final bool showLegend;
   final EdgeInsets boundsPadding;
@@ -149,6 +150,7 @@ class LakbayMapboxMap extends StatefulWidget {
     this.clampToDavao = false,
     this.borderRadius = 20,
     this.controlsBottomOffset = 36,
+    this.legendBottomOffset,
     this.focusedDayNumber,
     this.showLegend = false,
     this.boundsPadding = const EdgeInsets.fromLTRB(40, 72, 40, 72),
@@ -374,6 +376,14 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     super.didChangeDependencies();
     final disableSystemAnim = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final disableAnim = disableSystemAnim || !widget.animateRoute;
+    if (disableSystemAnim) {
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+        _pulseController.value = 0.0;
+      }
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat();
+    }
     if (!_trailInitializedDeps) {
       _trailInitializedDeps = true;
       _trailController.updateTrail(
@@ -1314,9 +1324,10 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                   Positioned(
                     left: 12,
                     right: widget.showControls ? 68 : 12,
-                    bottom: widget.showControls
-                        ? widget.controlsBottomOffset + 4
-                        : 32,
+                    bottom: widget.legendBottomOffset ??
+                        (widget.showControls
+                            ? widget.controlsBottomOffset + 4
+                            : 32),
                     child: IgnorePointer(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2259,7 +2270,9 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
             ),
           AnimatedScale(
             scale: isSelected ? 1.16 : 1.0,
-            duration: const Duration(milliseconds: 220),
+            duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2373,9 +2386,11 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
           icon: widget.followUser
               ? Icons.navigation_rounded
               : (hasLive ? Icons.my_location_rounded : Icons.location_searching_rounded),
-          tooltip: widget.followUser
-              ? 'Following your live location'
-              : 'Follow my live location',
+          tooltip: widget.onFollowUserChanged != null
+              ? (widget.followUser
+                  ? 'Following your live location'
+                  : 'Follow my live location')
+              : 'Recenter',
           activeColor: widget.followUser ? const Color(0xFF1A73E8) : null,
           onTap: () {
             if (widget.onFollowUserChanged != null && hasLive) {

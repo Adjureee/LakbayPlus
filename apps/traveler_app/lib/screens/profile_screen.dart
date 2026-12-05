@@ -1,4 +1,5 @@
 import '../core/day_labels.dart';
+import '../core/lakbay_motion.dart';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +10,7 @@ import '../theme/lakbay_theme.dart';
 import '../widgets/lakbay_image.dart';
 import '../widgets/user_avatar.dart';
 import 'auth_screen.dart';
+import 'my_trips_screen.dart';
 import 'settings_screen.dart';
 import 'trip_detail_screen.dart';
 
@@ -19,14 +21,17 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final profile = repo.profile;
-    final trips = repo.savedTrips;
-    final previewTrips = trips.take(2).toList();
-    final coverAsset = trips.isNotEmpty && trips.first.heroAsset.isNotEmpty
-        ? trips.first.heroAsset
-        : 'assets/home_backdrops/01-samal-island.jpg';
+    return ListenableBuilder(
+      listenable: repo,
+      builder: (context, _) {
+        final profile = repo.profile;
+        final trips = repo.savedTrips;
+        final previewTrips = trips.take(2).toList();
+        final coverAsset = trips.isNotEmpty && trips.first.heroAsset.isNotEmpty
+            ? trips.first.heroAsset
+            : 'assets/home_backdrops/01-samal-island.jpg';
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: LakbayColors.canvasBg,
       body: SafeArea(
         child: ListView(
@@ -299,11 +304,25 @@ class ProfileScreen extends StatelessWidget {
               _ProfileTripTile(
                 trip: trip,
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => TripDetailScreen(repo: repo, trip: trip),
+                  LakbayMotion.route(
+                    TripDetailScreen(repo: repo, trip: trip),
+                    context: context,
                   ),
                 ),
               ),
+
+            const SizedBox(height: 10),
+            _SettingsRowCard(
+              icon: Icons.favorite_outline_rounded,
+              title: 'Saved places',
+              trailingText: '${repo.savedPlacesCount}',
+              onTap: () => Navigator.of(context).push(
+                LakbayMotion.route(
+                  MyTripsScreen(repo: repo, initialTab: 1),
+                  context: context,
+                ),
+              ),
+            ),
 
             // Signed-in travelers log out from Settings. Guests keep one way in.
             if (!repo.isSignedIn) ...[
@@ -342,12 +361,17 @@ class ProfileScreen extends StatelessWidget {
               icon: Icons.settings_outlined,
               title: 'Settings',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => SettingsScreen(repo: repo)),
+                LakbayMotion.route(
+                  SettingsScreen(repo: repo),
+                  context: context,
+                ),
               ),
             ),
           ],
         ),
       ),
+    );
+      },
     );
   }
 

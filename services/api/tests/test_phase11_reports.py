@@ -387,3 +387,73 @@ def test_outsider_and_removed_member_cannot_access_reports(client) -> None:
     assert remove_response.status_code == 200
     assert removed_response.status_code == 404
     assert removed_response.json()["error"]["code"] == "trip_not_found"
+
+
+def test_pdf_expense_section_renders_clear_settle_up_labels(client) -> None:
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Table
+
+    from app.features.reports.pdf import _add_expenses
+    from app.features.reports.schemas import TripReportSummaryResponse
+
+    owner_headers = register_user(client, email="report-settle-owner@example.com")
+    register_user(client, email="report-settle-member@example.com")
+    trip = create_trip(client, owner_headers)
+    summary_settled = client.get(
+        f"/api/v1/trips/{trip['trip_id']}/reports/summary",
+        headers=owner_headers,
+    )
+    assert summary_settled.status_code == 200
+    settled_story: list = []
+    _add_expenses(
+        settled_story,
+        TripReportSummaryResponse.model_validate(summary_settled.json()),
+        getSampleStyleSheet(),
+    )
+    settled_cells = [
+        str(cell)
+        for flowable in settled_story
+        if isinstance(flowable, Table)
+        for row in flowable._cellvalues
+        for cell in row
+    ]
+    assert "Settled" in settled_cells
+
+    member = add_member(
+        client,
+        headers=owner_headers,
+        trip_id=trip["trip_id"],
+        email="report-settle-member@example.com",
+    )
+    create_expense(
+        client,
+        headers=owner_headers,
+        trip_id=trip["trip_id"],
+        paid_by_trip_member_id=member["trip_member_id"],
+    )
+    summary_unsettled = client.get(
+        f"/api/v1/trips/{trip['trip_id']}/reports/summary",
+        headers=owner_headers,
+    )
+    assert summary_unsettled.status_code == 200
+    story: list = []
+    _add_expenses(
+        story,
+        TripReportSummaryResponse.model_validate(summary_unsettled.json()),
+        getSampleStyleSheet(),
+    )
+    cells = [
+        str(cell)
+        for flowable in story
+        if isinstance(flowable, Table)
+        for row in flowable._cellvalues
+        for cell in row
+    ]
+    assert any(cell.startswith("Is owed PHP ") for cell in cells)
+    assert any(cell.startswith("Owes PHP ") for cell in cells)
+    pdf_response = client.get(
+        f"/api/v1/trips/{trip['trip_id']}/reports/pdf",
+        headers=owner_headers,
+    )
+    assert pdf_response.status_code == 200
+    assert pdf_response.content.startswith(b"%PDF")

@@ -248,6 +248,15 @@ class _ItineraryStopCardState extends State<ItineraryStopCard> {
                 ),
               if (widget.stayLengthLabel != null)
                 _MetaPill(text: widget.stayLengthLabel!),
+              if (stop.timeBasis == 'confirmed')
+                const _MetaPill(text: 'Confirmed schedule')
+              else if (stop.timeBasis == 'provisional')
+                const _MetaPill(text: 'Provisional time')
+              else if (stop.timeBasis == 'unknown' ||
+                  stop.time == 'Time unconfirmed')
+                const _MetaPill(text: 'Schedule unconfirmed'),
+              if (stop.legBasis == 'estimated')
+                const _MetaPill(text: 'Est. transit time'),
             ],
           ),
           if (stop.description.trim().isNotEmpty) ...[

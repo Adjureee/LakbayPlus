@@ -1,4 +1,5 @@
 import '../core/day_labels.dart';
+import '../core/lakbay_motion.dart';
 import '../core/trip_share_text.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -51,6 +52,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   late TabController _tabController;
   final Set<int> _collapsedDays = <int>{};
   ItineraryTrip? _liveTrip;
+  int _liveTripGeneration = 0;
   bool _loadingLive = false;
   bool _loadingWeather = false;
   WeatherForecastBundle? _detailedWeather;
@@ -65,7 +67,24 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   int? _focusedDayNumber;
   String? _focusedMarkerId;
 
-  ItineraryTrip get _activeTrip => _liveTrip ?? widget.trip;
+  ItineraryTrip get _activeTrip {
+    final savedMatch = widget.repo.savedTrips
+        .where((t) => t.id == (_liveTrip?.id ?? widget.trip.id))
+        .firstOrNull;
+    return _liveTrip ?? savedMatch ?? widget.trip;
+  }
+
+  @override
+  void didUpdateWidget(covariant TripDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trip.id != widget.trip.id ||
+        oldWidget.trip.daysCount != widget.trip.daysCount) {
+      _liveTrip = null;
+      _liveTripGeneration++;
+      _loadLiveDetails();
+      _loadDetailedWeather();
+    }
+  }
 
   /// The real route for the current mode, from where the traveler is.
   Future<void> _loadRoute() async {
@@ -394,9 +413,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   @override
   void initState() {
     super.initState();
-    // Opens on Overview, where the trip's dates, status and refine choices live;
-    // Day by day is one tap to the left.
-    _tabController = TabController(length: 3, vsync: this, initialIndex: 1);
+    // Opens on Overview first for immediate dates, weather, budget, and route context.
+    _tabController = TabController(length: 3, vsync: this, initialIndex: 0);
     _loadLiveDetails();
     _loadRoute();
     _loadDetailedWeather();
@@ -421,6 +439,40 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     }
   }
 
+  ItineraryTrip _applyWeatherBundleToTrip(
+    ItineraryTrip trip,
+    WeatherForecastBundle res,
+  ) {
+    final start = trip.startDate;
+    var nextDays = trip.days;
+    if (start != null && res.days.isNotEmpty) {
+      nextDays = nextDays.map((d) {
+        final targetDate = DateTime(
+          start.year,
+          start.month,
+          start.day + (d.dayNumber - 1),
+        );
+        final matched = res.days.where((f) => f.date == targetDate).firstOrNull;
+        if (matched == null) return d.copyWith(clearWeather: true);
+        return d.copyWith(
+          tempCelsius: matched.tempAvgC.round(),
+          wmoWeatherCode: matched.wmoCode,
+        );
+      }).toList();
+    }
+    final cur = res.current;
+    final avgLabel = cur != null
+        ? '${formatTemperature(cur.tempC, widget.repo.temperatureUnit)}${cur.condition.isEmpty ? '' : ' • ${cur.condition}'}'
+        : null;
+    return trip.copyWith(
+      avgTemp: trip.avgTemp.trim().isNotEmpty ? null : avgLabel,
+      avgTempC: trip.avgTempC ?? cur?.tempC,
+      weatherCondition: trip.weatherCondition ?? cur?.condition,
+      wmoWeatherCode: trip.wmoWeatherCode ?? cur?.wmoCode,
+      days: nextDays,
+    );
+  }
+
   Future<void> _loadDetailedWeather() async {
     if (_loadingWeather) return;
     setState(() => _loadingWeather = true);
@@ -432,29 +484,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     if (!mounted) return;
     var nextTrip = _activeTrip;
     if (res != null) {
-      final start = nextTrip.startDate;
-      var nextDays = nextTrip.days;
-      if (start != null && res.days.isNotEmpty) {
-        final baseStart = DateTime(start.year, start.month, start.day);
-        nextDays = nextDays.map((d) {
-          final targetDate = baseStart.add(Duration(days: d.dayNumber - 1));
-          final matched = res.days.where((f) => f.date == targetDate).firstOrNull;
-          if (matched == null) return d;
-          return d.copyWith(
-            tempCelsius: matched.tempAvgC.round(),
-            wmoWeatherCode: matched.wmoCode,
-          );
-        }).toList();
-      }
-      final cur = res.current;
-      final avgLabel = cur != null
-          ? '${formatTemperature(cur.tempC, widget.repo.temperatureUnit)}${cur.condition.isEmpty ? '' : ' • ${cur.condition}'}'
-          : null;
-      nextTrip = nextTrip.copyWith(
-        avgTemp: nextTrip.avgTemp.trim().isNotEmpty ? null : avgLabel,
-        wmoWeatherCode: nextTrip.wmoWeatherCode ?? cur?.wmoCode,
-        days: nextDays,
-      );
+      nextTrip = _applyWeatherBundleToTrip(nextTrip, res);
     }
     setState(() {
       _detailedWeather = res;
@@ -466,8 +496,9 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   Future<void> _loadLiveDetails() async {
     if (_loadingLive) return;
     _loadingLive = true;
+    final gen = _liveTripGeneration;
     try {
-      final base = widget.trip;
+      final base = _activeTrip;
       final needsRoute = base.effectiveBackendDestinationIds.isNotEmpty &&
           (base.routeSegments.isEmpty || base.routeDurationMinutes == null);
       final liveFuture = widget.repo.loadLiveDetailsForTrip(base);
@@ -487,6 +518,18 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         );
       }
       if (!mounted) return;
+      // Preserve newer dates/weather if the traveler changed trip dates while awaiting.
+      if (gen != _liveTripGeneration) {
+        enriched = enriched.copyWith(
+          startDate: _activeTrip.startDate,
+          endDate: _activeTrip.endDate,
+          days: _activeTrip.days,
+          avgTemp: _activeTrip.avgTemp,
+          avgTempC: _activeTrip.avgTempC,
+          weatherCondition: _activeTrip.weatherCondition,
+          wmoWeatherCode: _activeTrip.wmoWeatherCode,
+        );
+      }
       setState(() {
         _liveTrip = enriched;
         if (road != null) _route = road;
@@ -496,7 +539,11 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         _loadingLive = false;
       });
     } catch (_) {
-      _loadingLive = false;
+      if (mounted) {
+        setState(() => _loadingLive = false);
+      } else {
+        _loadingLive = false;
+      }
     }
   }
 
@@ -991,70 +1038,66 @@ class _TripDetailScreenState extends State<TripDetailScreen>
 
   @override
   Widget build(BuildContext context) {
-    final trip = _activeTrip;
-    final isSaved = widget.repo.savedTrips.any((t) => t.id == trip.id);
-    final isBucketed = widget.repo.isTripInBucketList(trip.id);
+    return ListenableBuilder(
+      listenable: widget.repo,
+      builder: (context, _) {
+        final trip = _activeTrip;
+        final isSaved = widget.repo.savedTrips.any((t) => t.id == trip.id);
+        final isBucketed = widget.repo.isTripInBucketList(trip.id);
 
-    return Scaffold(
-      backgroundColor: LakbayColors.canvasBg,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isDesktop = constraints.maxWidth >= 960;
-          final nestedScrollView = NestedScrollView(
-            headerSliverBuilder: (context, innerBoxIsScrolled) => [
-              SliverAppBar(
-            expandedHeight: 220,
-            pinned: true,
-            backgroundColor: LakbayColors.tealDeep,
-            foregroundColor: Colors.white,
-            actions: [
-              IconButton(
-                tooltip: 'Share trip',
-                onPressed: () => SharePlus.instance.share(
-                  ShareParams(
-                    text: tripShareText(trip),
-                    subject: trip.title,
-                  ),
-                ),
-                icon: const Icon(Icons.ios_share_rounded, color: Colors.white),
-              ),
-              IconButton(
-                tooltip: 'Open route map',
-                onPressed: _openFullRouteMap,
-                icon: const Icon(Icons.map_rounded, color: Colors.white),
-              ),
-              IconButton(
-                tooltip: 'Save to Bucket List',
-                onPressed: () {
-                  widget.repo.toggleBucketListTrip(trip.id);
-                  setState(() {});
-                },
-                icon: Icon(
-                  isBucketed
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: isBucketed ? LakbayColors.primary : Colors.white,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Save to My Trips',
-                onPressed: () {
-                  widget.repo.saveTripToMyTrips(trip);
-                  setState(() {});
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Saved "${trip.title}" to My Trips!'),
-                      backgroundColor: LakbayColors.tealDeep,
+        return Scaffold(
+          backgroundColor: LakbayColors.canvasBg,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final isDesktop = constraints.maxWidth >= 960;
+              final nestedScrollView = NestedScrollView(
+                headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                  SliverAppBar(
+                expandedHeight: 220,
+                pinned: true,
+                backgroundColor: LakbayColors.tealDeep,
+                foregroundColor: Colors.white,
+                actions: [
+                  IconButton(
+                    tooltip: 'Share trip',
+                    onPressed: () => SharePlus.instance.share(
+                      ShareParams(
+                        text: tripShareText(trip),
+                        subject: trip.title,
+                      ),
                     ),
-                  );
-                },
-                icon: Icon(
-                  isSaved
-                      ? Icons.bookmark_added_rounded
-                      : Icons.bookmark_add_outlined,
-                ),
-              ),
-            ],
+                    icon: const Icon(Icons.ios_share_rounded, color: Colors.white),
+                  ),
+                  IconButton(
+                    tooltip: 'Save to Saved places',
+                    onPressed: () {
+                      widget.repo.toggleBucketListTrip(trip.id);
+                    },
+                    icon: Icon(
+                      isBucketed
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      color: isBucketed ? LakbayColors.primary : Colors.white,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Save to My Trips',
+                    onPressed: () {
+                      widget.repo.saveTripToMyTrips(trip);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Saved "${trip.title}" to My Trips!'),
+                          backgroundColor: LakbayColors.tealDeep,
+                        ),
+                      );
+                    },
+                    icon: Icon(
+                      isSaved
+                          ? Icons.bookmark_added_rounded
+                          : Icons.bookmark_add_outlined,
+                    ),
+                  ),
+                ],
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
@@ -1154,15 +1197,15 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             pinned: true,
             delegate: TripTabsHeader(
               controller: _tabController,
-              labels: const ['Day by day', 'Overview', 'Stays & Transit'],
+              labels: const ['Overview', 'Day by day', 'Stays & Transit'],
             ),
           ),
         ],
             body: TabBarView(
               controller: _tabController,
               children: [
-                _buildDayByDayTab(_activeTrip),
                 _buildOverviewTab(_activeTrip, hideEmbeddedMap: isDesktop),
+                _buildDayByDayTab(_activeTrip),
                 _buildStaysAndFlightsTab(_activeTrip),
               ],
             ),
@@ -1266,6 +1309,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
         ),
       ),
+    );
+      },
     );
   }
 
@@ -1488,8 +1533,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     final use = TripBudgetUse.of(estimatedPhp, budgetPhp);
     String? budgetLabel;
     if (use != null) {
-      final difference = repo.formatPrice(use.differencePhp / repo.phpPerUsd);
-      final budget = repo.formatPrice(budgetPhp! / repo.phpPerUsd);
+      final difference = repo.formatCurrencyAmount(use.differencePhp);
+      final budget = repo.formatCurrencyAmount(budgetPhp!);
       budgetLabel = use.over
           ? '$difference over your $budget budget'
           : '$difference left of your $budget budget';
@@ -1500,7 +1545,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
       travelers: trip.travelerCount,
       estimateLabel: estimatedPhp == null
           ? 'Cost not listed'
-          : 'Est. ${repo.formatPrice(estimatedPhp / repo.phpPerUsd)}',
+          : 'Est. ${repo.formatCurrencyAmount(estimatedPhp)}',
       budget: use,
       budgetLabel: budgetLabel,
       onAskAi: _openRefineSheet,
@@ -1682,8 +1727,9 @@ class _TripDetailScreenState extends State<TripDetailScreen>
               origin: widget.repo.routeOrigin,
               mode: _selectedTravelMode,
             );
+            final avgTempLabel = trip.formattedAvgTemp(widget.repo.temperatureUnit);
             final chips = <Widget>[
-              if (trip.avgTemp.trim().isNotEmpty)
+              if (avgTempLabel.trim().isNotEmpty)
                 _buildInfoChip(
                   iconWidget: trip.wmoWeatherCode == null
                       ? const Icon(Icons.wb_sunny_rounded,
@@ -1698,7 +1744,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                               size: 20),
                         ),
                   label: 'Weather now',
-                  value: trip.avgTemp,
+                  value: avgTempLabel,
                 ),
               if (trip.bestMonths.trim().isNotEmpty)
                 _buildInfoChip(
@@ -1846,35 +1892,15 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         ],
         const SizedBox(height: 12),
 
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Animated Route',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'FigGrotesk',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 18,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              onPressed: _openFullRouteMap,
-              style: FilledButton.styleFrom(
-                backgroundColor: LakbayColors.primaryLight,
-                foregroundColor: LakbayColors.primaryDark,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-              ),
-              icon: const Icon(Icons.play_arrow_rounded, size: 18),
-              label: const Text('Play Tour'),
-            ),
-          ],
+        const Text(
+          'Route Preview',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: 'FigGrotesk',
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
+          ),
         ),
         const SizedBox(height: 10),
         Wrap(
@@ -2209,6 +2235,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           locationLabel: trip.destination,
           forecast: _detailedWeather,
           temperatureUnit: widget.repo.temperatureUnit,
+          tripStartDate: trip.startDate,
+          tripEndDate: trip.endDate,
           loading: _loadingWeather,
           requiresSignIn: false,
           onRetry: _loadDetailedWeather,
@@ -2409,12 +2437,24 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
         );
         if (picked == null || !mounted) return;
-        final updated = await widget.repo.setTripStartDate(
+        _liveTripGeneration++;
+        setState(() => _loadingWeather = true);
+        var updated = await widget.repo.setTripStartDate(
           _activeTrip,
           picked.start,
         );
+        updated = updated.copyWith(endDate: picked.end);
+        if (_detailedWeather != null) {
+          updated = _applyWeatherBundleToTrip(updated, _detailedWeather!);
+        }
         if (mounted) {
-          setState(() => _liveTrip = updated.copyWith(endDate: picked.end));
+          setState(() {
+            _liveTrip = updated;
+            _loadingWeather = false;
+          });
+          if (_detailedWeather == null) {
+            _loadDetailedWeather();
+          }
         }
       },
       borderRadius: BorderRadius.circular(16),
@@ -2694,8 +2734,13 @@ class _TripDetailScreenState extends State<TripDetailScreen>
   Widget _buildForecastNote(ItineraryTrip trip) {
     final start = trip.startDate;
     final hasDayWeather = trip.days.any((d) => d.wmoWeatherCode != null);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final isOutsideForecastWindow = start != null &&
-        start.difference(DateTime.now()).inDays >= 16 &&
+        DateTime(start.year, start.month, start.day)
+                .difference(today)
+                .inDays >=
+            16 &&
         !hasDayWeather;
 
     Future<void> pickStartDate() async {
@@ -2707,8 +2752,21 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         lastDate: now.add(const Duration(days: 730)),
       );
       if (picked == null || !mounted) return;
-      final updated = await widget.repo.setTripStartDate(_activeTrip, picked);
-      if (mounted) setState(() => _liveTrip = updated);
+      _liveTripGeneration++;
+      setState(() => _loadingWeather = true);
+      var updated = await widget.repo.setTripStartDate(_activeTrip, picked);
+      if (_detailedWeather != null) {
+        updated = _applyWeatherBundleToTrip(updated, _detailedWeather!);
+      }
+      if (mounted) {
+        setState(() {
+          _liveTrip = updated;
+          _loadingWeather = false;
+        });
+        if (_detailedWeather == null) {
+          _loadDetailedWeather();
+        }
+      }
     }
 
     return Column(
@@ -2875,67 +2933,67 @@ class _TripDetailScreenState extends State<TripDetailScreen>
             ),
           ],
         ),
-        if (!collapsed)
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (day.totalHours != null && !day.isContinuationDay)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (day.totalHours != null && !day.isContinuationDay)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: day.overloadWarning != null
+                      ? Colors.amber.shade100
+                      : LakbayColors.canvasBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${day.totalHours!.toStringAsFixed(1)} h',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
                     color: day.overloadWarning != null
-                        ? Colors.amber.shade100
-                        : LakbayColors.canvasBg,
-                    borderRadius: BorderRadius.circular(8),
+                        ? Colors.deepOrange
+                        : LakbayColors.tealDeep,
                   ),
-                  child: Text(
-                    '${day.totalHours!.toStringAsFixed(1)} h',
-                    style: TextStyle(
-                      fontSize: 11,
+                ),
+              ),
+            if (day.wmoWeatherCode != null && day.tempCelsius != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(
+                    'assets/png/weather/${day.wmoWeatherCode}.png',
+                    width: 22,
+                    height: 22,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    formatTemperature(day.tempCelsius, widget.repo.temperatureUnit),
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
                       fontWeight: FontWeight.w700,
-                      color: day.overloadWarning != null
-                          ? Colors.deepOrange
-                          : LakbayColors.tealDeep,
+                      fontSize: 12.5,
+                      color: LakbayColors.tealDeep,
                     ),
                   ),
+                ],
+              ),
+            if (!collapsed && _activeTrip.backendTripId != null && index == 0)
+              IconButton(
+                tooltip: 'Timeline revision history',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => TripTimelineDrawer.show(
+                  context,
+                  repo: widget.repo,
+                  backendTripId: _activeTrip.backendTripId!,
+                  onRestored: _loadLiveDetails,
                 ),
-              if (day.wmoWeatherCode != null && day.tempCelsius != null)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset(
-                      'assets/png/weather/${day.wmoWeatherCode}.png',
-                      width: 22,
-                      height: 22,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      formatTemperature(day.tempCelsius, widget.repo.temperatureUnit),
-                      style: const TextStyle(
-                        fontFamily: 'FigGrotesk',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12.5,
-                        color: LakbayColors.tealDeep,
-                      ),
-                    ),
-                  ],
-                ),
-              if (_activeTrip.backendTripId != null && index == 0)
-                IconButton(
-                  tooltip: 'Timeline revision history',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => TripTimelineDrawer.show(
-                    context,
-                    repo: widget.repo,
-                    backendTripId: _activeTrip.backendTripId!,
-                    onRestored: _loadLiveDetails,
-                  ),
-                  icon: const Icon(Icons.history_rounded,
-                      color: LakbayColors.tealDeep, size: 20),
-                ),
+                icon: const Icon(Icons.history_rounded,
+                    color: LakbayColors.tealDeep, size: 20),
+              ),
+            if (!collapsed)
               IconButton(
                 tooltip: 'See this day on the map',
                 visualDensity: VisualDensity.compact,
@@ -2943,8 +3001,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 icon: const Icon(Icons.map_outlined,
                     color: LakbayColors.tealAccent, size: 20),
               ),
-            ],
-          ),
+          ],
+        ),
       ],
     );
   }
@@ -3035,9 +3093,11 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   ],
                 ),
               ),
-            Container(
-              margin: const EdgeInsets.only(bottom: 18),
-              padding: const EdgeInsets.all(16),
+            LakbayEntrance(
+              key: ValueKey('trip-day-entrance-${day.dayNumber}'),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 18),
+                padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
@@ -3278,6 +3338,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   ],
                 ],
               ),
+            ),
             ),
           ],
         );
@@ -3547,7 +3608,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                         h.pricePhp == null
                             ? 'Price not listed'
                             : [
-                                widget.repo.formatPhpAmount(h.pricePhp!),
+                                widget.repo.formatCurrencyAmount(h.pricePhp!),
                                 if ((h.chargingUnitLabel ?? '').trim().isNotEmpty)
                                   h.chargingUnitLabel!.trim(),
                               ].join(' '),
@@ -3662,7 +3723,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    widget.repo.formatPhpAmount(tr.pricePhp),
+                    widget.repo.formatCurrencyAmount(tr.pricePhp),
                     style: const TextStyle(
                       fontFamily: 'FigGrotesk',
                       fontWeight: FontWeight.w700,

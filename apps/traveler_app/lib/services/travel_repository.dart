@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import '../models/commute.dart';
 import '../models/timeline_models.dart';
 import '../models/travel_models.dart';
 import '../models/weather_models.dart';
@@ -360,13 +361,16 @@ class TravelRepository extends ChangeNotifier {
   final Set<String> _bucketListTripIds = {};
   Set<String> get bucketListTripIds => _bucketListTripIds;
 
-  final Set<String> _bucketListCities = {
-    'Island Garden City of Samal (IGaCoS)',
-    'Mati City & Dahican Beach',
-    'Buda (Marilog Pine Highlands)',
-    'Tagum',
-  };
+  final Set<String> _bucketListCities = {};
   Set<String> get bucketListCities => _bucketListCities;
+
+  List<ExploreTrip> get savedPlaces => [
+        for (final exp in _allTrips)
+          if (_bucketListTripIds.contains(exp.id)) exp,
+      ];
+
+  int get savedPlacesCount =>
+      _bucketListTripIds.where((id) => _tripsById.containsKey(id)).length;
 
   // Explore Multi-Stop Trip Builder & Stateful AI Planning
   final List<ExploreTrip> _tripBuilderStops = [];
@@ -410,6 +414,137 @@ class TravelRepository extends ChangeNotifier {
       district: item.district,
       estimatedCostPhp: item.estimatedCost,
     );
+  }
+
+  /// Ranks up to [limit] catalog places locally using Simple Additive Weighting
+  /// over real catalog metadata (selected vibes, budget fit, and proximity) so
+  /// guests and offline travelers still get transparent Top 5 recommendations.
+  List<TopPlaceRecommendation> computeGuestTop5Places({
+    Set<String>? interests,
+    double? budgetPhp,
+    int limit = 5,
+  }) {
+    if (_allTrips.isEmpty || limit <= 0) return const [];
+    final activeVibes = (interests ?? selectedVibes)
+        .map((v) => v.trim().toLowerCase())
+        .where((v) => v.isNotEmpty)
+        .expand((v) => v.split(RegExp(r'[\s_,/&]+')))
+        .where((tok) => tok.length >= 3)
+        .toSet();
+    final baseLat = hasOrigin ? originLat! : MapboxService.davaoCenterLat;
+    final baseLng = hasOrigin ? originLng! : MapboxService.davaoCenterLng;
+
+    final scored = <({ExploreTrip place, double score, List<String> reasons, int tier})>[];
+    for (final p in _allTrips) {
+      final hay = [
+        p.tag ?? '',
+        p.activities ?? '',
+        p.description ?? '',
+        p.title,
+        p.municipalityLabel,
+      ].join(' ').toLowerCase();
+
+      final matchedVibes = <String>[];
+      for (final tok in activeVibes) {
+        if (hay.contains(tok)) matchedVibes.add(tok);
+      }
+
+      final distKm = MapboxService.haversineKm(baseLat, baseLng, p.lat, p.lng);
+      final proximityNorm = (1.0 - (distKm / 120.0)).clamp(0.0, 1.0);
+      final vibeNorm = activeVibes.isEmpty
+          ? 0.5
+          : (matchedVibes.length / activeVibes.length.clamp(1, 3)).clamp(0.0, 1.0);
+
+      final cost = p.estimatedCostPhp;
+      var budgetNorm = 0.65;
+      var budgetExceeded = false;
+      if (budgetPhp != null && budgetPhp > 0 && cost != null) {
+        if (cost <= budgetPhp) {
+          budgetNorm = cost == 0 ? 1.0 : (1.0 - (cost / (budgetPhp * 2))).clamp(0.6, 1.0);
+        } else {
+          budgetExceeded = true;
+          budgetNorm = (1.0 - ((cost - budgetPhp) / budgetPhp)).clamp(0.0, 0.35);
+        }
+      } else if (cost == 0) {
+        budgetNorm = 0.9;
+      }
+
+      var completenessNorm = 0.0;
+      if ((p.description ?? '').trim().isNotEmpty) completenessNorm += 0.35;
+      if ((p.activities ?? '').trim().isNotEmpty) completenessNorm += 0.25;
+      if ((p.howToGetThere ?? '').trim().isNotEmpty ||
+          p.apiDestinationId != null &&
+              (_commuteRoutesByDestId[p.apiDestinationId]?.isNotEmpty ?? false)) {
+        completenessNorm += 0.2;
+      }
+      if (p.hasRemoteThumbnail) completenessNorm += 0.2;
+
+      final totalScore = ((vibeNorm * 0.45) +
+              (budgetNorm * 0.25) +
+              (proximityNorm * 0.20) +
+              (completenessNorm * 0.10)) *
+          100.0;
+
+      final reasons = <String>[
+        if (matchedVibes.isNotEmpty)
+          'Matches ${(p.tag ?? matchedVibes.first).toLowerCase()}',
+        if (cost == 0)
+          'Free entry'
+        else if (budgetPhp != null && budgetPhp > 0 && cost != null && cost <= budgetPhp)
+          'Within your ${formatCurrencyAmount(budgetPhp)} budget'
+        else if (budgetExceeded && cost != null)
+          'Above budget (${formatCurrencyAmount(cost)} est.)',
+        '${distKm.toStringAsFixed(1)} km from ${hasOrigin ? effectiveOriginLabel : "Davao City"}',
+      ];
+
+      scored.add((
+        place: p,
+        score: totalScore,
+        reasons: reasons,
+        tier: budgetExceeded ? 2 : 1,
+      ));
+    }
+
+    scored.sort((a, b) => b.score.compareTo(a.score));
+    final top = scored.take(limit).toList();
+    return [
+      for (var i = 0; i < top.length; i++)
+        TopPlaceRecommendation(
+          rank: i + 1,
+          destinationId: top[i].place.apiDestinationId ?? (900000 + i),
+          name: top[i].place.title,
+          district: top[i].place.municipalityLabel,
+          category: top[i].place.tag,
+          imageUrl: top[i].place.hasRemoteThumbnail ? top[i].place.thumbnailUrl : null,
+          estimatedCost: top[i].place.estimatedCostPhp,
+          score: top[i].score,
+          reasons: top[i].reasons,
+          routeVerified: false,
+          travelMode: preferredTravelMode,
+          travelDistanceKm: MapboxService.haversineKm(
+            baseLat,
+            baseLng,
+            top[i].place.lat,
+            top[i].place.lng,
+          ),
+          lat: top[i].place.lat,
+          lng: top[i].place.lng,
+          matchTier: top[i].tier,
+        ),
+    ];
+  }
+
+  List<ExploreTrip> localTop5ExploreTrips({
+    Set<String>? interests,
+    double? budgetPhp,
+    int limit = 5,
+  }) {
+    final recs = computeGuestTop5Places(
+      interests: interests,
+      budgetPhp: budgetPhp,
+      limit: limit,
+    );
+    return [for (final rec in recs) resolveExploreTripForRecommendation(rec)];
   }
 
   static const int maxTripBuilderStops = 12;
@@ -517,7 +652,9 @@ class TravelRepository extends ChangeNotifier {
   }
 
   void setBuilderPace(TripPace pace) {
+    if (_builderPace == pace) return;
     _builderPace = pace;
+    _scheduleSaveState();
     notifyListeners();
   }
 
@@ -731,8 +868,9 @@ class TravelRepository extends ChangeNotifier {
   }
 
   void setPreferredTravelMode(String mode) {
-    if (preferredTravelMode == mode) return;
-    preferredTravelMode = mode;
+    final normalized = mode == 'commute' ? 'public_transport' : mode;
+    if (preferredTravelMode == normalized) return;
+    preferredTravelMode = normalized;
     _scheduleSaveState();
     notifyListeners();
   }
@@ -742,9 +880,12 @@ class TravelRepository extends ChangeNotifier {
   List<TripMemoryItem> get memories => List.unmodifiable(_memories);
 
   final List<AppNotificationItem> _notifications = [];
-  List<AppNotificationItem> get notifications => List.unmodifiable(_notifications);
+  List<AppNotificationItem> get notifications => priceDropAlertsEnabled
+      ? List.unmodifiable(_notifications)
+      : const [];
   int _unreadNotificationCount = 0;
-  int get unreadNotificationCount => _unreadNotificationCount;
+  int get unreadNotificationCount =>
+      priceDropAlertsEnabled ? _unreadNotificationCount : 0;
 
   // User Profile & Navigation State
   UserProfile _profile = const UserProfile();
@@ -930,9 +1071,27 @@ class TravelRepository extends ChangeNotifier {
 
   final Map<int, List<HotelOffer>> _hotelRatesByDestId = {};
   final Map<int, List<AdminTransportRate>> _transportRatesByDestId = {};
+  final Map<int, List<CommuteRoute>> _commuteRoutesByDestId = {};
 
   List<AdminTransportRate> transportRatesForDestination(int destId) =>
       List.unmodifiable(_transportRatesByDestId[destId] ?? const []);
+
+  List<CommuteRoute> commuteRoutesForDestination(int destId) =>
+      List.unmodifiable(_commuteRoutesByDestId[destId] ?? const []);
+
+  Future<List<CommuteRoute>> ensureCommuteRoutesLoaded(int destId) async {
+    if (_commuteRoutesByDestId.containsKey(destId)) {
+      return commuteRoutesForDestination(destId);
+    }
+    if (!apiCatalog.isConfigured) return const [];
+    final routes = await apiCatalog.fetchCommuteRoutes(destId);
+    if (routes != null) {
+      _commuteRoutesByDestId[destId] = routes;
+      notifyListeners();
+      return List.unmodifiable(routes);
+    }
+    return const [];
+  }
 
   void _scheduleSaveState() {
     final prefs = _prefs;
@@ -966,6 +1125,7 @@ class TravelRepository extends ChangeNotifier {
         'memories': _memories.take(60).map((m) => m.toJson()).toList(),
         'strictBudgetFilter': strictBudgetFilter,
         'preferredTravelMode': preferredTravelMode,
+        'builderPace': _builderPace.key,
         'activeMapStyle': _activeMapStyle.id,
         'showLiveTraffic': _showLiveTraffic,
         if (_styleBeforeTraffic != null)
@@ -1091,11 +1251,17 @@ class TravelRepository extends ChangeNotifier {
       }
       strictBudgetFilter = map['strictBudgetFilter'] as bool? ?? false;
       final savedMode = map['preferredTravelMode'] as String?;
-      if (savedMode == 'driving' ||
-          savedMode == 'public_transport' ||
-          savedMode == 'walking' ||
-          savedMode == 'cycling') {
-        preferredTravelMode = savedMode!;
+      final normalizedMode =
+          savedMode == 'commute' ? 'public_transport' : savedMode;
+      if (normalizedMode == 'driving' ||
+          normalizedMode == 'public_transport' ||
+          normalizedMode == 'walking' ||
+          normalizedMode == 'cycling') {
+        preferredTravelMode = normalizedMode!;
+      }
+      final savedPace = map['builderPace'] as String?;
+      if (savedPace != null && savedPace.isNotEmpty) {
+        _builderPace = TripPace.fromKey(savedPace);
       }
       final savedMapStyleId = map['activeMapStyle'] as String?;
       if (savedMapStyleId != null) {
@@ -1605,6 +1771,7 @@ class TravelRepository extends ChangeNotifier {
     _manualOriginLabel = null;
     _savedTrips.clear();
     _bucketListTripIds.clear();
+    _bucketListCities.clear();
     _memories.clear();
     _notifications.clear();
     _unreadNotificationCount = 0;
@@ -1762,6 +1929,7 @@ class TravelRepository extends ChangeNotifier {
         (t) => t.backendTripId == tripId || t.id == 'cloud_$tripId',
       );
       final rowStatus = (row['status'] ?? 'planned').toString().trim();
+      final rowStartDate = DateTime.tryParse((row['start_date'] ?? '').toString());
       final rowEndDate = DateTime.tryParse((row['end_date'] ?? '').toString());
       final rowCompletedAt = DateTime.tryParse(
         (row['completed_at'] ?? '').toString(),
@@ -1769,10 +1937,12 @@ class TravelRepository extends ChangeNotifier {
       if (existingIdx >= 0) {
         final existingTrip = _savedTrips[existingIdx];
         if (existingTrip.backendStatus != rowStatus ||
+            existingTrip.startDate != rowStartDate ||
             existingTrip.endDate != rowEndDate ||
             existingTrip.completedAt != rowCompletedAt) {
           _savedTrips[existingIdx] = existingTrip.copyWith(
             backendStatus: rowStatus,
+            startDate: rowStartDate,
             endDate: rowEndDate,
             completedAt: rowCompletedAt,
             clearCompletedAt: rowCompletedAt == null && rowStatus != 'completed',
@@ -1855,6 +2025,7 @@ class TravelRepository extends ChangeNotifier {
           backendBudgetPhp:
               double.tryParse((row['total_budget'] ?? '0').toString()),
           backendStatus: rowStatus,
+          startDate: rowStartDate,
           endDate: rowEndDate,
           completedAt: rowCompletedAt,
           checklist: parsedChecklist,
@@ -1876,12 +2047,28 @@ class TravelRepository extends ChangeNotifier {
     ItineraryTrip trip,
     DateTime date,
   ) async {
-    final dated = trip.copyWith(startDate: DateTime(date.year, date.month, date.day));
+    final cleanStart = DateTime(date.year, date.month, date.day);
+    final cleanEnd = DateTime(
+      cleanStart.year,
+      cleanStart.month,
+      cleanStart.day + (trip.daysCount - 1).clamp(0, 30),
+    );
+    final dated = trip.copyWith(startDate: cleanStart, endDate: cleanEnd);
     final savedIdx = _savedTrips.indexWhere((t) => t.id == trip.id);
     if (savedIdx >= 0) {
       _savedTrips[savedIdx] = dated;
       _scheduleSaveState();
       notifyListeners();
+    }
+    if (isSignedIn && dated.backendTripId != null && apiCatalog.isConfigured) {
+      unawaited(
+        apiCatalog.updateTrip(
+          _authSession!.accessToken,
+          dated.backendTripId!,
+          startDate: cleanStart,
+          endDate: cleanEnd,
+        ),
+      );
     }
     return loadLiveDetailsForTrip(dated);
   }
@@ -1892,11 +2079,12 @@ class TravelRepository extends ChangeNotifier {
     if (!apiCatalog.isConfigured) return trip;
     final destIds = trip.effectiveBackendDestinationIds;
     final destId = destIds.isNotEmpty ? destIds.first : null;
+    final targetDestIds = destIds.take(5).toList();
     final phpRate = _currencyRates['PHP'] ?? 57.0;
 
-    final ratesFuture = destIds.isNotEmpty
+    final ratesFuture = targetDestIds.isNotEmpty
         ? Future.wait([
-            for (final id in destIds.take(5))
+            for (final id in targetDestIds)
               apiCatalog.fetchDestinationMarketRates(
                 id,
                 city: trip.destination,
@@ -1919,10 +2107,32 @@ class TravelRepository extends ChangeNotifier {
       lng: trip.centerLng,
       days: 16,
     );
+    final commutesFuture = targetDestIds.isNotEmpty
+        ? Future.wait([
+            for (final id in targetDestIds)
+              apiCatalog.fetchCommuteRoutes(id),
+          ])
+        : Future.value(const <List<CommuteRoute>?>[]);
 
     final markets = await ratesFuture;
     final weather = await weatherFuture;
     final forecast = await forecastFuture;
+    final commutes = await commutesFuture;
+
+    // Partition per-destination rates cleanly instead of overwriting destIds.first.
+    for (var i = 0; i < targetDestIds.length && i < markets.length; i++) {
+      final targetId = targetDestIds[i];
+      if (markets[i].hotels.isNotEmpty) {
+        _hotelRatesByDestId[targetId] = markets[i].hotels;
+      }
+      if (markets[i].transports.isNotEmpty) {
+        _transportRatesByDestId[targetId] = markets[i].transports;
+      }
+      if (i < commutes.length && commutes[i] != null) {
+        _commuteRoutesByDestId[targetId] = commutes[i]!;
+      }
+    }
+
     // The stays and transport rates of every place, without repeats.
     final market = (
       hotels: {
@@ -1932,22 +2142,18 @@ class TravelRepository extends ChangeNotifier {
       transports: [for (final m in markets) ...m.transports],
     );
 
-    if (destId != null && market.hotels.isNotEmpty) {
-      _hotelRatesByDestId[destId] = market.hotels;
-    }
-    if (destId != null && market.transports.isNotEmpty) {
-      _transportRatesByDestId[destId] = market.transports;
-    }
-
     final mergedHotels = market.hotels.isNotEmpty ? market.hotels : trip.hotels;
 
     // A day gets weather only when the trip has a start date and the forecast
-    // covers that exact date; otherwise it shows none rather than a guess.
+    // covers that exact calendar date; otherwise it shows none rather than a guess.
     final updatedDays = trip.days.map((d) {
       final start = trip.startDate;
       if (start == null) return d.copyWith(clearWeather: true);
-      final date = DateTime(start.year, start.month, start.day)
-          .add(Duration(days: d.dayNumber - 1));
+      final date = DateTime(
+        start.year,
+        start.month,
+        start.day + (d.dayNumber - 1),
+      );
       final match = forecast.where((f) => f.date == date).firstOrNull;
       if (match == null) return d.copyWith(clearWeather: true);
       return d.copyWith(tempCelsius: match.tempC, wmoWeatherCode: match.wmoCode);
@@ -1993,6 +2199,8 @@ class TravelRepository extends ChangeNotifier {
     final firstDayForecast = updatedDays
         .where((d) => d.tempCelsius != null)
         .firstOrNull;
+    final resolvedTempC =
+        weather?.tempC.toDouble() ?? firstDayForecast?.tempCelsius?.toDouble();
     final avgTempLabel = weather != null
         ? '${formatTemperature(weather.tempC, temperatureUnit)}${weather.condition.isEmpty ? '' : ' • ${weather.condition}'}'
         : (firstDayForecast != null
@@ -2002,6 +2210,8 @@ class TravelRepository extends ChangeNotifier {
     final enriched = trip.copyWith(
       hotels: mergedHotels,
       avgTemp: avgTempLabel,
+      avgTempC: resolvedTempC,
+      weatherCondition: weather?.condition,
       wmoWeatherCode: weather?.wmoCode ?? firstDayForecast?.wmoWeatherCode,
       days: updatedDays,
       whatToBring: trip.whatToBring ?? matchedCatalog?.whatToBring,
@@ -2695,9 +2905,18 @@ class TravelRepository extends ChangeNotifier {
   Future<void> refreshNotifications() async {
     if (!isSignedIn || !apiCatalog.isConfigured) return;
     final token = _authSession!.accessToken;
+    final invitationsFuture = apiCatalog.listTripInvitations(token);
+    if (!priceDropAlertsEnabled) {
+      final invitations = await invitationsFuture;
+      _invitations
+        ..clear()
+        ..addAll(invitations);
+      notifyListeners();
+      return;
+    }
     final items = await apiCatalog.fetchNotifications(token);
     final unread = await apiCatalog.getUnreadNotificationCount(token);
-    final invitations = await apiCatalog.listTripInvitations(token);
+    final invitations = await invitationsFuture;
     _notifications
       ..clear()
       ..addAll(items);
@@ -3227,12 +3446,42 @@ class TravelRepository extends ChangeNotifier {
     return '₱$formatted';
   }
 
-  /// Formats [trip]'s estimated total using the exact PHP amount when PHP is active.
+  /// Active currency symbol (`₱`, `$`, `€`, `£`, `A$`, `¥`).
+  String get activeCurrencySymbol => _currencySymbols[_currency] ?? '₱';
+
+  /// Converts a PHP peso amount into the active display currency in real time.
+  double convertPhpToActiveCurrency(num phpAmount) {
+    if (_currency == 'PHP') return phpAmount.toDouble();
+    final rate = _currencyRates[_currency] ?? 57.0;
+    return (phpAmount / phpPerUsd) * rate;
+  }
+
+  /// Formats a PHP peso amount using the user's selected currency setting.
+  String formatCurrencyAmount(num phpAmount, {int decimals = 0}) {
+    final symbol = activeCurrencySymbol;
+    final converted = convertPhpToActiveCurrency(phpAmount);
+    if (decimals > 0) {
+      final fixed = converted.toStringAsFixed(decimals);
+      final parts = fixed.split('.');
+      final intFormatted = parts[0].replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+        (Match m) => '${m[1]},',
+      );
+      return '$symbol$intFormatted.${parts[1]}';
+    }
+    final rounded = converted.round();
+    final formatted = rounded.toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]},',
+        );
+    return '$symbol$formatted';
+  }
+
+  /// Formats [trip]'s estimated total using the active currency setting.
   String formatTripTotal(ItineraryTrip trip) {
-    if (_currency == 'PHP' &&
-        trip.backendEstimatedCostPhp != null &&
+    if (trip.backendEstimatedCostPhp != null &&
         trip.backendEstimatedCostPhp! > 0) {
-      return formatPhpAmount(trip.backendEstimatedCostPhp!);
+      return formatCurrencyAmount(trip.backendEstimatedCostPhp!);
     }
     return formatPrice(trip.totalEstimatedCostUsd);
   }
@@ -3241,6 +3490,7 @@ class TravelRepository extends ChangeNotifier {
     if (_locale == newLocale) return;
     _locale = newLocale;
     _rebuildLocaleSections();
+    _scheduleSaveState();
     notifyListeners();
   }
 
@@ -3613,6 +3863,8 @@ class TravelRepository extends ChangeNotifier {
               _authSession!.accessToken,
               generationRunId: trip.aiGenerationRunId!,
               optionNumber: trip.aiOptionNumber!,
+              startDate: trip.startDate,
+              endDate: trip.endDate,
               notes: trip.overviewText,
             )
             .then((cloudId) {
@@ -3635,6 +3887,8 @@ class TravelRepository extends ChangeNotifier {
               _authSession!.accessToken,
               title: trip.title,
               description: trip.destination,
+              startDate: trip.startDate,
+              endDate: trip.endDate,
               travelerCount: trip.travelerCount ?? 1,
               totalBudgetPhp: trip.backendBudgetPhp ?? totalPhp,
               estimatedTotalCostPhp: totalPhp,
@@ -3656,7 +3910,7 @@ class TravelRepository extends ChangeNotifier {
     }
   }
 
-  void updateTripDetails(ItineraryTrip updated) {
+  Future<bool> updateTripDetails(ItineraryTrip updated) async {
     final idx = _savedTrips.indexWhere((t) => t.id == updated.id);
     if (idx >= 0) {
       _savedTrips[idx] = updated;
@@ -3665,10 +3919,12 @@ class TravelRepository extends ChangeNotifier {
     }
     if (isSignedIn && updated.backendTripId != null) {
       final phpRate = _currencyRates['PHP'] ?? 57.0;
-      apiCatalog.updateTrip(
+      return apiCatalog.updateTrip(
         _authSession!.accessToken,
         updated.backendTripId!,
         title: updated.title,
+        startDate: updated.startDate,
+        endDate: updated.endDate,
         travelerCount: updated.travelerCount ?? 1,
         totalBudgetPhp:
             updated.backendBudgetPhp ?? (updated.totalEstimatedCostUsd * phpRate),
@@ -3680,6 +3936,7 @@ class TravelRepository extends ChangeNotifier {
         checklist: updated.checklist.map((c) => c.toJson()).toList(),
       );
     }
+    return true;
   }
 
   /// Persists day-by-day stop edits (add/edit/delete/reorder/move/pin) locally
@@ -4832,9 +5089,12 @@ class TravelRepository extends ChangeNotifier {
         final costPhp =
             double.tryParse((act['estimated_cost'] ?? '0').toString()) ?? 0.0;
         final actCategory = act['category']?.toString().trim();
+        final rawActTime = act['time']?.toString().trim();
         stops.add(
           ItineraryStop(
-            time: (act['time'] ?? '09:00 AM').toString(),
+            time: (rawActTime != null && rawActTime.isNotEmpty)
+                ? rawActTime
+                : 'Time unconfirmed',
             title: (act['title'] ?? 'Activity').toString(),
             description: (act['description'] ?? '').toString(),
             category: (actCategory != null && actCategory.isNotEmpty)
@@ -5664,6 +5924,7 @@ class TravelRepository extends ChangeNotifier {
     final serializedDays = <Map<String, dynamic>>[];
     for (final day in t.days) {
       var pendingTransitMin = 0;
+      String? pendingLegBasis;
       var dayTransitTotal = 0;
       final acts = <Map<String, dynamic>>[];
       for (final item in day.items) {
@@ -5674,6 +5935,9 @@ class TravelRepository extends ChangeNotifier {
             dayTransitTotal += mins;
             totalRouteMins += mins;
           }
+          if (item.travel?.basis != null && item.travel!.basis.isNotEmpty) {
+            pendingLegBasis = item.travel!.basis;
+          }
           continue;
         }
         if (item.kind == 'depart' &&
@@ -5682,11 +5946,19 @@ class TravelRepository extends ChangeNotifier {
           pendingTransitMin += item.travel!.minutes!;
           dayTransitTotal += item.travel!.minutes!;
           totalRouteMins += item.travel!.minutes!;
+          pendingLegBasis ??= item.travel!.basis;
           continue;
         }
         if (item.kind != 'visit') continue;
+        final cleanStart = (item.startsAt ?? '').trim();
         acts.add({
-          'time': (item.startsAt ?? '09:00').substring(0, 5),
+          if (cleanStart.isNotEmpty)
+            'time': cleanStart.length >= 5
+                ? cleanStart.substring(0, 5)
+                : cleanStart,
+          'time_basis': item.timeBasis,
+          'duration_basis': item.durationBasis,
+          'leg_basis': ?pendingLegBasis,
           'title': item.label,
           'description': item.notes.join(' '),
           if (item.destinationId != null) 'destination_id': item.destinationId,
@@ -5695,6 +5967,7 @@ class TravelRepository extends ChangeNotifier {
           'estimated_cost': itemCost(item).toStringAsFixed(2),
         });
         pendingTransitMin = 0;
+        pendingLegBasis = null;
       }
       serializedDays.add({
         'day': day.day,
@@ -5723,6 +5996,7 @@ class TravelRepository extends ChangeNotifier {
       'estimated_total_cost': t.budget.subtotal.toStringAsFixed(2),
       'is_over_budget': t.budget.fit == 'over_budget',
       'cost_source': 'timeline_deterministic',
+      if (t.unverified.isNotEmpty) 'unverified': t.unverified,
       'days': serializedDays,
     };
   }
@@ -6917,9 +7191,12 @@ class TravelRepository extends ChangeNotifier {
             double.tryParse((aRaw['estimated_cost'] ?? '0').toString()) ?? 0.0;
         final rawCat = aRaw['category']?.toString().trim();
         final transitMin = (aRaw['transit_buffer_minutes'] as num?)?.toInt();
+        final rawActTime = aRaw['time']?.toString().trim();
         stops.add(
           ItineraryStop(
-            time: (aRaw['time'] ?? '09:00').toString(),
+            time: (rawActTime != null && rawActTime.isNotEmpty)
+                ? rawActTime
+                : 'Time unconfirmed',
             title: (aRaw['title'] ?? 'Activity').toString(),
             description: (aRaw['description'] ?? '').toString(),
             category: (rawCat != null && rawCat.isNotEmpty)
@@ -6938,6 +7215,10 @@ class TravelRepository extends ChangeNotifier {
             whyThisFits: aRaw['why_this_fits']?.toString(),
             localTip: aRaw['local_tip']?.toString(),
             isPinned: aRaw['is_pinned'] == true,
+            timeBasis: aRaw['time_basis']?.toString(),
+            durationBasis: aRaw['duration_basis']?.toString(),
+            legBasis: aRaw['leg_basis']?.toString(),
+            costBasis: aRaw['cost_basis']?.toString(),
           ),
         );
       }
@@ -7071,6 +7352,9 @@ class TravelRepository extends ChangeNotifier {
       isCatalogFallback: effectiveFallback,
       preferredTravelMode: resolvedTravelMode,
       routeDurationMinutes: totalRouteMins,
+      unverifiedNotes: (rawOpt['unverified'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
     );
 
     return AiItineraryOptionDraft(

@@ -396,7 +396,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(
-        find.text('Your trip dates are outside the 5-day forecast window — showing current destination weather.'),
+        find.text('Your trip dates are outside the 16-day forecast window — showing current destination weather.'),
         findsOneWidget,
       );
       expect(find.text('Change date'), findsOneWidget);

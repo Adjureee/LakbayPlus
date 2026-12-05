@@ -95,7 +95,7 @@ void main() {
         await tester.tap(find.text('Budget & PDF'));
         await pumpBounded(tester);
         await tester.runAsync(() async {
-          await tester.tap(find.text('Export PDF'));
+          await tester.tap(find.text('Itinerary PDF'));
           await Future<void>.delayed(const Duration(milliseconds: 500));
         });
         await tester.pump();
@@ -323,7 +323,7 @@ void main() {
         // 2. Toggle Map / List View
         await tester.tap(find.text(PlainWords.map));
         await pumpBounded(tester);
-        expect(find.text('Top 5 for you'), findsNothing);
+        expect(find.byKey(const ValueKey('map-filter-top5')), findsOneWidget);
         await tester.tap(find.text('List'));
         await tester.pumpAndSettle();
 

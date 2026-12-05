@@ -290,7 +290,7 @@ void main() {
     expect(result?.method, 'simple_additive_weighting');
   });
 
-  testWidgets('Top 5 sheet shows no method chips and invents no offline ranking', (tester) async {
+  testWidgets('Top 5 sheet shows no method chips and ranks guest matches from local catalog', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final repo = TravelRepository(
       apiCatalog: LakbayApiCatalogService(baseUrlOverride: ''),
@@ -322,9 +322,8 @@ void main() {
     await tester.tap(find.text('Rank Top 5'));
     await tester.pumpAndSettle();
 
-    // Signed out: no invented offline matches or scores, just the reason.
-    expect(find.text('Sign in to get matches ranked for you.'), findsOneWidget);
-    expect(find.textContaining('Match '), findsNothing);
-    expect(find.textContaining('Fits your interests'), findsNothing);
+    // Signed out / offline: transparent local ranking from verified catalog data.
+    expect(find.textContaining('Ranked locally from verified catalog data'), findsOneWidget);
+    expect(find.textContaining('Match '), findsWidgets);
   });
 }

@@ -1058,7 +1058,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                           minimumSize: Size.zero,
                         ),
                         child: const Text(
-                          'Inspect',
+                          'Open Trip',
                           style: TextStyle(fontSize: 11.5),
                         ),
                       ),
@@ -1238,7 +1238,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   minimumSize: Size.zero,
                 ),
-                child: const Text('Inspect', style: TextStyle(fontSize: 11.5)),
+                child: const Text('Open Trip', style: TextStyle(fontSize: 11.5)),
               ),
               const SizedBox(width: 6),
               Expanded(

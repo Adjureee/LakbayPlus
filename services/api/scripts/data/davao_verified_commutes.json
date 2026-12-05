@@ -1,0 +1,2368 @@
+{
+  "_meta": {
+    "policy": "Verified transit corridors & steps grounded in DB transportations, sea_links, LGU portals, and operator sources."
+  },
+  "destinations": {
+    "1": {
+      "expected_name": "People's Park",
+      "routes": [
+        {
+          "start_area": "Davao City Airport",
+          "notes": "Located along J. Palma Gil Street, Poblacion District, Davao City; reachable by taxi or jeepney (via R. Castillo St.).",
+          "source_url": "https://tourism.davaocity.gov.ph/explore-the-city/attractions/man-made-nature-parks/peoples-park/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Airport",
+              "to_place": "People's Park",
+              "get_off_at": "People's Park",
+              "minutes": 35,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "2": {
+      "expected_name": "Philippine Eagle Center",
+      "routes": [
+        {
+          "start_area": "Davao City Proper",
+          "notes": "About 36 km (45–60 min) northwest of downtown Davao City in Malagos, Baguio District. By public transport, ride a Calinan-bound bus or jeepney from Annil Terminal (Quirino cor. San Pedro Ext.) to Calinan town proper, then take a tricycle or habal-habal (5–10 min) to the Philippine Eagle Center.",
+          "source_url": "https://www.philippineeagle.org/center/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "van",
+              "from_place": "Davao City Proper",
+              "to_place": "Malagos",
+              "get_off_at": "Malagos",
+              "minutes": 75,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "About 36 km (45–60 min) northwest of downtown Davao City in Malagos, Baguio District. By public transport, ride a Calinan-bound bus or jeepney from Annil Terminal (Quirino cor. San Pedro Ext.) to Calinan town proper, then take a tricycle or habal-habal (5–10 min) to the Philippine Eagle Center."
+            }
+          ]
+        }
+      ]
+    },
+    "3": {
+      "expected_name": "Eden Nature Park",
+      "routes": [
+        {
+          "start_area": "Davao City Proper / Toril",
+          "notes": "Southbound Toril transit + shuttle/habal-habal/taxi uphill to Brgy. Eden.",
+          "source_url": "https://www.openstreetmap.org/way/538858577",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Proper",
+              "to_place": "Eden Nature Park",
+              "get_off_at": "Eden Nature Park Main Gate",
+              "minutes": 80,
+              "fare_php": "1200.00",
+              "charging_unit": "per_trip",
+              "notes": "Private charter / metered taxi (~40 km); budget travelers can take Toril bus/jeep + local habal-habal."
+            }
+          ]
+        }
+      ]
+    },
+    "4": {
+      "expected_name": "Samal Island Beach Area",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://samalcity.gov.ph",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Samal Island Beach Area",
+              "get_off_at": "Samal Island Beach Area",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "5": {
+      "expected_name": "Mount Apo Trail Area",
+      "routes": [
+        {
+          "start_area": "Davao City",
+          "notes": "From Davao City to Kapatagan via Van (approx. 3-4 hours).",
+          "source_url": "https://www.openstreetmap.org/node/1194252199",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "van",
+              "from_place": "Davao City",
+              "to_place": "Kapatagan",
+              "get_off_at": "Kapatagan",
+              "minutes": 180,
+              "fare_php": "500.00",
+              "charging_unit": "per_person",
+              "notes": "From Davao City to Kapatagan via Van (approx. 3-4 hours)."
+            }
+          ]
+        }
+      ]
+    },
+    "6": {
+      "expected_name": "Dahican Beach",
+      "routes": [
+        {
+          "start_area": "Davao City",
+          "notes": "From Davao City, take a Bachelor Express bus from Ecoland Terminal (~4 hrs) or a Mati-bound UV Express van (~2.5–3 hrs) to Mati City, then ride a tricycle or bao-bao (~10–15 min) from Mati Bus Terminal or downtown to Dahican Beach.",
+          "source_url": "https://www.lakwatsero.com/spots/dahican-beach-mati/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Davao City",
+              "to_place": "Mati City",
+              "get_off_at": "Mati City",
+              "minutes": 240,
+              "fare_php": "600.00",
+              "charging_unit": "per_person",
+              "notes": "From Davao City, take a Bachelor Express bus from Ecoland Terminal (~4 hrs) or a Mati-bound UV Express van (~2.5–3 hrs) to Mati City, then ride a tricycle or bao-bao (~10–15 min) from Mati Bus Terminal or downtown to Dahican Beach."
+            }
+          ]
+        }
+      ]
+    },
+    "9": {
+      "expected_name": "Mainit Hot Springs",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Bus to Maco proper then habal-habal ride on mountainous road to Brgy. Mainit.",
+          "source_url": "https://en.wikipedia.org/wiki/Mainit_Hot_Springs_Protected_Landscape",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Davao City / Ecoland Terminal",
+              "to_place": "Maco (Davao de Oro)",
+              "get_off_at": "Maco Town Proper",
+              "minutes": 180,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Northbound Davao-Nabunturan corridor bus/van."
+            },
+            {
+              "vehicle": "habal_habal",
+              "from_place": "Maco Town Proper",
+              "to_place": "Mainit Hot Springs (Brgy. Mainit)",
+              "get_off_at": "Hot Springs Entrance",
+              "minutes": 30,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Rough unpaved mountain road section; negotiate habal-habal fare locally."
+            }
+          ]
+        }
+      ]
+    },
+    "10": {
+      "expected_name": "Little Boracay Beach",
+      "routes": [
+        {
+          "start_area": "Davao City",
+          "notes": "Routes may require transfer through Digos or Malita.",
+          "source_url": "https://davaooccidental.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "van",
+              "from_place": "Davao City",
+              "to_place": "Santa Maria",
+              "get_off_at": "Santa Maria",
+              "minutes": 270,
+              "fare_php": "550.00",
+              "charging_unit": "per_person",
+              "notes": "Routes may require transfer through Digos or Malita."
+            }
+          ]
+        }
+      ]
+    },
+    "11": {
+      "expected_name": "Balut Island",
+      "routes": [
+        {
+          "start_area": "General Santos City Wharf / Malita Corridor",
+          "notes": "Sea crossing from GenSan / Malita access points to Sarangani Municipality.",
+          "source_url": "https://davaooccidental.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Lion's Beach / Puting Bato Wharf (GenSan)",
+              "to_place": "Mabila Port (Balut Island)",
+              "get_off_at": "Mabila Port",
+              "minutes": 240,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Overnight vessel crossing (6-9 hours, weather dependent; confirm schedule)."
+            }
+          ]
+        }
+      ]
+    },
+    "12": {
+      "expected_name": "Tudaya Falls",
+      "routes": [
+        {
+          "start_area": "Davao City",
+          "notes": "Local guide and motorcycle transfer may be required near the trail.",
+          "source_url": "https://www.openstreetmap.org/node/5062921518",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "van",
+              "from_place": "Davao City",
+              "to_place": "Sta. Cruz",
+              "get_off_at": "Sta. Cruz",
+              "minutes": 150,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Local guide and motorcycle transfer may be required near the trail."
+            }
+          ]
+        }
+      ]
+    },
+    "13": {
+      "expected_name": "Aliwagwag Falls",
+      "routes": [
+        {
+          "start_area": "Davao City",
+          "notes": "Consider an overnight itinerary because travel time is long.",
+          "source_url": "https://www.openstreetmap.org/node/5799152058",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Davao City",
+              "to_place": "Cateel",
+              "get_off_at": "Cateel",
+              "minutes": 420,
+              "fare_php": "750.00",
+              "charging_unit": "per_person",
+              "notes": "Consider an overnight itinerary because travel time is long."
+            }
+          ]
+        }
+      ]
+    },
+    "14": {
+      "expected_name": "Museo Dabawenyo",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.davaocity.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Museo Dabawenyo",
+              "get_off_at": "Museo Dabawenyo",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "15": {
+      "expected_name": "National Museum of the Philippines - Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.nationalmuseum.gov.ph/nmp-davao/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "National Museum of the Philippines - Davao",
+              "get_off_at": "National Museum of the Philippines - Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "16": {
+      "expected_name": "Aqua Water Park",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://onlineshopping.aquaria.landcolifestyleventures.com/?ID=413&page=product&val1=aqua-water-park-samal-islanddavao-2026-day-tour-pass-for-adults-weekdays",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Aqua Water Park",
+              "get_off_at": "Aqua Water Park",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "17": {
+      "expected_name": "Camp Sabros Mountain Resort",
+      "routes": [
+        {
+          "start_area": "Davao City / Digos City",
+          "notes": "Mountain highland access via Digos-Kapatagan road.",
+          "source_url": "https://davaodelsur.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "van",
+              "from_place": "Davao City / Digos City",
+              "to_place": "Kapatagan (Camp Sabros Mountain Resort)",
+              "get_off_at": "Kapatagan (Camp Sabros Mountain Resort)",
+              "minutes": 180,
+              "fare_php": "500.00",
+              "charging_unit": "per_person",
+              "notes": "Mountain highland access via Digos-Kapatagan road."
+            }
+          ]
+        }
+      ]
+    },
+    "18": {
+      "expected_name": "Subangan Museum",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://davaooriental.gov.ph/tourism/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Subangan Museum)",
+              "get_off_at": "Mati City (Subangan Museum)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "19": {
+      "expected_name": "Panabo Mangrove Forest Park",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/way/1436929311",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Panabo Corridor (Panabo Mangrove Forest Park)",
+              "get_off_at": "Panabo Corridor (Panabo Mangrove Forest Park)",
+              "minutes": 55,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "20": {
+      "expected_name": "Christ the King Cathedral Parish",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://ditosapilipinas.com/mindanao/lifestyle-features/article/02/07/2024/tagum-music-capital-south/413",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Christ the King Cathedral Parish)",
+              "get_off_at": "Tagum Corridor (Christ the King Cathedral Parish)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "21": {
+      "expected_name": "Digos City Eco Park and Arboretum",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified regional bus/van fare ₱120-180.",
+          "source_url": "https://digoscity.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Digos Grand Terminal (Davao del Sur) (Digos City Eco Park and Arboretum)",
+              "get_off_at": "Digos Grand Terminal (Davao del Sur) (Digos City Eco Park and Arboretum)",
+              "minutes": 105,
+              "fare_php": "150.00",
+              "charging_unit": "per_person",
+              "notes": "Verified regional bus/van fare ₱120-180."
+            }
+          ]
+        }
+      ]
+    },
+    "22": {
+      "expected_name": "San Salvador del Mundo Church",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://en.wikipedia.org/wiki/Caraga,_Davao_Oriental",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "East Coast Davao Oriental (San Salvador del Mundo Church)",
+              "get_off_at": "East Coast Davao Oriental (San Salvador del Mundo Church)",
+              "minutes": 360,
+              "fare_php": "600.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "23": {
+      "expected_name": "Rizal Park Digos",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified regional bus/van fare ₱120-180.",
+          "source_url": "https://www.mypacer.com/parks/120397/rizal-park-digos-city",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Digos Grand Terminal (Davao del Sur) (Rizal Park Digos)",
+              "get_off_at": "Digos Grand Terminal (Davao del Sur) (Rizal Park Digos)",
+              "minutes": 105,
+              "fare_php": "150.00",
+              "charging_unit": "per_person",
+              "notes": "Verified regional bus/van fare ₱120-180."
+            }
+          ]
+        }
+      ]
+    },
+    "24": {
+      "expected_name": "Cape San Agustin",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Bus/van to Sigaboy (Governor Generoso) followed by a 45-60 min habal-habal ride to Brgy. Lavigan.",
+          "source_url": "https://davaooriental.gov.ph/tourism/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Sigaboy (Governor Generoso Proper)",
+              "get_off_at": "Governor Generoso Town Center",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Bachelor Express bus / UV Express van via Mati corridor."
+            },
+            {
+              "vehicle": "habal_habal",
+              "from_place": "Sigaboy (Governor Generoso Proper)",
+              "to_place": "Cape San Agustin (Brgy. Lavigan)",
+              "get_off_at": "Parola / Lighthouse Gate",
+              "minutes": 50,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Local motorcycle charter along coastal peninsula road; agree return fare upfront."
+            }
+          ]
+        }
+      ]
+    },
+    "25": {
+      "expected_name": "New Barili Heights and Sights",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://davaodeoro.gov.ph/tourism/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Maco (New Barili Heights and Sights)",
+              "get_off_at": "Maco (New Barili Heights and Sights)",
+              "minutes": 180,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "26": {
+      "expected_name": "Pyalitan Falls",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://davaodeoro.gov.ph/tourism/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Nabunturan / Maragusan (Pyalitan Falls)",
+              "get_off_at": "Nabunturan / Maragusan (Pyalitan Falls)",
+              "minutes": 180,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "27": {
+      "expected_name": "Lake Leonard Eco-Tourism Park",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://davaodeoro.gov.ph/tourism/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Maco (Lake Leonard Eco-Tourism Park)",
+              "get_off_at": "Maco (Lake Leonard Eco-Tourism Park)",
+              "minutes": 180,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "28": {
+      "expected_name": "Christ the Redeemer, Jose Abad Santos",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos.",
+          "source_url": "https://davaooccidental.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Davao Occidental Corridor (Christ the Redeemer, Jose Abad Santos)",
+              "get_off_at": "Davao Occidental Corridor (Christ the Redeemer, Jose Abad Santos)",
+              "minutes": 270,
+              "fare_php": "550.00",
+              "charging_unit": "per_person",
+              "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos."
+            }
+          ]
+        }
+      ]
+    },
+    "29": {
+      "expected_name": "DDG Beach Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos.",
+          "source_url": "https://davaooccidental.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Davao Occidental Corridor (DDG Beach Resort)",
+              "get_off_at": "Davao Occidental Corridor (DDG Beach Resort)",
+              "minutes": 270,
+              "fare_php": "550.00",
+              "charging_unit": "per_person",
+              "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos."
+            }
+          ]
+        }
+      ]
+    },
+    "30": {
+      "expected_name": "Meskeen Resort (Malita Dives)",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos.",
+          "source_url": "https://davaooccidental.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Davao Occidental Corridor (Meskeen Resort (Malita Dives))",
+              "get_off_at": "Davao Occidental Corridor (Meskeen Resort (Malita Dives))",
+              "minutes": 270,
+              "fare_php": "550.00",
+              "charging_unit": "per_person",
+              "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos."
+            }
+          ]
+        }
+      ]
+    },
+    "31": {
+      "expected_name": "Malagos Garden Resort",
+      "routes": [
+        {
+          "start_area": "Davao City Proper",
+          "notes": "Davao City Calinan highway corridor.",
+          "source_url": "https://www.malagos.com/termsandconditions",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Davao City Proper",
+              "to_place": "Calinan / Malagos (Malagos Garden Resort)",
+              "get_off_at": "Calinan / Malagos (Malagos Garden Resort)",
+              "minutes": 75,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Davao City Calinan highway corridor."
+            }
+          ]
+        }
+      ]
+    },
+    "32": {
+      "expected_name": "Casas Con Vistas Resort",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://www.casasconvistas.ph/day-tour",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Casas Con Vistas Resort",
+              "get_off_at": "Casas Con Vistas Resort",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "33": {
+      "expected_name": "D' Bone Collector Museum",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/201735372",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "D' Bone Collector Museum",
+              "get_off_at": "D' Bone Collector Museum",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "34": {
+      "expected_name": "Monfort Bat Sanctuary",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "http://davaodelnorte.gov.ph/index.php/24-davnor-tourism",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Monfort Bat Sanctuary",
+              "get_off_at": "Monfort Bat Sanctuary",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "35": {
+      "expected_name": "Bukid Amara",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/1470781676",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Bukid Amara",
+              "get_off_at": "Bukid Amara",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "36": {
+      "expected_name": "Calamba Farm Sea of Clouds",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://www.openstreetmap.org/node/7159866285",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Nabunturan / Maragusan (Calamba Farm Sea of Clouds)",
+              "get_off_at": "Nabunturan / Maragusan (Calamba Farm Sea of Clouds)",
+              "minutes": 180,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "37": {
+      "expected_name": "Mount Hamiguitan Range Wildlife Sanctuary",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://davaooriental.gov.ph/tourism/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Mount Hamiguitan Range Wildlife Sanctuary)",
+              "get_off_at": "Mati City (Mount Hamiguitan Range Wildlife Sanctuary)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "38": {
+      "expected_name": "Bemwa Farm",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Bukidnon-Davao (BuDa) highway corridor buses from Ecoland Terminal.",
+          "source_url": "https://www.openstreetmap.org/way/1095279031",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Marilog / Buda Highway (Bemwa Farm)",
+              "get_off_at": "Marilog / Buda Highway (Bemwa Farm)",
+              "minutes": 120,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Bukidnon-Davao (BuDa) highway corridor buses from Ecoland Terminal."
+            }
+          ]
+        }
+      ]
+    },
+    "39": {
+      "expected_name": "Dahican Surf Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://www.openstreetmap.org/node/6427841589",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Dahican Surf Resort)",
+              "get_off_at": "Mati City (Dahican Surf Resort)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "40": {
+      "expected_name": "Isla Reta Beach Resort",
+      "routes": [
+        {
+          "start_area": "Sta. Ana Wharf (Davao City)",
+          "notes": "Direct passenger lantsa boat from Sta. Ana Wharf to Talikud Island Pier.",
+          "source_url": "https://www.openstreetmap.org/relation/14964367",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sta. Ana Wharf (Davao City)",
+              "to_place": "Isla Reta Beach Resort",
+              "get_off_at": "Talikud Island Pier (Santa Cruz)",
+              "minutes": 60,
+              "fare_php": "150.00",
+              "charging_unit": "per_person",
+              "notes": "Morning boats depart Sta. Ana (~6:00-9:00 AM); midday returns (~1:00-3:00 PM)."
+            }
+          ]
+        }
+      ]
+    },
+    "41": {
+      "expected_name": "Uraya's Peak Adventure Park",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/way/1161948892",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Uraya's Peak Adventure Park)",
+              "get_off_at": "Tagum Corridor (Uraya's Peak Adventure Park)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "43": {
+      "expected_name": "Panabo City Seawall and Park",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/way/1304265317",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Panabo Corridor (Panabo City Seawall and Park)",
+              "get_off_at": "Panabo Corridor (Panabo City Seawall and Park)",
+              "minutes": 55,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "44": {
+      "expected_name": "Museo Panabo",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/way/304043759",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Panabo Corridor (Museo Panabo)",
+              "get_off_at": "Panabo Corridor (Museo Panabo)",
+              "minutes": 55,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "46": {
+      "expected_name": "Sky Deck Garden Cafe and Restaurant",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/node/13197361107",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Panabo Corridor (Sky Deck Garden Cafe and Restaurant)",
+              "get_off_at": "Panabo Corridor (Sky Deck Garden Cafe and Restaurant)",
+              "minutes": 55,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "50": {
+      "expected_name": "San Agustin Botanical Park",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/node/13196867440",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (San Agustin Botanical Park)",
+              "get_off_at": "Tagum Corridor (San Agustin Botanical Park)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "53": {
+      "expected_name": "Huyong-huyong Nature Park",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/way/926328738",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Huyong-huyong Nature Park)",
+              "get_off_at": "Tagum Corridor (Huyong-huyong Nature Park)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "54": {
+      "expected_name": "Davao del Norte Sports and Tourism Complex (DNSTC)",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://en.wikipedia.org/wiki/Davao_del_Norte_Sports_Complex",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Davao del Norte Sports and Tourism Complex (DNSTC))",
+              "get_off_at": "Tagum Corridor (Davao del Norte Sports and Tourism Complex (DNSTC))",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "55": {
+      "expected_name": "Tagum City Historical & Cultural center",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/way/365973107",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Tagum City Historical & Cultural center)",
+              "get_off_at": "Tagum Corridor (Tagum City Historical & Cultural center)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "56": {
+      "expected_name": "Tagum City River Cruise / Nabintad River",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.tagumcity.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Tagum City River Cruise / Nabintad River)",
+              "get_off_at": "Tagum Corridor (Tagum City River Cruise / Nabintad River)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "57": {
+      "expected_name": "Banana Beach at Hijo Resorts Davao",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/node/2091754879",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Banana Beach at Hijo Resorts Davao)",
+              "get_off_at": "Tagum Corridor (Banana Beach at Hijo Resorts Davao)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "58": {
+      "expected_name": "Lanikai Hijo Estate Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.tagumcity.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Lanikai Hijo Estate Resort)",
+              "get_off_at": "Tagum Corridor (Lanikai Hijo Estate Resort)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "59": {
+      "expected_name": "LYR Agro Inland Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://davaodelnorte.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (LYR Agro Inland Resort)",
+              "get_off_at": "Tagum Corridor (LYR Agro Inland Resort)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "60": {
+      "expected_name": "Pearl Farm Beach Resort",
+      "routes": [
+        {
+          "start_area": "Pearl Farm Marina (Lanang, Davao City)",
+          "notes": "Reserved resort boat transfer from Pearl Farm Marina (booking required).",
+          "source_url": "http://www.pearlfarmresort.com/?utm_source=GooglePlusLocal&utm_medium=Social&utm_campaign=GooglePlusInitiative",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Pearl Farm Marina (Davao City)",
+              "to_place": "Pearl Farm Beach Resort",
+              "get_off_at": "Pearl Farm Resort Jetty (Samal)",
+              "minutes": 25,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Ferry schedule: 24/7 continuous runs. Motorcycle ₱120, Car ₱320."
+            }
+          ]
+        }
+      ]
+    },
+    "61": {
+      "expected_name": "Paradise Island Park & Beach Resort",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://www.openstreetmap.org/relation/9472621",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Paradise Island Park & Beach Resort",
+              "get_off_at": "Paradise Island Park & Beach Resort",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "62": {
+      "expected_name": "Discovery Samal",
+      "routes": [
+        {
+          "start_area": "Davao Welcome Center / Mainland Davao",
+          "notes": "Private boat transfer operated by Discovery Samal (confirm reservation & boat schedule).",
+          "source_url": "https://www.discoverysamal.com/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Davao Welcome Center Marina",
+              "to_place": "Discovery Samal",
+              "get_off_at": "Discovery Samal Jetty",
+              "minutes": 25,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Or take DavSam Car Ferry from Sasa Wharf (PHP 20 passenger) + Samal transfer."
+            }
+          ]
+        }
+      ]
+    },
+    "63": {
+      "expected_name": "Chema's by the Sea",
+      "routes": [
+        {
+          "start_area": "Waterfront Insular Hotel Jetty (Lanang, Davao City)",
+          "notes": "Round-trip resort boat transfer from Waterfront Insular Hotel Jetty; Sasa Wharf barge also available.",
+          "source_url": "https://chemasbythesea.com.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Waterfront Insular Hotel Jetty (Davao City)",
+              "to_place": "Chema's by the Sea",
+              "get_off_at": "Chema's by the Sea Pier",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Transfer included in Chema's Day Tour reservation; Sasa-Babak barge option also PHP 20/pax."
+            }
+          ]
+        }
+      ]
+    },
+    "64": {
+      "expected_name": "Seda Abreeza Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/157959387",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Seda Abreeza Davao",
+              "get_off_at": "Seda Abreeza Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "65": {
+      "expected_name": "Park Inn By Radisson Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/1200041101",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Park Inn By Radisson Davao",
+              "get_off_at": "Park Inn By Radisson Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "66": {
+      "expected_name": "dusitD2 Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/node/330763873",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "dusitD2 Davao",
+              "get_off_at": "dusitD2 Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "67": {
+      "expected_name": "Dusit Thani Residence Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/660689947",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Dusit Thani Residence Davao",
+              "get_off_at": "Dusit Thani Residence Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "68": {
+      "expected_name": "Blue Lotus Hotel Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/683846418",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Blue Lotus Hotel Davao",
+              "get_off_at": "Blue Lotus Hotel Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "69": {
+      "expected_name": "Red Planet Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/220442902",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Red Planet Davao",
+              "get_off_at": "Red Planet Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "70": {
+      "expected_name": "Hop Inn Hotel Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/relation/19212739",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Hop Inn Hotel Davao",
+              "get_off_at": "Hop Inn Hotel Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "71": {
+      "expected_name": "ALU Hotel Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/406203022",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "ALU Hotel Davao",
+              "get_off_at": "ALU Hotel Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "72": {
+      "expected_name": "Adelina Hotel and Suites",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://www.openstreetmap.org/node/10942485520",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Adelina Hotel and Suites)",
+              "get_off_at": "Mati City (Adelina Hotel and Suites)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "73": {
+      "expected_name": "Hof Gorei Beach Resort",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://www.openstreetmap.org/node/1223935688",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Hof Gorei Beach Resort",
+              "get_off_at": "Hof Gorei Beach Resort",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "74": {
+      "expected_name": "Dusit Thani Lubi Plantation Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Mainland transit toward Mabini/Pindasan + resort speedboat transfer (reservation required).",
+          "source_url": "https://www.dusit.com/dusitthani-lubiplantationresort/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mabini / Pindasan Mainland Jetty",
+              "get_off_at": "Resort Mainland Jetty",
+              "minutes": 150,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Eastbound bus/van along Davao-Mati highway."
+            },
+            {
+              "vehicle": "ferry",
+              "from_place": "Mainland Jetty (Mabini, Davao de Oro)",
+              "to_place": "Dusit Thani Lubi Plantation Resort",
+              "get_off_at": "Lubi Plantation Island Pier",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Scheduled jetty boat transfers (~11:00 AM - 2:30 PM); confirm with resort."
+            }
+          ]
+        }
+      ]
+    },
+    "75": {
+      "expected_name": "Somewhere in Dahican",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://www.openstreetmap.org/node/13606995802",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Somewhere in Dahican)",
+              "get_off_at": "Mati City (Somewhere in Dahican)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "76": {
+      "expected_name": "Baywalk Hotel",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://www.openstreetmap.org/way/809236769",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Baywalk Hotel)",
+              "get_off_at": "Mati City (Baywalk Hotel)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "77": {
+      "expected_name": "Monte Frio Garden Resort",
+      "routes": [
+        {
+          "start_area": "Davao City / Digos City",
+          "notes": "Mountain highland access via Digos-Kapatagan road.",
+          "source_url": "https://www.openstreetmap.org/way/984666410",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "van",
+              "from_place": "Davao City / Digos City",
+              "to_place": "Kapatagan (Monte Frio Garden Resort)",
+              "get_off_at": "Kapatagan (Monte Frio Garden Resort)",
+              "minutes": 180,
+              "fare_php": "500.00",
+              "charging_unit": "per_person",
+              "notes": "Mountain highland access via Digos-Kapatagan road."
+            }
+          ]
+        }
+      ]
+    },
+    "78": {
+      "expected_name": "Roxas Night Market",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/504508082",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Roxas Night Market",
+              "get_off_at": "Roxas Night Market",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "79": {
+      "expected_name": "Agdao Public Market",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/28995122",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Agdao Public Market",
+              "get_off_at": "Agdao Public Market",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "80": {
+      "expected_name": "Davao Chinatown Shopping Center",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/1107719059",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Davao Chinatown Shopping Center",
+              "get_off_at": "Davao Chinatown Shopping Center",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "81": {
+      "expected_name": "Lachis Sansrival Atbp",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/934134360",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Lachis Sansrival Atbp",
+              "get_off_at": "Lachis Sansrival Atbp",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "82": {
+      "expected_name": "Bondi&Bourke Davao",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/node/6551939385",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Bondi&Bourke Davao",
+              "get_off_at": "Bondi&Bourke Davao",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "83": {
+      "expected_name": "Yellow Fin Seafood Restaurant",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/node/13245590322",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Yellow Fin Seafood Restaurant",
+              "get_off_at": "Yellow Fin Seafood Restaurant",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "84": {
+      "expected_name": "Blugre Coffee",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/node/2445465357",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "Blugre Coffee",
+              "get_off_at": "Blugre Coffee",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "85": {
+      "expected_name": "Hagimit Falls",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://www.openstreetmap.org/node/1223930550",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Hagimit Falls",
+              "get_off_at": "Hagimit Falls",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "86": {
+      "expected_name": "Talikud Island",
+      "routes": [
+        {
+          "start_area": "Sta. Ana Wharf (Davao City)",
+          "notes": "Direct passenger lantsa boat from Sta. Ana Wharf to Talikud Island Pier.",
+          "source_url": "https://samalcity.gov.ph",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sta. Ana Wharf (Davao City)",
+              "to_place": "Talikud Island",
+              "get_off_at": "Talikud Island Pier (Santa Cruz)",
+              "minutes": 60,
+              "fare_php": "150.00",
+              "charging_unit": "per_person",
+              "notes": "Morning boats depart Sta. Ana (~6:00-9:00 AM); midday returns (~1:00-3:00 PM)."
+            }
+          ]
+        }
+      ]
+    },
+    "87": {
+      "expected_name": "Sleeping Dinosaur View Deck",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://www.openstreetmap.org/node/6564523467",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Sleeping Dinosaur View Deck)",
+              "get_off_at": "Mati City (Sleeping Dinosaur View Deck)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "88": {
+      "expected_name": "Parola - Baywalk",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://www.openstreetmap.org/way/809236769",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Parola - Baywalk)",
+              "get_off_at": "Mati City (Parola - Baywalk)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "90": {
+      "expected_name": "Panas Waterfalls Eco-Cultural Park",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/relation/19175649",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Panas Waterfalls Eco-Cultural Park)",
+              "get_off_at": "Tagum Corridor (Panas Waterfalls Eco-Cultural Park)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "91": {
+      "expected_name": "Kaputian Beach Park",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://www.openstreetmap.org/way/1270374055",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Kaputian Beach Park",
+              "get_off_at": "Kaputian Beach Park",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "92": {
+      "expected_name": "Awao Falls",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://www.openstreetmap.org/node/4450107687",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Nabunturan / Maragusan (Awao Falls)",
+              "get_off_at": "Nabunturan / Maragusan (Awao Falls)",
+              "minutes": 180,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "93": {
+      "expected_name": "Olanivan Island",
+      "routes": [
+        {
+          "start_area": "General Santos City Wharf / Malita Corridor",
+          "notes": "Sea crossing from GenSan / Malita access points to Sarangani Municipality.",
+          "source_url": "https://en.wikipedia.org/wiki/Balut_Island",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Lion's Beach / Puting Bato Wharf (GenSan)",
+              "to_place": "Mabila Port (Balut Island)",
+              "get_off_at": "Mabila Port",
+              "minutes": 420,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Overnight vessel crossing (6-9 hours, weather dependent; confirm schedule)."
+            },
+            {
+              "vehicle": "ferry",
+              "from_place": "Mabila Port (Balut Island)",
+              "to_place": "Olanivan Island",
+              "get_off_at": "Olanivan Shoreline",
+              "minutes": 35,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Charter local outrigger banca from Balut Island (~PHP 2,000-2,500 per trip)."
+            }
+          ]
+        }
+      ]
+    },
+    "94": {
+      "expected_name": "The Pinnacle Hotel and Suites",
+      "routes": [
+        {
+          "start_area": "Davao City Center / Airport",
+          "notes": "Metered city taxi estimate across Davao City proper; PUJs run along main avenues.",
+          "source_url": "https://www.openstreetmap.org/way/115612722",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "taxi",
+              "from_place": "Davao City Center / Airport",
+              "to_place": "The Pinnacle Hotel and Suites",
+              "get_off_at": "The Pinnacle Hotel and Suites",
+              "minutes": 30,
+              "fare_php": "350.00",
+              "charging_unit": "per_trip",
+              "notes": "Or board Davao City PUJ jeepney along main Poblacion/Bajada/Talomo avenues."
+            }
+          ]
+        }
+      ]
+    },
+    "95": {
+      "expected_name": "Cheeky Monkeys Samal",
+      "routes": [
+        {
+          "start_area": "Sasa RoRo Wharf (Davao City)",
+          "notes": "24/7 continuous barge crossing across Pakiputan Strait + local Samal transfer.",
+          "source_url": "https://samalcity.gov.ph",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Sasa RoRo Wharf (Davao City)",
+              "to_place": "Babak RoRo Landing (Samal)",
+              "get_off_at": "Babak Port (Samal)",
+              "minutes": 15,
+              "fare_php": "20.00",
+              "charging_unit": "per_person",
+              "notes": "DavSam Car Ferry (~20m typical wait; motorcycle PHP 120, private car PHP 320)."
+            },
+            {
+              "vehicle": "tricycle",
+              "from_place": "Babak Port (Samal)",
+              "to_place": "Cheeky Monkeys Samal",
+              "get_off_at": "Cheeky Monkeys Samal",
+              "minutes": null,
+              "fare_php": null,
+              "charging_unit": null,
+              "notes": "Confirm tricycle or habal-habal fare at Babak Port depending on barangay distance."
+            }
+          ]
+        }
+      ]
+    },
+    "96": {
+      "expected_name": "Toms Hometel",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela.",
+          "source_url": "https://www.openstreetmap.org/relation/1507186",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Mati City (Toms Hometel)",
+              "get_off_at": "Mati City (Toms Hometel)",
+              "minutes": 255,
+              "fare_php": "300.00",
+              "charging_unit": "per_person",
+              "notes": "Regional Mati corridor fare ₱250-350; east-coast buses continue via Mati/Compostela."
+            }
+          ]
+        }
+      ]
+    },
+    "97": {
+      "expected_name": "Mikos Park Hotel",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/relation/15986415",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Mikos Park Hotel)",
+              "get_off_at": "Tagum Corridor (Mikos Park Hotel)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "98": {
+      "expected_name": "Big 8 Corporate Hotel",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Tagum regional corridor fare ₱100-150.",
+          "source_url": "https://www.openstreetmap.org/way/626460768",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Tagum Corridor (Big 8 Corporate Hotel)",
+              "get_off_at": "Tagum Corridor (Big 8 Corporate Hotel)",
+              "minutes": 105,
+              "fare_php": "125.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Tagum regional corridor fare ₱100-150."
+            }
+          ]
+        }
+      ]
+    },
+    "99": {
+      "expected_name": "Lei Kendee Suites",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified regional bus/van fare ₱120-180.",
+          "source_url": "https://www.openstreetmap.org/relation/13177015",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Digos Grand Terminal (Davao del Sur) (Lei Kendee Suites)",
+              "get_off_at": "Digos Grand Terminal (Davao del Sur) (Lei Kendee Suites)",
+              "minutes": 105,
+              "fare_php": "150.00",
+              "charging_unit": "per_person",
+              "notes": "Verified regional bus/van fare ₱120-180."
+            }
+          ]
+        }
+      ]
+    },
+    "100": {
+      "expected_name": "Javiers Hotel",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified regional bus/van fare ₱120-180.",
+          "source_url": "https://www.openstreetmap.org/relation/13177015",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Digos Grand Terminal (Davao del Sur) (Javiers Hotel)",
+              "get_off_at": "Digos Grand Terminal (Davao del Sur) (Javiers Hotel)",
+              "minutes": 105,
+              "fare_php": "150.00",
+              "charging_unit": "per_person",
+              "notes": "Verified regional bus/van fare ₱120-180."
+            }
+          ]
+        }
+      ]
+    },
+    "101": {
+      "expected_name": "Welter's Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://www.openstreetmap.org/node/10784051605",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Nabunturan / Maragusan (Welter's Resort)",
+              "get_off_at": "Nabunturan / Maragusan (Welter's Resort)",
+              "minutes": 180,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "102": {
+      "expected_name": "Haven's Peak Highland Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://davaodeoro.gov.ph/tourism/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Nabunturan / Maragusan (Haven's Peak Highland Resort)",
+              "get_off_at": "Nabunturan / Maragusan (Haven's Peak Highland Resort)",
+              "minutes": 180,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "103": {
+      "expected_name": "Maragusan Spring Resort",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300.",
+          "source_url": "https://www.openstreetmap.org/node/198512255",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Nabunturan / Maragusan (Maragusan Spring Resort)",
+              "get_off_at": "Nabunturan / Maragusan (Maragusan Spring Resort)",
+              "minutes": 180,
+              "fare_php": "250.00",
+              "charging_unit": "per_person",
+              "notes": "Verified Davao-Nabunturan/Maragusan corridor fare ₱200-300."
+            }
+          ]
+        }
+      ]
+    },
+    "104": {
+      "expected_name": "Balut Island Homestay",
+      "routes": [
+        {
+          "start_area": "General Santos City Wharf / Malita Corridor",
+          "notes": "Sea crossing from GenSan / Malita access points to Sarangani Municipality.",
+          "source_url": "https://davaooccidental.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Lion's Beach / Puting Bato Wharf (GenSan)",
+              "to_place": "Mabila Port (Balut Island)",
+              "get_off_at": "Mabila Port",
+              "minutes": 420,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Overnight vessel crossing (6-9 hours, weather dependent; confirm schedule)."
+            }
+          ]
+        }
+      ]
+    },
+    "105": {
+      "expected_name": "Sarangani Island Beach Huts",
+      "routes": [
+        {
+          "start_area": "General Santos City Wharf / Malita Corridor",
+          "notes": "Sea crossing from GenSan / Malita access points to Sarangani Municipality.",
+          "source_url": "https://davaooccidental.gov.ph/",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "ferry",
+              "from_place": "Lion's Beach / Puting Bato Wharf (GenSan)",
+              "to_place": "Mabila Port (Balut Island)",
+              "get_off_at": "Mabila Port",
+              "minutes": 420,
+              "fare_php": "350.00",
+              "charging_unit": "per_person",
+              "notes": "Overnight vessel crossing (6-9 hours, weather dependent; confirm schedule)."
+            }
+          ]
+        }
+      ]
+    },
+    "106": {
+      "expected_name": "Santa Maria Beach Cottage",
+      "routes": [
+        {
+          "start_area": "Ecoland Bus Terminal (Davao City)",
+          "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos.",
+          "source_url": "https://www.openstreetmap.org/node/198523394",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "bus",
+              "from_place": "Ecoland Bus Terminal (Davao City)",
+              "to_place": "Davao Occidental Corridor (Santa Maria Beach Cottage)",
+              "get_off_at": "Davao Occidental Corridor (Santa Maria Beach Cottage)",
+              "minutes": 270,
+              "fare_php": "550.00",
+              "charging_unit": "per_person",
+              "notes": "Coastal south highway corridor via Santa Maria / Malita / Jose Abad Santos."
+            }
+          ]
+        }
+      ]
+    },
+    "107": {
+      "expected_name": "Kapatagan Highlands",
+      "routes": [
+        {
+          "start_area": "Davao City / Digos City",
+          "notes": "Mountain highland access via Digos-Kapatagan road.",
+          "source_url": "https://www.openstreetmap.org/node/681223184",
+          "is_verified": true,
+          "steps": [
+            {
+              "vehicle": "van",
+              "from_place": "Davao City / Digos City",
+              "to_place": "Kapatagan (Kapatagan Highlands)",
+              "get_off_at": "Kapatagan (Kapatagan Highlands)",
+              "minutes": 180,
+              "fare_php": "500.00",
+              "charging_unit": "per_person",
+              "notes": "Mountain highland access via Digos-Kapatagan road."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -621,6 +621,16 @@ class LakbayApiCatalogService {
     final mediaUrlRaw = (raw['media_url'] ?? '').toString().trim();
     final mediaTypeRaw = (raw['media_type'] ?? '').toString().trim().toLowerCase();
     final mediaDurationSeconds = _toDouble(raw['media_duration_seconds']);
+    final howToGetThere = (raw['how_to_get_there'] ?? '').toString().trim();
+    final estimatedTravelTime =
+        (raw['estimated_travel_time'] ?? '').toString().trim();
+    final parkingNote = (raw['parking_note'] ?? '').toString().trim();
+    final transportAccessibility =
+        (raw['transport_accessibility'] ?? '').toString().trim();
+    final typicalVisitMinMinutes =
+        (raw['typical_visit_min_minutes'] as num?)?.toInt();
+    final typicalVisitMaxMinutes =
+        (raw['typical_visit_max_minutes'] as num?)?.toInt();
     final stayDuration = normalizeStayDurationType(
       stayDurationRaw,
       category: category,
@@ -653,6 +663,14 @@ class LakbayApiCatalogService {
       travelNotes: travelNotes.isNotEmpty ? travelNotes : null,
       whatToBring: whatToBring.isNotEmpty ? whatToBring : null,
       accessTrailPolyline: trail.isNotEmpty ? trail : null,
+      howToGetThere: howToGetThere.isNotEmpty ? howToGetThere : null,
+      estimatedTravelTime:
+          estimatedTravelTime.isNotEmpty ? estimatedTravelTime : null,
+      parkingNote: parkingNote.isNotEmpty ? parkingNote : null,
+      transportAccessibility:
+          transportAccessibility.isNotEmpty ? transportAccessibility : null,
+      typicalVisitMinMinutes: typicalVisitMinMinutes,
+      typicalVisitMaxMinutes: typicalVisitMaxMinutes,
     );
   }
 
@@ -892,10 +910,15 @@ class LakbayApiCatalogService {
     }
   }
 
+  static String _isoCalendarDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
   Future<int?> createTrip(
     String accessToken, {
     required String title,
     String? description,
+    DateTime? startDate,
+    DateTime? endDate,
     int travelerCount = 2,
     required double totalBudgetPhp,
     required double estimatedTotalCostPhp,
@@ -912,6 +935,8 @@ class LakbayApiCatalogService {
         'title': title.length >= 2 ? title : 'Davao Trip',
         if (description != null && description.isNotEmpty)
           'description': description,
+        if (startDate != null) 'start_date': _isoCalendarDate(startDate),
+        if (endDate != null) 'end_date': _isoCalendarDate(endDate),
         'traveler_count': travelerCount.clamp(1, 100),
         'total_budget': totalBudgetPhp.toStringAsFixed(2),
         'estimated_total_cost': estimatedTotalCostPhp.toStringAsFixed(2),
@@ -973,6 +998,8 @@ class LakbayApiCatalogService {
     int tripId, {
     String? title,
     String? description,
+    DateTime? startDate,
+    DateTime? endDate,
     int? travelerCount,
     double? totalBudgetPhp,
     double? estimatedTotalCostPhp,
@@ -986,6 +1013,8 @@ class LakbayApiCatalogService {
     final payload = <String, dynamic>{
       if (title != null && title.trim().length >= 2) 'title': title.trim(),
       'description': ?description,
+      if (startDate != null) 'start_date': _isoCalendarDate(startDate),
+      if (endDate != null) 'end_date': _isoCalendarDate(endDate),
       if (travelerCount != null) 'traveler_count': travelerCount.clamp(1, 100),
       if (totalBudgetPhp != null)
         'total_budget': totalBudgetPhp.toStringAsFixed(2),
@@ -1086,6 +1115,8 @@ class LakbayApiCatalogService {
     String accessToken, {
     required int generationRunId,
     required int optionNumber,
+    DateTime? startDate,
+    DateTime? endDate,
     String? notes,
   }) async {
     final base = _base;
@@ -1094,6 +1125,8 @@ class LakbayApiCatalogService {
       final encodedPayload = jsonEncode({
         'generation_run_id': generationRunId,
         'option_number': optionNumber,
+        if (startDate != null) 'start_date': _isoCalendarDate(startDate),
+        if (endDate != null) 'end_date': _isoCalendarDate(endDate),
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       });
       final res = await _sendAuthorized(
@@ -2626,11 +2659,14 @@ class LakbayApiCatalogService {
 
   static int _openWeatherCodeToWmo(int? code) {
     if (code == null) return 2;
+    if (code >= 0 && code <= 99) return code;
     if (code == 800) return 0;
     if (code == 801) return 1;
     if (code == 802) return 2;
     if (code >= 803) return 3;
-    if (code >= 200 && code < 600) return 80;
+    if (code >= 200 && code < 300) return 95;
+    if (code >= 300 && code < 600) return 80;
+    if (code >= 700 && code < 800) return 45;
     return 2;
   }
 
@@ -2871,12 +2907,15 @@ class LakbayApiCatalogService {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return const [];
     try {
-      final res = await _client
-          .get(
-            Uri.parse('$base/trips/$tripId/members'),
-            headers: _authHeaders(accessToken, json: false),
-          )
-          .timeout(const Duration(seconds: 8));
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .get(
+              Uri.parse('$base/trips/$tripId/members'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
       if (res.statusCode != 200) return const [];
       final decoded = _tryDecodeJson(res.body);
       if (decoded is! List) return const [];
@@ -2902,17 +2941,21 @@ class LakbayApiCatalogService {
         'Invite by email or by username, not both.');
     // The server sends an invitation (status "invited"); the person joins
     // when they accept.
-    final res = await _client
-        .post(
-          Uri.parse('$base/trips/$tripId/members'),
-          headers: _authHeaders(accessToken),
-          body: jsonEncode({
-            if (email != null) 'email': email.trim(),
-            if (username != null) 'username': username.trim(),
-            'role': role,
-          }),
-        )
-        .timeout(const Duration(seconds: 10));
+    final encodedBody = jsonEncode({
+      if (email != null) 'email': email.trim(),
+      if (username != null) 'username': username.trim(),
+      'role': role,
+    });
+    final res = await _sendAuthorized(
+      accessToken,
+      (tok) => _client
+          .post(
+            Uri.parse('$base/trips/$tripId/members'),
+            headers: _authHeaders(tok),
+            body: encodedBody,
+          )
+          .timeout(const Duration(seconds: 10)),
+    );
     final decoded = _tryDecodeJson(res.body);
     if (res.statusCode == 200 || res.statusCode == 201) {
       if (decoded is Map<String, dynamic>) {
@@ -3202,6 +3245,35 @@ class LakbayApiCatalogService {
     }
   }
 
+  Future<TripMemberItem?> updateTripMemberRole(
+    String accessToken,
+    int tripId,
+    int tripMemberId, {
+    required String role,
+  }) async {
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) return null;
+    final encodedBody = jsonEncode({'role': role});
+    final res = await _sendAuthorized(
+      accessToken,
+      (tok) => _client
+          .patch(
+            Uri.parse('$base/trips/$tripId/members/$tripMemberId'),
+            headers: _authHeaders(tok),
+            body: encodedBody,
+          )
+          .timeout(const Duration(seconds: 8)),
+    );
+    final decoded = _tryDecodeJson(res.body);
+    if (res.statusCode == 200 && decoded is Map<String, dynamic>) {
+      return TripMemberItem.fromJson(decoded);
+    }
+    throw LakbayApiException(
+      _extractErrorMessage(decoded, res.statusCode),
+      statusCode: res.statusCode,
+    );
+  }
+
   Future<bool> removeTripMember(
     String accessToken,
     int tripId,
@@ -3210,12 +3282,15 @@ class LakbayApiCatalogService {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return false;
     try {
-      final res = await _client
-          .delete(
-            Uri.parse('$base/trips/$tripId/members/$tripMemberId'),
-            headers: _authHeaders(accessToken, json: false),
-          )
-          .timeout(const Duration(seconds: 8));
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .delete(
+              Uri.parse('$base/trips/$tripId/members/$tripMemberId'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
       return false;
@@ -3229,12 +3304,15 @@ class LakbayApiCatalogService {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return const [];
     try {
-      final res = await _client
-          .get(
-            Uri.parse('$base/trips/$tripId/tasks'),
-            headers: _authHeaders(accessToken, json: false),
-          )
-          .timeout(const Duration(seconds: 8));
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .get(
+              Uri.parse('$base/trips/$tripId/tasks'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
       if (res.statusCode != 200) return const [];
       final decoded = _tryDecodeJson(res.body);
       if (decoded is! List) return const [];
@@ -3257,20 +3335,23 @@ class LakbayApiCatalogService {
   }) async {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return null;
-    final res = await _client
-        .post(
-          Uri.parse('$base/trips/$tripId/tasks'),
-          headers: _authHeaders(accessToken),
-          body: jsonEncode({
-            'title': title.trim(),
-            if (description != null && description.trim().isNotEmpty)
-              'description': description.trim(),
-            'assigned_trip_member_id': ?assignedTripMemberId,
-            if (dueDate != null)
-              'due_date': dueDate.toIso8601String().split('T').first,
-          }),
-        )
-        .timeout(const Duration(seconds: 10));
+    final encodedBody = jsonEncode({
+      'title': title.trim(),
+      if (description != null && description.trim().isNotEmpty)
+        'description': description.trim(),
+      'assigned_trip_member_id': ?assignedTripMemberId,
+      if (dueDate != null) 'due_date': _isoCalendarDate(dueDate),
+    });
+    final res = await _sendAuthorized(
+      accessToken,
+      (tok) => _client
+          .post(
+            Uri.parse('$base/trips/$tripId/tasks'),
+            headers: _authHeaders(tok),
+            body: encodedBody,
+          )
+          .timeout(const Duration(seconds: 10)),
+    );
     final decoded = _tryDecodeJson(res.body);
     if (res.statusCode == 200 || res.statusCode == 201) {
       if (decoded is Map<String, dynamic>) {
@@ -3284,31 +3365,88 @@ class LakbayApiCatalogService {
     );
   }
 
+  static String _normalizeBackendTaskStatus(String raw) =>
+      raw == 'in_progress' ? 'ongoing' : raw;
+
   Future<TripTaskItem?> updateTripTaskStatus(
     String accessToken,
     int tripId,
     int taskId, {
     required String status,
   }) async {
+    try {
+      return await updateTripTask(
+        accessToken,
+        tripId,
+        taskId,
+        status: _normalizeBackendTaskStatus(status),
+      );
+    } on LakbayApiException {
+      return null;
+    }
+  }
+
+  Future<TripTaskItem?> updateTripTask(
+    String accessToken,
+    int tripId,
+    int taskId, {
+    String? title,
+    String? description,
+    int? assignedTripMemberId,
+    DateTime? dueDate,
+    String? status,
+  }) async {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return null;
-    try {
-      final res = await _client
+    final payload = <String, dynamic>{
+      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+      'description': ?description,
+      'assigned_trip_member_id': ?assignedTripMemberId,
+      if (dueDate != null) 'due_date': _isoCalendarDate(dueDate),
+      if (status != null) 'status': _normalizeBackendTaskStatus(status),
+    };
+    if (payload.isEmpty) return null;
+    final encodedBody = jsonEncode(payload);
+    final res = await _sendAuthorized(
+      accessToken,
+      (tok) => _client
           .patch(
             Uri.parse('$base/trips/$tripId/tasks/$taskId'),
-            headers: _authHeaders(accessToken),
-            body: jsonEncode({'status': status}),
+            headers: _authHeaders(tok),
+            body: encodedBody,
           )
-          .timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final decoded = _tryDecodeJson(res.body);
-        if (decoded is Map<String, dynamic>) {
-          return TripTaskItem.fromJson(decoded);
-        }
-      }
-      return null;
+          .timeout(const Duration(seconds: 8)),
+    );
+    final decoded = _tryDecodeJson(res.body);
+    if (res.statusCode == 200 && decoded is Map<String, dynamic>) {
+      return TripTaskItem.fromJson(decoded);
+    }
+    throw LakbayApiException(
+      _extractErrorMessage(decoded, res.statusCode),
+      statusCode: res.statusCode,
+    );
+  }
+
+  Future<bool> deleteTripTask(
+    String accessToken,
+    int tripId,
+    int taskId,
+  ) async {
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) return false;
+    try {
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .delete(
+              Uri.parse('$base/trips/$tripId/tasks/$taskId'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
+      return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
-      return null;
+      return false;
     }
   }
 
@@ -3321,12 +3459,15 @@ class LakbayApiCatalogService {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return const [];
     try {
-      final res = await _client
-          .get(
-            Uri.parse('$base/trips/$tripId/expenses'),
-            headers: _authHeaders(accessToken, json: false),
-          )
-          .timeout(const Duration(seconds: 8));
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .get(
+              Uri.parse('$base/trips/$tripId/expenses'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
       if (res.statusCode != 200) return const [];
       final decoded = _tryDecodeJson(res.body);
       if (decoded is! List) return const [];
@@ -3354,9 +3495,12 @@ class LakbayApiCatalogService {
       };
       final uri = Uri.parse('$base/trips/$tripId/expenses/summary')
           .replace(queryParameters: qp);
-      final res = await _client
-          .get(uri, headers: _authHeaders(accessToken, json: false))
-          .timeout(const Duration(seconds: 8));
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .get(uri, headers: _authHeaders(tok, json: false))
+            .timeout(const Duration(seconds: 8)),
+      );
       if (res.statusCode != 200) return null;
       final decoded = _tryDecodeJson(res.body);
       if (decoded is Map<String, dynamic>) {
@@ -3379,25 +3523,72 @@ class LakbayApiCatalogService {
   }) async {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return null;
-    final res = await _client
-        .post(
-          Uri.parse('$base/trips/$tripId/expenses'),
-          headers: _authHeaders(accessToken),
-          body: jsonEncode({
-            'title': title.trim(),
-            'category': category,
-            'amount': amount.toStringAsFixed(2),
-            'paid_by_trip_member_id': paidByTripMemberId,
-            if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-          }),
-        )
-        .timeout(const Duration(seconds: 10));
+    final encodedBody = jsonEncode({
+      'title': title.trim(),
+      'category': category,
+      'amount': amount.toStringAsFixed(2),
+      'paid_by_trip_member_id': paidByTripMemberId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    });
+    final res = await _sendAuthorized(
+      accessToken,
+      (tok) => _client
+          .post(
+            Uri.parse('$base/trips/$tripId/expenses'),
+            headers: _authHeaders(tok),
+            body: encodedBody,
+          )
+          .timeout(const Duration(seconds: 10)),
+    );
     final decoded = _tryDecodeJson(res.body);
     if (res.statusCode == 200 || res.statusCode == 201) {
       if (decoded is Map<String, dynamic>) {
         return TripExpenseItem.fromJson(decoded);
       }
       return null;
+    }
+    throw LakbayApiException(
+      _extractErrorMessage(decoded, res.statusCode),
+      statusCode: res.statusCode,
+    );
+  }
+
+  Future<TripExpenseItem?> updateTripExpense(
+    String accessToken,
+    int tripId,
+    int expenseId, {
+    String? title,
+    String? category,
+    double? amount,
+    int? paidByTripMemberId,
+    DateTime? expenseDate,
+    String? notes,
+  }) async {
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) return null;
+    final payload = <String, dynamic>{
+      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+      'category': ?category,
+      if (amount != null) 'amount': amount.toStringAsFixed(2),
+      'paid_by_trip_member_id': ?paidByTripMemberId,
+      if (expenseDate != null) 'expense_date': _isoCalendarDate(expenseDate),
+      'notes': ?notes,
+    };
+    if (payload.isEmpty) return null;
+    final encodedBody = jsonEncode(payload);
+    final res = await _sendAuthorized(
+      accessToken,
+      (tok) => _client
+          .patch(
+            Uri.parse('$base/trips/$tripId/expenses/$expenseId'),
+            headers: _authHeaders(tok),
+            body: encodedBody,
+          )
+          .timeout(const Duration(seconds: 10)),
+    );
+    final decoded = _tryDecodeJson(res.body);
+    if (res.statusCode == 200 && decoded is Map<String, dynamic>) {
+      return TripExpenseItem.fromJson(decoded);
     }
     throw LakbayApiException(
       _extractErrorMessage(decoded, res.statusCode),
@@ -3413,12 +3604,15 @@ class LakbayApiCatalogService {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return false;
     try {
-      final res = await _client
-          .delete(
-            Uri.parse('$base/trips/$tripId/expenses/$expenseId'),
-            headers: _authHeaders(accessToken, json: false),
-          )
-          .timeout(const Duration(seconds: 8));
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .delete(
+              Uri.parse('$base/trips/$tripId/expenses/$expenseId'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
       return false;
@@ -3752,12 +3946,15 @@ class LakbayApiCatalogService {
     final base = _base;
     if (base.isEmpty || accessToken.isEmpty) return null;
     try {
-      final res = await _client
-          .get(
-            Uri.parse('$base/trips/$tripId/reports/pdf'),
-            headers: _authHeaders(accessToken, json: false),
-          )
-          .timeout(const Duration(seconds: 20));
+      final res = await _sendAuthorized(
+        accessToken,
+        (tok) => _client
+            .get(
+              Uri.parse('$base/trips/$tripId/reports/pdf'),
+              headers: _authHeaders(tok, json: false),
+            )
+            .timeout(const Duration(seconds: 20)),
+      );
       if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
         return res.bodyBytes;
       }

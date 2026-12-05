@@ -442,10 +442,14 @@ void main() {
         expect(find.byKey(const ValueKey('day-filter-2')), findsOneWidget);
         expect(find.byKey(const ValueKey('active-stop-callout')), findsOneWidget);
 
-        // Scroll stop 2 pill into view in Day 1 carousel card -> tap -> active callout stays on Stop 2.
-        await tester.ensureVisible(find.text("2. People's Park Davao"));
+        // Scroll stop 2 leg card into view in Day 1 strip -> tap -> active callout stays on Stop 2.
+        final sheetStop2 = find.descendant(
+          of: find.byKey(const ValueKey('route-itinerary-sheet')),
+          matching: find.text("People's Park Davao"),
+        );
+        await tester.ensureVisible(sheetStop2);
         await tester.pump();
-        await tester.tap(find.text("2. People's Park Davao"));
+        await tester.tap(sheetStop2);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         final calloutFinder = find.byKey(const ValueKey('active-stop-callout'));

@@ -153,7 +153,12 @@ class TimelineCard extends StatelessWidget {
                 key: const ValueKey('timeline-view'),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => TimelineScreen(timeline: timeline, repo: repo),
+                    builder: (_) => TimelineScreen(
+                      timeline: timeline,
+                      repo: repo,
+                      trip: trip,
+                      onOpenTrip: onOpenTrip,
+                    ),
                   ),
                 ),
                 icon: const Icon(Icons.view_timeline_outlined, size: 18),
@@ -197,103 +202,195 @@ class TimelineCard extends StatelessWidget {
 }
 
 /// The full day-by-day timeline with the checks, problems and costs.
-class TimelineScreen extends StatelessWidget {
+class TimelineScreen extends StatefulWidget {
   const TimelineScreen({
     super.key,
     required this.timeline,
     required this.repo,
     this.trip,
+    this.onOpenTrip,
+    this.followRepo = true,
   });
 
   final TimelineData timeline;
   final TravelRepository repo;
   final ItineraryTrip? trip;
+  final VoidCallback? onOpenTrip;
+  final bool followRepo;
+
+  @override
+  State<TimelineScreen> createState() => _TimelineScreenState();
+}
+
+class _TimelineScreenState extends State<TimelineScreen> {
+  String _fmtCost(double phpAmount) =>
+      widget.repo.formatCurrencyAmount(phpAmount);
 
   @override
   Widget build(BuildContext context) {
-    final matchingTrip = trip ??
-        repo.chatMessages
-            .where((m) => m.timeline == timeline && m.attachedTrip != null)
-            .map((m) => m.attachedTrip)
-            .firstOrNull;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Your itinerary')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (matchingTrip != null && matchingTrip.avgTemp.trim().isNotEmpty) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: LakbayColors.tealWash.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: LakbayColors.cardBorder),
+    return ListenableBuilder(
+      listenable: widget.repo,
+      builder: (context, _) {
+        final activeTimeline = widget.followRepo
+            ? (widget.repo.lastTimeline ?? widget.timeline)
+            : widget.timeline;
+        final matchingTrip = widget.trip ??
+            widget.repo.chatMessages
+                .where((m) => m.timeline == activeTimeline && m.attachedTrip != null)
+                .map((m) => m.attachedTrip)
+                .firstOrNull;
+        final avgTempText = matchingTrip?.formattedAvgTemp(widget.repo.temperatureUnit) ?? '';
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Your itinerary'),
+            actions: [
+              IconButton(
+                key: const ValueKey('timeline-screen-revise'),
+                tooltip: 'Revise itinerary',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () =>
+                    showReviseTimelineSheet(context, activeTimeline, widget.repo),
               ),
-              child: Row(
-                children: [
-                  if (matchingTrip.wmoWeatherCode != null)
-                    Image.asset(
-                      'assets/png/weather/${matchingTrip.wmoWeatherCode}.png',
-                      width: 22,
-                      height: 22,
-                      errorBuilder: (_, _, _) => const Icon(
-                        Icons.wb_sunny_rounded,
-                        size: 20,
-                        color: LakbayColors.primary,
-                      ),
-                    )
-                  else
-                    const Icon(
-                      Icons.wb_sunny_rounded,
-                      size: 20,
-                      color: LakbayColors.primary,
-                    ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Weather: ${matchingTrip.avgTemp}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: LakbayColors.tealDeep,
-                      ),
-                    ),
+              if (widget.repo.timelineBackendTripId != null)
+                IconButton(
+                  key: const ValueKey('timeline-screen-history'),
+                  tooltip: 'Revision history',
+                  icon: const Icon(Icons.history_rounded),
+                  onPressed: () =>
+                      showTimelineHistorySheet(context, widget.repo),
+                ),
+              IconButton(
+                key: const ValueKey('timeline-screen-pdf'),
+                tooltip: 'Export PDF',
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                onPressed: () => exportTimelinePdf(
+                  context,
+                  activeTimeline,
+                  title: matchingTrip?.title ?? 'Your itinerary',
+                  startingFrom: widget.repo.routeOrigin?.label,
+                ),
+              ),
+              if (widget.onOpenTrip != null)
+                TextButton(
+                  key: const ValueKey('timeline-screen-open-trip'),
+                  onPressed: widget.onOpenTrip,
+                  child: const Text('Open Trip'),
+                ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (matchingTrip != null && avgTempText.trim().isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: LakbayColors.tealWash.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: LakbayColors.cardBorder),
                   ),
-                ],
+                  child: Row(
+                    children: [
+                      if (matchingTrip.wmoWeatherCode != null)
+                        Image.asset(
+                          'assets/png/weather/${matchingTrip.wmoWeatherCode}.png',
+                          width: 22,
+                          height: 22,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.wb_sunny_rounded,
+                            size: 20,
+                            color: LakbayColors.primary,
+                          ),
+                        )
+                      else
+                        const Icon(
+                          Icons.wb_sunny_rounded,
+                          size: 20,
+                          color: LakbayColors.primary,
+                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Weather: $avgTempText',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (activeTimeline.conflicts.isNotEmpty) ...[
+                _ConflictCard(timeline: activeTimeline, repo: widget.repo),
+                const SizedBox(height: 16),
+              ],
+              for (final day in activeTimeline.days)
+                _DaySection(
+                  day: day,
+                  timeline: activeTimeline,
+                  repo: widget.repo,
+                  tripDay: matchingTrip?.days
+                      .where((d) => d.dayNumber == day.day)
+                      .firstOrNull,
+                  temperatureUnit: widget.repo.temperatureUnit,
+                ),
+              if (activeTimeline.unverified.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  key: const ValueKey('timeline-unverified-card'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8ED),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: LakbayColors.cocoaOrange.withValues(alpha: 0.5)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Unverified details',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: LakbayColors.tealDeep,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final u in activeTimeline.unverified)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text('• $u', style: const TextStyle(fontSize: 12.5)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              _ChecksPanel(
+                checks: activeTimeline.checks,
+                timeline: activeTimeline,
+                repo: widget.repo,
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (timeline.conflicts.isNotEmpty) ...[
-            _ConflictCard(timeline: timeline, repo: repo),
-            const SizedBox(height: 16),
-          ],
-          for (final day in timeline.days)
-            _DaySection(
-              day: day,
-              timeline: timeline,
-              tripDay: matchingTrip?.days
-                  .where((d) => d.dayNumber == day.day)
-                  .firstOrNull,
-              temperatureUnit: repo.temperatureUnit,
-            ),
-          const SizedBox(height: 8),
-          _ChecksPanel(checks: timeline.checks, timeline: timeline, repo: repo),
-          const SizedBox(height: 16),
-          _BudgetPanel(budget: timeline.budget),
-          if (timeline.assumptions.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            const Text('Planning defaults',
-                style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            for (final text in timeline.assumptions)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(text, style: const TextStyle(fontSize: 13)),
-              ),
-          ],
-        ],
-      ),
+              const SizedBox(height: 16),
+              _BudgetPanel(budget: activeTimeline.budget, formatAmount: _fmtCost),
+              if (activeTimeline.assumptions.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text('Planning defaults',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                for (final text in activeTimeline.assumptions)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(text, style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -364,12 +461,14 @@ class _DaySection extends StatelessWidget {
   const _DaySection({
     required this.day,
     required this.timeline,
+    required this.repo,
     this.tripDay,
     this.temperatureUnit = 'C',
   });
 
   final TimelineDay day;
   final TimelineData timeline;
+  final TravelRepository repo;
   final ItineraryDay? tripDay;
   final String temperatureUnit;
 
@@ -421,7 +520,8 @@ class _DaySection extends StatelessWidget {
         for (final item in day.items)
           _ItemTile(
             item: item,
-            hideBasisChip: allProvisional,
+            repo: repo,
+            hideTimeBasisChip: allProvisional,
             pin: item.destinationId == null ? null : timeline.pinFor(item.destinationId!),
           ),
         const SizedBox(height: 8),
@@ -433,24 +533,28 @@ class _DaySection extends StatelessWidget {
 class _ItemTile extends StatelessWidget {
   const _ItemTile({
     required this.item,
+    required this.repo,
     this.pin,
-    this.hideBasisChip = false,
+    this.hideTimeBasisChip = false,
   });
 
   final TimelineItem item;
+  final TravelRepository repo;
 
   /// Set when the traveler pinned this place to a day or a time.
   final TimelinePin? pin;
-  final bool hideBasisChip;
+  final bool hideTimeBasisChip;
 
   @override
   Widget build(BuildContext context) {
-    final range = item.timeRange ?? 'Time unknown';
+    final range = item.timeRange ?? 'Time unconfirmed';
     final minor = item.kind == 'buffer' || item.kind == 'depart';
     final detailed = item.travel != null ||
         item.costs.isNotEmpty ||
         item.booking != null ||
         item.notes.isNotEmpty;
+    final showDurationBasis = item.durationBasis != 'unknown' &&
+        item.durationBasis != item.timeBasis;
     final title = Row(
       children: [
         Expanded(
@@ -474,7 +578,12 @@ class _ItemTile extends StatelessWidget {
               ),
             ),
           ),
-        if (!hideBasisChip) _BasisChip(basis: item.timeBasis),
+        if (showDurationBasis)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: _BasisChip(basis: item.durationBasis),
+          ),
+        if (!hideTimeBasisChip) _BasisChip(basis: item.timeBasis),
       ],
     );
     final subtitle = Text(
@@ -528,7 +637,8 @@ class _ItemTile extends StatelessWidget {
   Widget _costLine(TimelineCost cost) {
     final amount = cost.amount == null
         ? 'unknown'
-        : _peso(cost.amount!) + (cost.scope == 'per_person' ? ' per person' : '');
+        : repo.formatCurrencyAmount(cost.amount!) +
+            (cost.scope == 'per_person' ? ' per person' : '');
     final status = cost.status == 'known' ? '' : ' (${cost.status})';
     final included = cost.includedIn == null ? '' : ', included in ${cost.includedIn}';
     return _line(Icons.payments_outlined, '${cost.label}: $amount$status$included');
@@ -785,9 +895,10 @@ class _ChecksPanel extends StatelessWidget {
 }
 
 class _BudgetPanel extends StatelessWidget {
-  const _BudgetPanel({required this.budget});
+  const _BudgetPanel({required this.budget, required this.formatAmount});
 
   final TimelineBudget budget;
+  final String Function(double) formatAmount;
 
   @override
   Widget build(BuildContext context) {
@@ -802,10 +913,10 @@ class _BudgetPanel extends StatelessWidget {
       children: [
         const Text('Costs', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         const SizedBox(height: 6),
-        Text('Known: ${_peso(budget.knownTotal)}'),
-        Text('Estimated: ${_peso(budget.estimatedTotal)}'),
-        Text('Subtotal: ${_peso(budget.subtotal)}'),
-        if (budget.remaining != null) Text('Remaining: ${_peso(budget.remaining!)}'),
+        Text('Known: ${formatAmount(budget.knownTotal)}'),
+        Text('Estimated: ${formatAmount(budget.estimatedTotal)}'),
+        Text('Subtotal: ${formatAmount(budget.subtotal)}'),
+        if (budget.remaining != null) Text('Remaining: ${formatAmount(budget.remaining!)}'),
         const SizedBox(height: 6),
         Text(fit, style: const TextStyle(fontWeight: FontWeight.w600)),
         if (budget.unknown.isNotEmpty) ...[

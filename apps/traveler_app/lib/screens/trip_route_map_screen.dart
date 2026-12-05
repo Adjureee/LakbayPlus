@@ -59,6 +59,8 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
   double _mobileSheetExtent = 0.19;
   late MapboxStylePreset _lastMapStyle = widget.repo.activeMapStyle;
   late bool _lastShowLiveTraffic = widget.repo.showLiveTraffic;
+  late String _lastTempUnit = widget.repo.temperatureUnit;
+  late String _lastCurrency = widget.repo.currency;
 
   ItineraryTrip get _activeTrip => _liveTrip ?? widget.trip;
 
@@ -201,6 +203,18 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
 
   void _onRepoChanged() {
     if (!mounted) return;
+    var shouldRebuild = false;
+    if (_travelMode != widget.repo.preferredTravelMode) {
+      _travelMode = widget.repo.preferredTravelMode;
+      shouldRebuild = true;
+      _loadRoadRoute(optimize: false);
+    }
+    if (_lastTempUnit != widget.repo.temperatureUnit ||
+        _lastCurrency != widget.repo.currency) {
+      _lastTempUnit = widget.repo.temperatureUnit;
+      _lastCurrency = widget.repo.currency;
+      shouldRebuild = true;
+    }
     if (_lastMapStyle != widget.repo.activeMapStyle ||
         _lastShowLiveTraffic != widget.repo.showLiveTraffic) {
       final trafficToggled =
@@ -210,11 +224,12 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       if (trafficToggled) {
         _trafficNoticeDismissed = false;
       }
-      setState(() {});
+      shouldRebuild = true;
       if (trafficToggled && _travelMode == 'driving') {
         _loadRoadRoute(optimize: false);
       }
     }
+    if (shouldRebuild) setState(() {});
     final fix = widget.repo.livePosition;
     if (fix == null || identical(fix, _lastHandledFix)) return;
     _lastHandledFix = fix;
@@ -1210,6 +1225,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     required double initZoom,
     required EdgeInsets boundsPadding,
     required double controlsBottomOffset,
+    double? legendBottomOffset,
     required bool showLegend,
   }) {
     final trailData = _trailsForTrip(trip);
@@ -1261,6 +1277,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       travelMode: _travelMode,
       borderRadius: 0,
       controlsBottomOffset: controlsBottomOffset,
+      legendBottomOffset: legendBottomOffset,
       onMarkerTap: _handleMarkerTap,
     );
   }
@@ -1373,7 +1390,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       child: Row(
         children: [
           FilterChip(
-            key: const ValueKey('traffic-toggle-chip'),
+            key: const ValueKey('desktop-traffic-toggle-chip'),
             avatar: Icon(
               Icons.traffic_rounded,
               size: 15,
@@ -2669,22 +2686,27 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
 
           final hasCallout = activeCallout != null;
           final sheetPeek = constraints.maxHeight < 600
-              ? 0.28
-              : (hasCallout ? 0.26 : 0.21);
+              ? 0.25
+              : 0.20;
           final effectiveExtent = trip.days.isEmpty
               ? 0.0
-              : _mobileSheetExtent.clamp(0.16, 0.52);
+              : _mobileSheetExtent.clamp(0.16, 0.46);
           final sheetHeight = constraints.maxHeight * effectiveExtent;
           final controlsBottomOffset = trip.days.isEmpty
               ? 116.0
-              : (sheetHeight + 12.0).clamp(112.0, constraints.maxHeight * 0.56);
+              : (sheetHeight + (hasCallout ? 76.0 : 12.0))
+                  .clamp(112.0, constraints.maxHeight * 0.62);
+          final legendBottomOffset = trip.days.isEmpty
+              ? null
+              : (sheetHeight + (hasCallout ? 80.0 : 12.0))
+                  .clamp(112.0, constraints.maxHeight * 0.62);
           final boundsPadding = EdgeInsets.fromLTRB(
             36,
-            122,
+            116,
             68,
             trip.days.isEmpty
                 ? 124
-                : sheetHeight + (hasCallout ? 76 : 18),
+                : sheetHeight + (hasCallout ? 96 : 24),
           );
 
           return Stack(
@@ -2699,19 +2721,27 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 initZoom: initZoom,
                 boundsPadding: boundsPadding,
                 controlsBottomOffset: controlsBottomOffset,
+                legendBottomOffset: legendBottomOffset,
                 showLegend: showLegend,
               ),
-              if (trip.days.isNotEmpty)
+              if (!_hudHidden && trip.days.isNotEmpty)
                 Positioned(
                   top: 46,
                   left: 12,
                   right: 12,
                   child: _buildDayFilterStrip(trip),
                 ),
+              if (!_hudHidden && hasCallout)
+                Positioned(
+                  left: 12,
+                  right: 72,
+                  bottom: (trip.days.isEmpty ? 92.0 : sheetHeight) + 10.0,
+                  child: _buildActiveStopCallout(activeCallout),
+                ),
               if (_hudHidden)
                 Positioned(
-                  top: 12,
-                  right: 12,
+                  bottom: 16,
+                  right: 14,
                   child: SafeArea(
                     child: Material(
                       color: LakbayColors.tealDeep.withValues(alpha: 0.92),
@@ -2783,18 +2813,15 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                     controller: _sheetController,
                     initialChildSize: sheetPeek,
                     minChildSize: 0.16,
-                    maxChildSize: 0.78,
+                    maxChildSize: 0.52,
                     snap: true,
-                    snapSizes: [sheetPeek, 0.44, 0.78],
+                    snapSizes: [sheetPeek, 0.36, 0.52],
                     builder: (context, scrollController) =>
                         _buildMobileItinerarySheet(
                       trip: trip,
                       scrollController: scrollController,
                       trafficStatusPill: trafficStatusPill,
                       sheetPeek: sheetPeek,
-                      activeCalloutWidget: activeCallout != null
-                          ? _buildActiveStopCallout(activeCallout)
-                          : null,
                     ),
                   ),
                 ),
@@ -2810,7 +2837,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     required ScrollController scrollController,
     required Widget? trafficStatusPill,
     required double sheetPeek,
-    Widget? activeCalloutWidget,
   }) {
     final safeIdx = _selectedDayIndex.clamp(0, trip.days.length - 1);
     final selectedDay = trip.days[safeIdx];
@@ -2821,7 +2847,11 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     final nonStayStops =
         selectedDay.stops.where((s) => s.category != 'stay').toList();
     final crossings = _activeCrossings;
-    final isExpanded = _mobileSheetExtent >= 0.35;
+    final isExpanded = _mobileSheetExtent >= 0.30;
+    final dayCleanTitle = selectedDay.cityTitle.replaceFirst(
+      RegExp(r'^Day\s+\d+(?:\s*[•·\-]\s*)?', caseSensitive: false),
+      '',
+    );
 
     return Container(
       key: const ValueKey('route-itinerary-sheet'),
@@ -2840,40 +2870,119 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const ClampingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 18),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (!_sheetController.isAttached) return;
-              final target = isExpanded ? sheetPeek : 0.72;
-              _sheetController.animateTo(
-                target,
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Center(
-                child: Container(
-                  width: 40,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: LakbayColors.cardBorder,
-                    borderRadius: BorderRadius.circular(4),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (!_sheetController.isAttached) return;
+                final target = isExpanded ? sheetPeek : 0.46;
+                _sheetController.animateTo(
+                  target,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Center(
+                  child: Container(
+                    width: 40,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: LakbayColors.cardBorder,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          if (activeCalloutWidget != null) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    dayCleanTitle.isNotEmpty
+                        ? 'Day ${selectedDay.dayNumber} · $dayCleanTitle'
+                        : 'Day ${selectedDay.dayNumber}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                ),
+                if (selectedDay.wmoWeatherCode != null &&
+                    selectedDay.tempCelsius != null) ...[
+                  Image.asset(
+                    'assets/png/weather/${selectedDay.wmoWeatherCode}.png',
+                    width: 20,
+                    height: 20,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.wb_sunny_rounded,
+                      size: 16,
+                      color: LakbayColors.cocoaOrange,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    formatTemperature(
+                      selectedDay.tempCelsius,
+                      widget.repo.temperatureUnit,
+                    ),
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      color: LakbayColors.tealDeep,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                IconButton(
+                  tooltip: 'Add stop to Day ${selectedDay.dayNumber}',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                  onPressed: () => _addStopFromMap(safeIdx),
+                  icon: const Icon(
+                    Icons.add_circle_outline_rounded,
+                    size: 18,
+                    color: LakbayColors.primary,
+                  ),
+                ),
+                IconButton(
+                  tooltip:
+                      isExpanded ? 'Collapse route sheet' : 'Expand route sheet',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                  icon: Icon(
+                    isExpanded
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.keyboard_arrow_up_rounded,
+                    size: 19,
+                    color: LakbayColors.tealDeep,
+                  ),
+                  onPressed: () {
+                    if (_sheetController.isAttached) {
+                      _sheetController.animateTo(
+                        isExpanded ? sheetPeek : 0.46,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  },
+                ),
+              ],
+            ),
             const SizedBox(height: 4),
-            activeCalloutWidget,
-          ],
-          const SizedBox(height: 4),
             Row(
               children: [
                 _buildTrafficToggleChip(),
@@ -2883,422 +2992,170 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 ],
               ],
             ),
-            const SizedBox(height: 6),
-          Row(
-            children: [
-              InkWell(
-                onTap: () => _selectDayFilter(
-                  _filteredDayNumber == selectedDay.dayNumber
-                      ? null
-                      : selectedDay.dayNumber,
-                ),
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: dayColor,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'DAY ${selectedDay.dayNumber}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
+            const SizedBox(height: 8),
+            if (accessNoticeForDay(selectedDay) case final notice?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: AccessNoticePill(notice: notice),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  selectedDay.cityTitle.replaceFirst(
-                    RegExp(r'^Day\s+\d+(?:\s*[•·\-]\s*)?', caseSensitive: false),
-                    '',
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'FigGrotesk',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: LakbayColors.tealDeep,
-                  ),
-                ),
-              ),
-              if (selectedDay.wmoWeatherCode != null &&
-                  selectedDay.tempCelsius != null) ...[
-                Image.asset(
-                  'assets/png/weather/${selectedDay.wmoWeatherCode}.png',
-                  width: 20,
-                  height: 20,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.wb_sunny_rounded,
-                    size: 16,
-                    color: LakbayColors.cocoaOrange,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  formatTemperature(
-                    selectedDay.tempCelsius,
-                    widget.repo.temperatureUnit,
-                  ),
-                  style: const TextStyle(
-                    fontFamily: 'FigGrotesk',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11.5,
-                    color: LakbayColors.tealDeep,
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-              if (trip.days.length > 1)
-                IconButton(
-                  tooltip: 'Next day',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 28, minHeight: 28),
-                  icon: const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: LakbayColors.tealDeep,
-                  ),
-                  onPressed: () {
-                    final next = (safeIdx + 1) % trip.days.length;
-                    _selectDayFilter(trip.days[next].dayNumber);
-                  },
-                ),
-              IconButton(
-                tooltip: isExpanded ? 'Collapse route sheet' : 'Expand route sheet',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                icon: Icon(
-                  isExpanded
-                      ? Icons.keyboard_arrow_down_rounded
-                      : Icons.keyboard_arrow_up_rounded,
-                  size: 19,
-                  color: LakbayColors.tealDeep,
-                ),
-                onPressed: () {
-                  if (_sheetController.isAttached) {
-                    _sheetController.animateTo(
-                      isExpanded ? sheetPeek : 0.56,
-                      duration: const Duration(milliseconds: 240),
-                      curve: Curves.easeOutCubic,
-                    );
-                  }
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          if (accessNoticeForDay(selectedDay) case final notice?)
-            AccessNoticePill(notice: notice)
-          else if (nonStayStops.isNotEmpty)
-            SizedBox(
-              height: 28,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: nonStayStops.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (_, sIdx) {
-                  final stop = nonStayStops[sIdx];
-                  final markerId = 'stop_${selectedDay.dayNumber}_$sIdx';
-                  final focused = _selectedMarkerId == markerId;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => _focusStop(
-                      markerId: markerId,
-                      dayNumber: selectedDay.dayNumber,
-                      lat: stop.lat,
-                      lng: stop.lng,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
+            if (nonStayStops.isNotEmpty)
+              SizedBox(
+                height: 84,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: nonStayStops.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, sIdx) {
+                    final stop = nonStayStops[sIdx];
+                    final markerId = 'stop_${selectedDay.dayNumber}_$sIdx';
+                    final focused = _selectedMarkerId == markerId;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _focusStop(
+                        markerId: markerId,
+                        dayNumber: selectedDay.dayNumber,
+                        lat: stop.lat,
+                        lng: stop.lng,
                       ),
-                      decoration: BoxDecoration(
-                        color: focused
-                            ? dayColor
-                            : dayColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
+                      child: Container(
+                        width: 210,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
                           color: focused
-                              ? dayColor
-                              : dayColor.withValues(alpha: 0.35),
+                              ? dayColor.withValues(alpha: 0.12)
+                              : LakbayColors.canvasBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: focused ? dayColor : LakbayColors.cardBorder,
+                            width: focused ? 1.5 : 1,
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        '${sIdx + 1}. ${stop.title}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: focused ? Colors.white : LakbayColors.tealDeep,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          const SizedBox(height: 8),
-          Text(
-            selectedDay.summary,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              color: LakbayColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1),
-          const SizedBox(height: 10),
-          Text(
-            'Full ${trip.days.length}-Day Route Timeline',
-            style: const TextStyle(
-              fontFamily: 'FigGrotesk',
-              fontWeight: FontWeight.w700,
-              fontSize: 13.5,
-              color: LakbayColors.tealDeep,
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (var dIdx = 0; dIdx < trip.days.length; dIdx++) ...[
-            Builder(
-              builder: (context) {
-                final day = trip.days[dIdx];
-                final color = RouteTrail.colorForDay(
-                  day.dayNumber,
-                  RouteTrailMode.road,
-                );
-                final stops =
-                    day.stops.where((s) => s.category != 'stay').toList();
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: dIdx == safeIdx
-                        ? color.withValues(alpha: 0.06)
-                        : LakbayColors.canvasBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: dIdx == safeIdx
-                          ? color
-                          : LakbayColors.cardBorder,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        onTap: () => _selectDayFilter(day.dayNumber),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: color,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'DAY ${day.dayNumber}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                day.cityTitle.replaceFirst(
-                                  RegExp(
-                                    r'^Day\s+\d+(?:\s*[•·\-]\s*)?',
-                                    caseSensitive: false,
+                            Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 10,
+                                  backgroundColor: dayColor,
+                                  child: Text(
+                                    '${sIdx + 1}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                  '',
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'FigGrotesk',
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5,
-                                  color: LakbayColors.tealDeep,
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    stop.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'FigGrotesk',
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                      color: LakbayColors.tealDeep,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                if (stop.isSeaCrossingFromPrev &&
+                                    crossings.isNotEmpty)
+                                  InkWell(
+                                    onTap: () =>
+                                        _showSeaCrossingsSheet(crossings),
+                                    child: const Icon(
+                                      Icons.directions_boat_rounded,
+                                      size: 15,
+                                      color: Color(0xFF1E88E5),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            IconButton(
-                              tooltip: 'Add stop to Day ${day.dayNumber}',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: () => _addStopFromMap(dIdx),
-                              icon: const Icon(
-                                Icons.add_circle_outline_rounded,
-                                size: 18,
-                                color: LakbayColors.primary,
-                              ),
+                            const Spacer(),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    [
+                                      if (stop.time.isNotEmpty &&
+                                          stop.time != 'Time unconfirmed')
+                                        stop.time,
+                                      if (stop.travelFromPrevMinutes != null &&
+                                          stop.travelFromPrevMinutes! > 0)
+                                        '${stop.travelFromPrevMinutes}m leg',
+                                      if (stop.travelFromPrevKm != null &&
+                                          stop.travelFromPrevKm! > 0)
+                                        '${stop.travelFromPrevKm!.toStringAsFixed(1)} km',
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: LakbayColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                if (sIdx > 0)
+                                  InkWell(
+                                    onTap: () =>
+                                        _shiftStopInDay(safeIdx, stop, -1),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(2),
+                                      child: Icon(
+                                        Icons.chevron_left_rounded,
+                                        size: 16,
+                                        color: LakbayColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                if (sIdx < nonStayStops.length - 1)
+                                  InkWell(
+                                    onTap: () =>
+                                        _shiftStopInDay(safeIdx, stop, 1),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(2),
+                                      child: Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 16,
+                                        color: LakbayColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                InkWell(
+                                  onTap: () => _removeStopFromMap(safeIdx, stop),
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(2),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 15,
+                                      color: LakbayColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      if (stops.isEmpty)
-                        Text(
-                          day.summary,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: LakbayColors.textSecondary,
-                          ),
-                        )
-                      else
-                        for (var sIdx = 0; sIdx < stops.length; sIdx++)
-                          Builder(
-                            builder: (context) {
-                              final stop = stops[sIdx];
-                              final markerId = 'stop_${day.dayNumber}_$sIdx';
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => _focusStop(
-                                  markerId: markerId,
-                                  dayNumber: day.dayNumber,
-                                  lat: stop.lat,
-                                  lng: stop.lng,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 10,
-                                        backgroundColor: color,
-                                        child: Text(
-                                          '${sIdx + 1}',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              stop.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 12.5,
-                                              ),
-                                            ),
-                                            Text(
-                                              [
-                                                if (stop.time.isNotEmpty)
-                                                  stop.time,
-                                                if (stop.isSeaCrossingFromPrev)
-                                                  'Ferry leg',
-                                                if (stop.travelFromPrevMinutes !=
-                                                        null &&
-                                                    stop.travelFromPrevMinutes! >
-                                                        0)
-                                                  '${stop.travelFromPrevMinutes}m travel',
-                                              ].join(' · '),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: LakbayColors.textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (stop.isSeaCrossingFromPrev &&
-                                          crossings.isNotEmpty)
-                                        IconButton(
-                                          tooltip: 'Ferry crossing details',
-                                          visualDensity: VisualDensity.compact,
-                                          icon: const Icon(
-                                            Icons.directions_boat_rounded,
-                                            size: 16,
-                                            color: Color(0xFF1E88E5),
-                                          ),
-                                          onPressed: () =>
-                                              _showSeaCrossingsSheet(crossings),
-                                        ),
-                                      if (sIdx > 0)
-                                        IconButton(
-                                          tooltip: 'Move stop earlier',
-                                          visualDensity: VisualDensity.compact,
-                                          padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(),
-                                          onPressed: () =>
-                                              _shiftStopInDay(dIdx, stop, -1),
-                                          icon: const Icon(
-                                            Icons.keyboard_arrow_up_rounded,
-                                            size: 17,
-                                            color: LakbayColors.textMuted,
-                                          ),
-                                        ),
-                                      if (sIdx < stops.length - 1)
-                                        IconButton(
-                                          tooltip: 'Move stop later',
-                                          visualDensity: VisualDensity.compact,
-                                          padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(),
-                                          onPressed: () =>
-                                              _shiftStopInDay(dIdx, stop, 1),
-                                          icon: const Icon(
-                                            Icons.keyboard_arrow_down_rounded,
-                                            size: 17,
-                                            color: LakbayColors.textMuted,
-                                          ),
-                                        ),
-                                      IconButton(
-                                        tooltip: 'Remove stop',
-                                        visualDensity: VisualDensity.compact,
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(),
-                                        onPressed: () =>
-                                            _removeStopFromMap(dIdx, stop),
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 15,
-                                          color: LakbayColors.textMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
+                    );
+                  },
+                ),
+              ),
+            if (selectedDay.summary.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                selectedDay.summary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: LakbayColors.textSecondary,
+                ),
+              ),
+            ],
           ],
         ),
       ),

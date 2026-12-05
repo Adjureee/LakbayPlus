@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/commute.dart';
 import '../../models/travel_models.dart';
 import '../../services/travel_repository.dart';
 import '../../theme/lakbay_theme.dart';
@@ -35,23 +36,59 @@ class CommuterRouteGuideCard extends StatelessWidget {
     var prev = originLabel;
     for (var i = 0; i < stops.length; i++) {
       final stop = stops[i];
-      final durText = stop.travelFromPrevMinutes != null &&
-              stop.travelFromPrevMinutes! > 0
-          ? '~${stop.travelFromPrevMinutes} mins'
-          : 'Route time via map';
-      final modeText = stop.isSeaCrossingFromPrev
-          ? 'Ferry / Boat'
-          : 'Public transit';
-      final feePhp = stop.costEstimateUsd > 0
-          ? stop.costEstimateUsd * repo.phpPerUsd
-          : null;
+      final destId = stop.destinationId;
+      final routes = destId != null
+          ? repo.commuteRoutesForDestination(destId)
+          : const <CommuteRoute>[];
+      final verifiedRoute = routes.isNotEmpty ? routes.first : null;
+      final adminRates = destId != null
+          ? repo.transportRatesForDestination(destId)
+          : const <AdminTransportRate>[];
+
+      String durText;
+      String modeText;
+      double? farePhp;
+
+      if (verifiedRoute != null && verifiedRoute.steps.isNotEmpty) {
+        final mins = verifiedRoute.minutesComplete && verifiedRoute.totalMinutes > 0
+            ? verifiedRoute.totalMinutes
+            : stop.travelFromPrevMinutes;
+        durText = mins != null && mins > 0
+            ? '~$mins mins'
+            : 'See full guide';
+        final vehicles = verifiedRoute.steps
+            .where((s) => s.isRide)
+            .map((s) => s.vehicleLabel)
+            .toSet()
+            .toList();
+        modeText = vehicles.isNotEmpty
+            ? vehicles.join(' + ')
+            : 'Verified commute';
+        farePhp = verifiedRoute.totalFarePerPersonPhp > 0
+            ? verifiedRoute.totalFarePerPersonPhp
+            : null;
+      } else {
+        durText = stop.travelFromPrevMinutes != null &&
+                stop.travelFromPrevMinutes! > 0
+            ? '~${stop.travelFromPrevMinutes} mins'
+            : 'Route time via map';
+        if (stop.isSeaCrossingFromPrev) {
+          modeText = 'Ferry / Boat';
+        } else if (adminRates.isNotEmpty) {
+          modeText = adminRates.first.vehicleType;
+          farePhp = adminRates.first.pricePhp > 0 ? adminRates.first.pricePhp : null;
+        } else {
+          modeText = 'Public transit';
+        }
+      }
+
       legs.add((
         title: '${i + 1}. $prev to ${stop.title}',
         detail: '$modeText · $durText',
-        fareLabel: feePhp != null
-            ? '~₱${feePhp.toStringAsFixed(0)}'
+        fareLabel: farePhp != null
+            ? repo.formatCurrencyAmount(farePhp)
             : 'Fare unconfirmed',
-        farePhp: feePhp,
+        farePhp: farePhp,
       ));
       prev = stop.title;
     }
@@ -208,8 +245,8 @@ class CommuterRouteGuideCard extends StatelessWidget {
                       knownFares.isEmpty
                           ? 'Fare unconfirmed'
                           : allFaresKnown
-                              ? '₱${knownTotal.toStringAsFixed(0)} / pax'
-                              : '₱${knownTotal.toStringAsFixed(0)}+ (partial)',
+                              ? '${repo.formatCurrencyAmount(knownTotal)} / pax'
+                              : '${repo.formatCurrencyAmount(knownTotal)}+ (partial)',
                       style: const TextStyle(
                         fontFamily: 'FigGrotesk',
                         fontSize: 14,
@@ -264,7 +301,7 @@ class CommuterRouteGuideCard extends StatelessWidget {
                     if (trip.backendBudgetPhp != null &&
                         trip.backendBudgetPhp! > 0)
                       Text(
-                        'Budget: ₱${trip.backendBudgetPhp!.toStringAsFixed(0)}',
+                        'Budget: ${repo.formatCurrencyAmount(trip.backendBudgetPhp!)}',
                         style: const TextStyle(
                           fontSize: 12,
                           color: LakbayColors.textSecondary,

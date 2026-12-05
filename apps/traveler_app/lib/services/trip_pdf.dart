@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../models/travel_models.dart';
+import '../models/weather_models.dart';
 import 'pdf_design_tokens.dart';
 
 /// Builds a flagship Lakbay+ trip dossier PDF on the phone from the trip
@@ -111,6 +112,9 @@ class TripPdfBuilder {
     GeoPoint? origin,
     DateTime? now,
     bool compress = true,
+    String temperatureUnit = 'C',
+    List<TripExpenseItem> expenses = const [],
+    TripExpenseSummary? expenseSummary,
   }) async {
     final theme = await LakbayPdfTokens.loadTheme();
     final doc = pw.Document(
@@ -183,9 +187,10 @@ class TripPdfBuilder {
     );
 
     // 3. Trip Metadata Strip
+    final weatherDisplay = trip.formattedAvgTemp(temperatureUnit).trim();
     final metadataFacts = <String>[
       if (origin != null) 'Starting from: ${origin.label}',
-      if (trip.avgTemp.trim().isNotEmpty) 'Weather now: ${trip.avgTemp}',
+      if (weatherDisplay.isNotEmpty) 'Weather now: $weatherDisplay',
       if (trip.bestMonths.trim().isNotEmpty) 'Best months: ${trip.bestMonths}',
       if ((trip.operatingHours ?? '').trim().isNotEmpty)
         'Hours: ${trip.operatingHours}',
@@ -369,7 +374,7 @@ class TripPdfBuilder {
     for (final day in trip.days) {
       // Prevent orphaned day headers near the bottom of a page.
       widgets.add(pw.NewPage(freeSpace: 110));
-      widgets.add(_buildDayHeaderCard(theme, day));
+      widgets.add(_buildDayHeaderCard(theme, day, temperatureUnit: temperatureUnit));
       widgets.add(pw.SizedBox(height: LakbayPdfTokens.spaceSm));
 
       if (day.stops.isEmpty) {
@@ -474,6 +479,121 @@ class TripPdfBuilder {
       );
     }
 
+    // 8b. Expenses & Who Owes Whom (when tracked)
+    final activeExpenses =
+        expenses.where((e) => e.status != 'voided').toList();
+    if (activeExpenses.isNotEmpty || expenseSummary != null) {
+      widgets.add(theme.sectionHeader('Expenses & Settlement'));
+      if (expenseSummary != null) {
+        widgets.add(
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceMd),
+            decoration: pw.BoxDecoration(
+              color: LakbayPdfTokens.surfaceWhite,
+              borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusCard),
+              border: pw.Border.all(
+                color: LakbayPdfTokens.cardBorder,
+                width: 0.8,
+              ),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  theme.clean(
+                    'Total Spent: ${_money(expenseSummary.totalSpent)}'
+                    '${expenseSummary.totalBudget > 0 ? '  ·  Budget: ${_money(expenseSummary.totalBudget)}' : ''}',
+                  ),
+                  style: theme.styleSectionTitle(
+                    color: LakbayPdfTokens.tealDeep,
+                  ),
+                ),
+                if (expenseSummary.memberBalances.isNotEmpty) ...[
+                  pw.SizedBox(height: LakbayPdfTokens.spaceSm),
+                  for (final b in expenseSummary.memberBalances)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.only(bottom: 3),
+                      child: pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Expanded(
+                            child: pw.Text(
+                              theme.clean(
+                                '${b.fullName} (paid ${_money(b.paidTotal)}, share ${_money(b.shareTotal)})',
+                              ),
+                              style: theme.styleBody(),
+                            ),
+                          ),
+                          pw.Text(
+                            theme.clean(
+                              b.netBalance > 0
+                                  ? 'Is owed ${_money(b.netBalance)}'
+                                  : (b.netBalance < 0
+                                      ? 'Owes ${_money(b.netBalance.abs())}'
+                                      : 'Settled'),
+                            ),
+                            style: theme.styleBody(
+                              color: b.netBalance > 0
+                                  ? LakbayPdfTokens.successGreen
+                                  : (b.netBalance < 0
+                                      ? LakbayPdfTokens.cocoaOrange
+                                      : LakbayPdfTokens.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        );
+        widgets.add(pw.SizedBox(height: LakbayPdfTokens.spaceSm));
+      }
+      if (activeExpenses.isNotEmpty) {
+        widgets.add(
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(LakbayPdfTokens.spaceMd),
+            decoration: pw.BoxDecoration(
+              color: LakbayPdfTokens.surfaceWhite,
+              borderRadius: pw.BorderRadius.circular(LakbayPdfTokens.radiusCard),
+              border: pw.Border.all(
+                color: LakbayPdfTokens.cardBorder,
+                width: 0.8,
+              ),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < activeExpenses.length; i++) ...[
+                  if (i > 0) pw.SizedBox(height: LakbayPdfTokens.spaceXs),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Expanded(
+                        child: pw.Text(
+                          theme.clean(
+                            '${activeExpenses[i].title} (${_capitalize(activeExpenses[i].category)} · Paid by ${activeExpenses[i].paidByFullName})',
+                          ),
+                          style: theme.styleBody(),
+                        ),
+                      ),
+                      pw.Text(
+                        theme.clean(_money(activeExpenses[i].amount)),
+                        style: theme.styleBody(color: LakbayPdfTokens.tealDeep),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
     // 9. Document Disclaimer
     widgets.add(pw.SizedBox(height: LakbayPdfTokens.spaceLg));
     widgets.add(theme.divider());
@@ -502,7 +622,11 @@ class TripPdfBuilder {
     return doc.save();
   }
 
-  static pw.Widget _buildDayHeaderCard(LakbayPdfTheme theme, ItineraryDay day) {
+  static pw.Widget _buildDayHeaderCard(
+    LakbayPdfTheme theme,
+    ItineraryDay day, {
+    String temperatureUnit = 'C',
+  }) {
     final transport = day.transportFromPrevious;
     final transportLine = transport != null
         ? 'Transfer: ${_capitalize(transport.name)}'
@@ -543,7 +667,7 @@ class TripPdfBuilder {
               if (day.tempCelsius != null) ...[
                 pw.SizedBox(width: LakbayPdfTokens.spaceXs),
                 theme.statusBadge(
-                  '${day.tempCelsius}°C',
+                  formatTemperature(day.tempCelsius, temperatureUnit),
                   background: LakbayPdfTokens.surfaceWhite,
                   foreground: LakbayPdfTokens.primaryDark,
                   borderColor: LakbayPdfTokens.cardBorder,

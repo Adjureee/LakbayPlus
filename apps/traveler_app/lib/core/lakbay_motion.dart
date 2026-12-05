@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 /// Timing and curves for every animation in the app, in one place.
@@ -25,6 +26,40 @@ class LakbayMotion {
   /// [value], or zero when animations are off.
   static Duration of(BuildContext context, Duration value) =>
       reduced(context) ? Duration.zero : value;
+
+  /// Smooth fade-and-rise route transition that collapses to instant when
+  /// the platform requests reduced motion.
+  static Route<T> route<T>(
+    Widget page, {
+    BuildContext? context,
+    bool fullscreenDialog = false,
+  }) {
+    final instant = context != null && reduced(context);
+    return PageRouteBuilder<T>(
+      fullscreenDialog: fullscreenDialog,
+      transitionDuration: instant ? Duration.zero : LakbayMotion.page,
+      reverseTransitionDuration: instant ? Duration.zero : standard,
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (ctx, animation, secondaryAnimation, child) {
+        if (reduced(ctx)) return child;
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.04),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Fades and rises a freshly added item into place, once, after an optional
@@ -54,6 +89,7 @@ class _LakbayEntranceState extends State<LakbayEntrance>
     curve: LakbayMotion.enter,
   );
   bool _started = false;
+  Timer? _delayTimer;
 
   @override
   void didChangeDependencies() {
@@ -67,7 +103,7 @@ class _LakbayEntranceState extends State<LakbayEntrance>
     if (widget.delay == Duration.zero) {
       _controller.forward();
     } else {
-      Future<void>.delayed(widget.delay, () {
+      _delayTimer = Timer(widget.delay, () {
         if (mounted) _controller.forward();
       });
     }
@@ -75,6 +111,7 @@ class _LakbayEntranceState extends State<LakbayEntrance>
 
   @override
   void dispose() {
+    _delayTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

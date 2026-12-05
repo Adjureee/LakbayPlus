@@ -20,6 +20,11 @@ class ExploreMapSplitView extends StatefulWidget {
   final ExploreTrip? selectedPlace;
   final ValueChanged<ExploreTrip> onSelectPlace;
   final ValueChanged<ExploreTrip> onOpenPlace;
+  final ValueChanged<ExploreTrip>? onToggleSavePlace;
+  final bool showTop5Active;
+  final VoidCallback? onToggleTop5;
+  final bool savedOnlyActive;
+  final VoidCallback? onToggleSavedOnly;
 
   const ExploreMapSplitView({
     super.key,
@@ -28,6 +33,11 @@ class ExploreMapSplitView extends StatefulWidget {
     required this.selectedPlace,
     required this.onSelectPlace,
     required this.onOpenPlace,
+    this.onToggleSavePlace,
+    this.showTop5Active = false,
+    this.onToggleTop5,
+    this.savedOnlyActive = false,
+    this.onToggleSavedOnly,
   });
 
   @override
@@ -413,8 +423,8 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       followUser: _followUser,
       onFollowUserChanged: (follow) => setState(() => _followUser = follow),
       selectedMarkerId: activePlace?.id,
-      controlsBottomOffset: 168,
-      compactControls: true,
+      controlsBottomOffset: 176,
+      compactControls: false,
       pinStyle: LakbayPinStyle.dots,
       animateRoute: false,
       onMarkerTap: (m) {
@@ -454,6 +464,12 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
         return Stack(
           children: [
             Positioned.fill(child: mapWidget),
+            Positioned(
+              top: 10,
+              left: 0,
+              right: 0,
+              child: _buildFilterStrip(places.length),
+            ),
             if (_showMobileSheet)
                     DraggableScrollableSheet(
                       initialChildSize: 0.48,
@@ -522,13 +538,15 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
 
   Widget _buildFilterStrip(int placeCount) {
     return SizedBox(
-      height: 44,
+      height: 46,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         children: [
           ActionChip(
             visualDensity: VisualDensity.compact,
+            backgroundColor: Colors.white.withValues(alpha: 0.96),
+            side: const BorderSide(color: LakbayColors.cardBorder),
             avatar: Icon(
               _showMobileSheet ? Icons.map_outlined : Icons.view_list_rounded,
               size: 15,
@@ -545,10 +563,58 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
             onPressed: () =>
                 setState(() => _showMobileSheet = !_showMobileSheet),
           ),
+          if (widget.onToggleTop5 != null) ...[
+            const SizedBox(width: 8),
+            ChoiceChip(
+              key: const ValueKey('map-filter-top5'),
+              visualDensity: VisualDensity.compact,
+              selectedColor: LakbayColors.tealDeep,
+              checkmarkColor: Colors.white,
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
+              labelStyle: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: widget.showTop5Active
+                    ? Colors.white
+                    : LakbayColors.tealDeep,
+              ),
+              avatar: Icon(
+                Icons.auto_awesome_rounded,
+                size: 14,
+                color: widget.showTop5Active
+                    ? Colors.white
+                    : LakbayColors.cocoaOrange,
+              ),
+              label: const Text('Top 5 for you'),
+              selected: widget.showTop5Active,
+              onSelected: (_) => widget.onToggleTop5!(),
+            ),
+          ],
+          if (widget.onToggleSavedOnly != null) ...[
+            const SizedBox(width: 6),
+            ChoiceChip(
+              key: const ValueKey('map-filter-saved'),
+              visualDensity: VisualDensity.compact,
+              selectedColor: LakbayColors.tealDeep,
+              checkmarkColor: Colors.white,
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
+              labelStyle: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: widget.savedOnlyActive
+                    ? Colors.white
+                    : LakbayColors.tealDeep,
+              ),
+              label: const Text('Saved'),
+              selected: widget.savedOnlyActive,
+              onSelected: (_) => widget.onToggleSavedOnly!(),
+            ),
+          ],
           const SizedBox(width: 8),
           for (final b in const ['All', 'Free', 'Under ₱500', '₱500+']) ...[
             ChoiceChip(
               visualDensity: VisualDensity.compact,
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
               label: Text(b, style: const TextStyle(fontSize: 11.5)),
               selected: _budgetFilter == b,
               onSelected: (_) => setState(() => _budgetFilter = b),
@@ -559,6 +625,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
           for (final d in _districts) ...[
             ChoiceChip(
               visualDensity: VisualDensity.compact,
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
               label: Text(d, style: const TextStyle(fontSize: 11.5)),
               selected: _districtFilter == d,
               onSelected: (_) => setState(() => _districtFilter = d),
@@ -642,20 +709,55 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                 ),
               ),
               const SizedBox(width: 10),
-              Expanded(
+                Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      place.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'FigGrotesk',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14.5,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            place.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'FigGrotesk',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: ValueKey('map-card-heart-${place.id}'),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          tooltip: widget.repo.isTripInBucketList(place.id)
+                              ? 'Remove from Saved destinations'
+                              : 'Save to Saved destinations',
+                          onPressed: () {
+                            if (widget.onToggleSavePlace != null) {
+                              widget.onToggleSavePlace!(place);
+                            } else {
+                              widget.repo.toggleBucketListTrip(place.id);
+                            }
+                            setState(() {});
+                          },
+                          icon: Icon(
+                            widget.repo.isTripInBucketList(place.id)
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 18,
+                            color: widget.repo.isTripInBucketList(place.id)
+                                ? LakbayColors.cocoaOrange
+                                : LakbayColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 3),
                     Text(

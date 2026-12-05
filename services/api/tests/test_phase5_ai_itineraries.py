@@ -80,6 +80,8 @@ def configure_ai(monkeypatch, *, comparison_enabled: bool = False) -> None:
     # Keep tests independent of any fallback provider configured in a local .env.
     monkeypatch.setenv("FALLBACK_LLM_API_KEY", "")
     monkeypatch.setenv("FALLBACK_LLM_MODEL", "")
+    monkeypatch.setenv("FALLBACK_LLM_PRIMARY_FOR_ITINERARIES", "false")
+    monkeypatch.setenv("FALLBACK_LLM_PRIMARY_FOR_CHAT", "false")
     get_settings.cache_clear()
 
 

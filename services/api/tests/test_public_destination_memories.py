@@ -1,5 +1,6 @@
 """Tests for privacy-first public destination memories and estimated route segments."""
 
+from app.core.config import get_settings
 from tests.test_phase7_trips import (
     DESTINATION_A,
     admin_headers,
@@ -99,7 +100,14 @@ def test_public_destination_memories_privacy_and_pagination(client) -> None:
     assert len(pub_after_delete.json()) == 1
 
 
-def test_estimated_public_transport_route_emits_unrouted_segments(client) -> None:
+def test_estimated_public_transport_route_emits_unrouted_segments(
+    client, monkeypatch,
+) -> None:
+    monkeypatch.setenv("MAPBOX_DIRECTIONS_TOKEN", "")
+    monkeypatch.setenv("OSRM_BASE_URL", "")
+    monkeypatch.setenv("OSRM_WALKING_BASE_URL", "")
+    monkeypatch.setenv("GOOGLE_ROUTES_API_KEY", "")
+    get_settings.cache_clear()
     admin = admin_headers(client)
     d1 = create_destination(client, admin, DESTINATION_A)["destination_id"]
     d2 = create_destination(

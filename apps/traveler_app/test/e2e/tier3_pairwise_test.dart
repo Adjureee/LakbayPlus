@@ -91,7 +91,7 @@ void main() {
         await pumpBounded(tester);
 
         await tester.runAsync(() async {
-          await tester.tap(find.text('Export PDF'));
+          await tester.tap(find.text('Itinerary PDF'));
           await Future<void>.delayed(const Duration(milliseconds: 500));
         });
         await tester.pump();

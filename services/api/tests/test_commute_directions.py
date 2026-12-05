@@ -188,3 +188,79 @@ def test_parse_commute_draft_rejects_non_routes() -> None:
     assert parse_commute_draft('{"routes": "x"}') is None
     routes, unclear = parse_commute_draft('```json\n{"routes": [{"steps": []}]}\n```')
     assert routes == [] and unclear
+
+
+def test_verified_commutes_dataset_validates_and_backfills_idempotently() -> None:
+    import asyncio
+    from sqlalchemy import event
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    from app.db.base import Base
+    from app.features.commute.schemas import CommuteRouteInput
+    from app.features.destinations.models import Destination
+    from scripts.backfill_verified_commutes import load_commute_facts, run_commute_backfill
+    from tests.conftest import register_sqlite_spatial_functions
+
+    facts = load_commute_facts()
+    assert len(facts) == 97
+    for dest_id_str, entry in facts.items():
+        assert int(dest_id_str) > 0
+        routes = entry.get("routes") or []
+        assert routes, f"Destination {dest_id_str} has no commute routes"
+        for raw_route in routes:
+            dto = CommuteRouteInput.model_validate(raw_route)
+            assert dto.is_verified is True
+            assert len(dto.steps) >= 1
+
+    async def _exercise() -> None:
+        engine = create_async_engine(
+            "sqlite+aiosqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        event.listen(engine.sync_engine, "connect", register_sqlite_spatial_functions)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+
+        sample_id = int(next(iter(facts.keys())))
+        sample_entry = facts[str(sample_id)]
+        sample_facts = {str(sample_id): sample_entry}
+
+        async with sessionmaker() as session:
+            session.add(
+                Destination(
+                    destination_id=sample_id,
+                    name=sample_entry["expected_name"],
+                    description="Backfill regression test place",
+                    category="park",
+                    lat=7.0644,
+                    lng=125.6078,
+                    estimated_cost=0,
+                    budget_class="budget",
+                    difficulty_level="easy",
+                    stay_duration_type="short",
+                    is_active=True,
+                )
+            )
+            await session.commit()
+
+        async with sessionmaker() as session:
+            dry = await run_commute_backfill(session, facts=sample_facts, apply=False)
+            assert dry.routes_created == len(sample_entry["routes"])
+            assert dry.skipped_existing == 0
+
+        async with sessionmaker() as session:
+            applied = await run_commute_backfill(session, facts=sample_facts, apply=True)
+            assert applied.routes_created == len(sample_entry["routes"])
+            assert applied.steps_created >= 1
+
+        async with sessionmaker() as session:
+            second = await run_commute_backfill(session, facts=sample_facts, apply=True)
+            assert second.routes_created == 0
+            assert second.skipped_existing == 1
+
+        await engine.dispose()
+
+    asyncio.run(_exercise())

@@ -48,6 +48,21 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+      }
+      _pulseController.value = 0.0;
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _pulseController.dispose();
     super.dispose();

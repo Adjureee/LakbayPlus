@@ -206,7 +206,7 @@ void main() {
     expect(mapWidget.livePosition, isNotNull);
     expect(mapWidget.liveBreadcrumb.length, greaterThanOrEqualTo(2));
 
-    await tester.tap(find.byTooltip('Follow my live location'));
+    await tester.tap(find.byTooltip('Follow My Location'));
     await tester.pump(const Duration(milliseconds: 500));
     final followed = tester.widget<LakbayMapboxMap>(find.byType(LakbayMapboxMap));
     expect(followed.followUser, isTrue);

@@ -351,7 +351,7 @@ class _PostAuthSetupScreenState extends State<PostAuthSetupScreen> {
           children: [
             for (final mode in const [
               ('driving', 'Drive'),
-              ('commute', 'Commute'),
+              ('public_transport', 'Commute'),
               ('cycling', 'Cycling'),
             ])
               ChoiceChip(

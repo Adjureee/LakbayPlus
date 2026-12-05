@@ -65,7 +65,7 @@ void main() {
       expect(find.text('Filters · 1'), findsOneWidget);
     });
 
-    testWidgets('the toggle swaps list and map, and only the list has the Top 5 shortcut', (tester) async {
+    testWidgets('the toggle swaps list and map, and shows Top 5 filter across views', (tester) async {
       phone(tester, const Size(412, 915));
       final r = await repo(tester);
       await tester.pumpWidget(MaterialApp(home: ExploreScreen(repo: r)));
@@ -74,10 +74,10 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('view-toggle-map')));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Top 5 for you'), findsNothing);
+      expect(find.byKey(const ValueKey('map-filter-top5')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('view-toggle-list')));
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
       expect(find.text('Top 5 for you'), findsOneWidget);
     });
   });

@@ -1,4 +1,4 @@
-"""Audit active catalog completeness and print actionable data gaps.
+r"""Audit active catalog completeness and print actionable data gaps.
 
 Run from services/api or repository root:
     .\.venv\Scripts\python.exe -m scripts.audit_catalog_gaps
@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.session import get_sessionmaker  # noqa: E402
 from app.features.accommodations.models import Accommodation  # noqa: E402
+from app.features.commute.models import CommuteRoute  # noqa: E402
 from app.features.destinations.models import (  # noqa: E402
     Destination,
     DestinationActivity,
@@ -40,9 +41,11 @@ def compute_catalog_gap_report(
     price_dest_ids: set[int],
     activity_dest_ids: set[int],
     hours_dest_ids: set[int],
+    commute_dest_ids: set[int] | None = None,
 ) -> dict[str, Any]:
     """Summarize field completeness and exact missing destination IDs."""
     active = [d for d in destinations if d.is_active]
+    commute_ids = commute_dest_ids or set()
     acc_dest_ids = {row.destination_id for row in accommodation_rows if row.is_available}
     tr_dest_ids = {row.destination_id for row in transportation_rows if row.is_available}
 
@@ -72,6 +75,7 @@ def compute_catalog_gap_report(
         "destinations_with_hours": 0,
         "destinations_with_prices": 0,
         "destinations_with_activities": 0,
+        "destinations_with_commutes": 0,
         "accommodation_rows": sum(1 for r in accommodation_rows if r.is_available),
         "destinations_with_accommodations": len(acc_dest_ids),
         "transportation_rows": sum(1 for r in transportation_rows if r.is_available),
@@ -131,6 +135,8 @@ def compute_catalog_gap_report(
             counts["destinations_with_prices"] += 1
         if did in activity_dest_ids:
             counts["destinations_with_activities"] += 1
+        if did in commute_ids:
+            counts["destinations_with_commutes"] += 1
         if did not in tr_dest_ids:
             missing_transport.append({"id": did, "name": dest.name, "category": dest.category})
 
@@ -161,6 +167,17 @@ async def run_audit() -> dict[str, Any]:
         hours_dest_ids = set(
             (await session.execute(select(DestinationHours.destination_id).distinct())).scalars().all()
         )
+        commute_dest_ids = set(
+            (
+                await session.execute(
+                    select(CommuteRoute.destination_id)
+                    .where(CommuteRoute.is_active == True)  # noqa: E712
+                    .distinct()
+                )
+            )
+            .scalars()
+            .all()
+        )
     return compute_catalog_gap_report(
         destinations=destinations,
         accommodation_rows=accommodations,
@@ -168,6 +185,7 @@ async def run_audit() -> dict[str, Any]:
         price_dest_ids=price_dest_ids,
         activity_dest_ids=activity_dest_ids,
         hours_dest_ids=hours_dest_ids,
+        commute_dest_ids=commute_dest_ids,
     )
 
 
@@ -197,6 +215,7 @@ def _format_text_report(report: dict[str, Any]) -> str:
         f"- Structured hours:     {c['destinations_with_hours']}/{n} ({round(c['destinations_with_hours'] * 100 / n)}%)",
         f"- Structured prices:    {c['destinations_with_prices']}/{n} ({round(c['destinations_with_prices'] * 100 / n)}%)",
         f"- Structured acts:      {c['destinations_with_activities']}/{n} ({round(c['destinations_with_activities'] * 100 / n)}%)",
+        f"- Verified commutes:    {c['destinations_with_commutes']}/{n} ({round(c['destinations_with_commutes'] * 100 / n)}%)",
         "",
         f"Missing fee & estimated_cost ({len(report['missing_fee_and_cost'])}):",
         *[f"  [{row['id']}] {row['name']} ({row['category'] or '-'})" for row in report["missing_fee_and_cost"]],
