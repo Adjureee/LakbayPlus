@@ -4199,6 +4199,24 @@ class TravelRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Soft-deletes the signed-in account on the server (when signed in) and
+  /// clears local device state. Returns an error message if the server request
+  /// fails so local state is not cleared before the account is deactivated.
+  Future<String?> deleteAccount() async {
+    final token = _authSession?.accessToken ?? '';
+    if (token.isNotEmpty) {
+      try {
+        await apiCatalog.deleteMyAccount(token);
+      } on LakbayApiException catch (e) {
+        return e.message;
+      } catch (_) {
+        return "Couldn't delete your account right now. Check your connection and try again.";
+      }
+    }
+    resetAccountData();
+    return null;
+  }
+
   void resetAccountData() {
     _authSession = null;
     _isGuestBrowsing = false;

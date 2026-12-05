@@ -1010,13 +1010,17 @@ class SettingsScreen extends StatelessWidget {
   }
 
   void _confirmDeleteAccount(BuildContext context) {
+    final isSignedIn = repo.isSignedIn;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete account?'),
-        content: const Text(
-          'This clears your profile, saved trips and chat history on this device. '
-          'It cannot be undone, and it does not remove your Lakbay+ account from our servers.',
+        content: Text(
+          isSignedIn
+              ? 'This deactivates your Lakbay+ account, removes your profile details, and clears your data on this device. '
+                  'It cannot be undone.'
+              : 'This clears your profile, saved trips and chat history on this device. '
+                  'It cannot be undone, and it does not remove your Lakbay+ account from our servers.',
         ),
         actions: [
           TextButton(
@@ -1024,10 +1028,18 @@ class SettingsScreen extends StatelessWidget {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              final navigator = Navigator.of(context);
               Navigator.of(ctx).pop();
-              Navigator.of(context).pop();
-              repo.resetAccountData();
+              final error = await repo.deleteAccount();
+              if (error != null) {
+                messenger?.showSnackBar(SnackBar(content: Text(error)));
+                return;
+              }
+              if (navigator.canPop()) {
+                navigator.pop();
+              }
             },
             style: FilledButton.styleFrom(
               backgroundColor: Colors.redAccent,

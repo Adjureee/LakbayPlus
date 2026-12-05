@@ -3248,6 +3248,28 @@ class LakbayApiCatalogService {
     );
   }
 
+  /// Soft-deletes the signed-in traveler's account (`DELETE /users/me`).
+  Future<void> deleteMyAccount(String accessToken) async {
+    final base = _base;
+    if (base.isEmpty || accessToken.isEmpty) {
+      throw const LakbayApiException("You're not connected to Lakbay.");
+    }
+    final res = await _sendAuthorized(
+      accessToken,
+      (tok) => _client
+          .delete(
+            Uri.parse('$base/users/me'),
+            headers: _authHeaders(tok, json: false),
+          )
+          .timeout(const Duration(seconds: 15)),
+    );
+    if (res.statusCode >= 200 && res.statusCode < 300) return;
+    throw LakbayApiException(
+      _extractErrorMessage(_tryDecodeJson(res.body), res.statusCode),
+      statusCode: res.statusCode,
+    );
+  }
+
   /// Changes the username. Returns the saved (normalised) username; throws a
   /// [LakbayApiException] carrying the server's message when it is refused
   /// (for example "That username is already taken.").
