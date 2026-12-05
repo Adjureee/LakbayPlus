@@ -252,7 +252,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       },
       child: Scaffold(
         extendBody: true,
-        body: widget.repo.isOfflineCatalog
+        body: widget.repo.isOffline
             ? Column(
                 children: [
                   Material(
@@ -277,7 +277,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'Offline mode · Showing saved catalog · Tap to retry',
+                                  'You are offline · Showing saved data · Tap to retry',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

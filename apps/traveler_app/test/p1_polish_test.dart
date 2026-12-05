@@ -3,6 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lakbay_travel/main.dart';
+import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/home_chat_screen.dart';
 import 'package:lakbay_travel/screens/my_trips_screen.dart';
@@ -214,6 +218,87 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.textContaining('₱1,474'), findsWidgets);
       expect(find.textContaining('₱1,482'), findsNothing);
+    });
+  });
+
+  group('offline banner', () {
+    TravelRepository repoWith(MockClient client) => TravelRepository(
+          apiCatalog: LakbayApiCatalogService(
+            baseUrlOverride: 'https://api.lakbay.test/api/v1',
+            client: client,
+          ),
+        );
+
+    test('a request that cannot reach the server marks the app offline, and an answer clears it', () async {
+      var online = false;
+      var serverError = false;
+      final repo = repoWith(MockClient((request) async {
+        if (!online) throw http.ClientException('Failed to fetch');
+        return http.Response(serverError ? 'bad gateway' : '[]', serverError ? 502 : 200);
+      }));
+      var notified = 0;
+      repo.addListener(() => notified++);
+
+      expect(repo.isOffline, isFalse);
+      await repo.apiCatalog.fetchAllActiveDestinations();
+      expect(repo.isOffline, isTrue);
+      expect(notified, greaterThan(0));
+
+      // Back on the network: any answer, even a server error, means it is reachable.
+      online = true;
+      serverError = true;
+      await repo.apiCatalog.fetchAllActiveDestinations();
+      expect(repo.isOffline, isFalse);
+    });
+
+    testWidgets('the banner appears when the connection drops mid-session and goes when it returns', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        'lakbay_traveler_state_v1': jsonEncode({'hasCompletedOnboarding': true, 'isGuestBrowsing': true}),
+      });
+      var online = true;
+      final repo = repoWith(MockClient((request) async {
+        if (!online) throw http.ClientException('Failed to fetch');
+        if (request.url.path == '/api/v1/destinations') {
+          // One place, so a loaded catalog is not mistaken for an empty (offline) one.
+          return http.Response(
+            jsonEncode([
+              {
+                'destination_id': 1,
+                'name': 'Davao Spot',
+                'district': 'Davao City',
+                'category': 'Nature',
+                'lat': 7.07,
+                'lng': 125.61,
+                'description': 'A place',
+                'estimated_cost': 1200,
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response('[]', 200);
+      }));
+      await tester.runAsync(() => repo.initialize());
+      await tester.pumpWidget(LakbayTravelApp(repository: repo));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(MainNavigationShell), findsOneWidget);
+      expect(find.textContaining('You are offline'), findsNothing);
+
+      online = false;
+      await tester.runAsync(() => repo.apiCatalog.fetchAllActiveDestinations());
+      await tester.pump();
+      expect(find.textContaining('You are offline'), findsOneWidget);
+
+      online = true;
+      await tester.runAsync(() async {
+        await repo.apiCatalog.fetchAllActiveDestinations();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+      expect(find.textContaining('You are offline'), findsNothing);
     });
   });
 }

@@ -340,6 +340,30 @@ class RouteFetchAttempt {
   bool get isSuccess => route != null;
 }
 
+/// Wraps the real HTTP client to notice when a request cannot reach the server
+/// at all (no network). A server that answers, even with an error, is reachable.
+class _ReachabilityClient extends http.BaseClient {
+  _ReachabilityClient(this._inner, this._onChanged);
+
+  final http.Client _inner;
+  final void Function(bool reachable) _onChanged;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    try {
+      final response = await _inner.send(request);
+      _onChanged(true);
+      return response;
+    } on http.ClientException {
+      _onChanged(false);
+      rethrow;
+    }
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
 /// Bridge connecting `apps/traveler_app` to the Lakbay+ FastAPI backend
 /// (`destinations`, `accommodations`, `transportations`, `auth`, `trips`, `routes`,
 /// `ai`, and `weather`) plus public live FX rates. Fails over cleanly offline.
@@ -348,9 +372,22 @@ class LakbayApiCatalogService {
     http.Client? client,
     this.baseUrlOverride,
     this.retryDelayOverride,
-  }) : _client = client ?? http.Client();
+  }) {
+    _client = _ReachabilityClient(client ?? http.Client(), _setReachable);
+  }
 
-  final http.Client _client;
+  late final http.Client _client;
+
+  /// False after a request failed to reach the server, true again after any
+  /// answer. Drives the offline banner.
+  bool isReachable = true;
+  void Function()? onReachabilityChanged;
+
+  void _setReachable(bool value) {
+    if (isReachable == value) return;
+    isReachable = value;
+    onReachabilityChanged?.call();
+  }
   final String? baseUrlOverride;
   final Future<void> Function(Duration delay)? retryDelayOverride;
 

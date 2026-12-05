@@ -56,6 +56,15 @@ class TravelRepository extends ChangeNotifier {
         pushService = pushService ?? PushNotificationService(),
         analytics = analytics ?? AnalyticsService() {
     this.apiCatalog.onUnauthorizedRefresh = _refreshAuthAccessToken;
+    this.apiCatalog.onReachabilityChanged = () {
+      if (_disposed) return;
+      notifyListeners();
+      // The connection is back: load the catalog again so the banner clears by
+      // itself instead of waiting for a tap.
+      if (this.apiCatalog.isReachable && _isOfflineCatalog) {
+        unawaited(refreshFromApi());
+      }
+    };
   }
 
   /// Anonymous usage counts; does nothing unless Firebase is set up.
@@ -1125,6 +1134,10 @@ class TravelRepository extends ChangeNotifier {
   bool get isSyncingCatalog => _isSyncingCatalog;
   bool _isOfflineCatalog = false;
   bool get isOfflineCatalog => _isOfflineCatalog;
+
+  /// True when the saved catalog is all there is, or a request just failed to
+  /// reach the server. The offline banner shows while this is true.
+  bool get isOffline => _isOfflineCatalog || !apiCatalog.isReachable;
   DateTime? _lastCatalogSyncAt;
   DateTime? get lastCatalogSyncAt => _lastCatalogSyncAt;
 
