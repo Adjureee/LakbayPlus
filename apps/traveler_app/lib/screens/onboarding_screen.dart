@@ -68,6 +68,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     super.dispose();
   }
 
+  /// The steps this traveler actually walks through after the welcome splash. Someone with a
+  /// trip coming up goes from the decision straight to preferences, so counting every step
+  /// would read "Step 4 of 5" right after step 1.
+  List<int> get _stepPath => _hasUpcomingTrip ? const [1, 4, 5] : const [1, 2, 3, 4, 5];
+
+  int get _stepNumber {
+    final at = _stepPath.indexOf(_stepIndex);
+    return at < 0 ? _stepIndex : at + 1;
+  }
+
   void _nextStep() {
     if (_stepIndex == 1 && _hasUpcomingTrip) {
       // Ask what they enjoy, then the starting location, BEFORE the AI chat.
@@ -226,12 +236,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   const SizedBox(width: 6),
                   Expanded(
                     child: Semantics(
-                      label: 'Step $_stepIndex of ${_totalSteps - 1}',
+                      label: 'Step $_stepNumber of ${_stepPath.length}',
                       excludeSemantics: true,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: LinearProgressIndicator(
-                          value: _stepIndex / (_totalSteps - 1),
+                          value: _stepNumber / _stepPath.length,
                           minHeight: 6,
                           backgroundColor:
                               LakbayColors.primaryLight.withValues(alpha: 0.45),

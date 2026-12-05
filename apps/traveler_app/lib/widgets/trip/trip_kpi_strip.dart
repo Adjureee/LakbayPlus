@@ -61,12 +61,14 @@ class TripKpiStrip extends StatelessWidget {
     final over = budget?.over ?? false;
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+      // Kept tight: on a 360 x 800 phone this strip and the cover decide how much of the
+      // trip shows before the first scroll. The 48 px "Ask AI" row supplies its own air.
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             decoration: const BoxDecoration(
               border: Border.symmetric(
                 horizontal: BorderSide(color: LakbayColors.cardBorder),
@@ -86,7 +88,6 @@ class TripKpiStrip extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -122,7 +123,7 @@ class TripKpiStrip extends StatelessWidget {
             ],
           ),
           if (budget != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 2),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
@@ -134,7 +135,7 @@ class TripKpiStrip extends StatelessWidget {
               ),
             ),
             if (budgetLabel != null) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 budgetLabel!,
                 maxLines: 1,
