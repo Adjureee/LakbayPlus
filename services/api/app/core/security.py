@@ -144,6 +144,17 @@ def decode_jwt_token(token: str, settings: Settings | None = None) -> dict[str, 
     return payload
 
 
+def hash_reset_code(user_id: int, code: str, settings: Settings | None = None) -> str:
+    """Keyed hash of a short emailed code. The key is the server secret, so a leaked
+    table alone cannot be searched for the 1,000,000 possible codes."""
+    secret = _require_jwt_secret(settings or get_settings())
+    return hmac.new(
+        secret.encode("utf-8"),
+        f"password-reset:{user_id}:{code}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def generate_refresh_token() -> str:
     return secrets.token_urlsafe(48)
 

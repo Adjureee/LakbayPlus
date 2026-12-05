@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+import logging
 import secrets
 
 import httpx
@@ -12,21 +13,36 @@ from app.core.security import (
     generate_refresh_token,
     hash_password,
     hash_refresh_token,
+    hash_reset_code,
     verify_password,
 )
-from app.features.auth.repository import RefreshTokenRepository
+from app.features.auth.repository import (
+    PasswordResetCodeRepository,
+    RefreshTokenRepository,
+)
 from app.features.auth.schemas import (
     AdminRegisterRequest,
     AuthResponse,
     GoogleAuthRequest,
     LoginRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     RefreshRequest,
     RegisterRequest,
     TokenResponse,
 )
 from app.features.users.models import User
+from app.integrations.email.client import (
+    EmailClient,
+    EmailClientError,
+    EmailMessage,
+    EmailNotConfiguredError,
+)
 from app.features.users.repository import UserRepository
 from app.features.users.schemas import UserResponse
+
+
+logger = logging.getLogger("app.auth")
 
 
 class AuthService:
@@ -34,6 +50,7 @@ class AuthService:
         self.session = session
         self.users = UserRepository(session)
         self.refresh_tokens = RefreshTokenRepository(session)
+        self.reset_codes = PasswordResetCodeRepository(session)
 
     async def register_user(self, data: RegisterRequest) -> AuthResponse:
         user = await self._create_user(data=data, role="user")
@@ -189,6 +206,100 @@ class AuthService:
         if stored_token is not None and stored_token.user_id == user.user_id:
             await self.refresh_tokens.revoke(stored_token)
 
+        await self.session.commit()
+
+    async def request_password_reset(
+        self,
+        data: PasswordResetRequest,
+        *,
+        email_client: EmailClient,
+    ) -> None:
+        """Emails a 6-digit code to the account, if there is one.
+
+        The caller always gets the same answer, so this cannot be used to find out
+        which emails have accounts. Only a missing email provider is reported,
+        because that is true for every request.
+        """
+        settings = get_settings()
+        user = await self.users.get_by_email(_normalize_email(str(data.email)))
+        if user is None or not user.is_active:
+            return
+
+        now = datetime.now(UTC)
+        recent = await self.reset_codes.count_created_since(
+            user.user_id,
+            now - timedelta(seconds=settings.password_reset_resend_seconds),
+        )
+        hourly = await self.reset_codes.count_created_since(
+            user.user_id,
+            now - timedelta(hours=1),
+        )
+        if recent > 0 or hourly >= settings.password_reset_hourly_limit:
+            return
+
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        await self.reset_codes.invalidate_active(user.user_id)
+        await self.reset_codes.create(
+            user_id=user.user_id,
+            code_hash=hash_reset_code(user.user_id, code),
+            expires_at=now + timedelta(minutes=settings.password_reset_code_expire_minutes),
+        )
+        await self.session.commit()
+
+        minutes = settings.password_reset_code_expire_minutes
+        try:
+            await email_client.send(
+                EmailMessage(
+                    to=user.email,
+                    subject="Your Lakbay+ password reset code",
+                    text=(
+                        f"Your Lakbay+ password reset code is {code}.\n\n"
+                        f"It works for {minutes} minutes. If you did not ask to "
+                        "reset your password, you can ignore this email; your "
+                        "password has not changed."
+                    ),
+                ),
+            )
+        except EmailNotConfiguredError as exc:
+            raise LakbayAPIError(
+                "Password reset by email is not available right now.",
+                code="email_not_configured",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        except EmailClientError:
+            # The code exists; the traveler can ask again after the wait.
+            logger.exception("Password reset email could not be sent.")
+
+    async def confirm_password_reset(self, data: PasswordResetConfirm) -> None:
+        settings = get_settings()
+        invalid = LakbayAPIError(
+            "That code is not valid or has expired. Ask for a new one.",
+            code="invalid_reset_code",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+        user = await self.users.get_by_email(_normalize_email(str(data.email)))
+        if user is None or not user.is_active:
+            raise invalid
+        stored = await self.reset_codes.get_active(user.user_id)
+        if stored is None:
+            raise invalid
+
+        if stored.attempts >= settings.password_reset_max_attempts:
+            await self.reset_codes.mark_used(stored)
+            await self.session.commit()
+            raise invalid
+        if not secrets.compare_digest(
+            stored.code_hash,
+            hash_reset_code(user.user_id, data.code),
+        ):
+            await self.reset_codes.count_attempt(stored)
+            await self.session.commit()
+            raise invalid
+
+        await self.reset_codes.mark_used(stored)
+        user.password_hash = hash_password(data.new_password)
+        # Whoever had the old password is signed out everywhere.
+        await self.refresh_tokens.revoke_all_for_user(user.user_id)
         await self.session.commit()
 
     async def _create_user(self, *, data: RegisterRequest, role: str) -> User:

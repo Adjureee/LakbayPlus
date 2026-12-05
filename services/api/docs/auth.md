@@ -16,6 +16,8 @@ POST /api/v1/auth/register/admin
 POST /api/v1/auth/login
 POST /api/v1/auth/refresh
 POST /api/v1/auth/logout
+POST /api/v1/auth/password-reset/request
+POST /api/v1/auth/password-reset/confirm
 
 GET /api/v1/users/me
 PATCH /api/v1/users/me
@@ -92,6 +94,29 @@ POST /api/v1/auth/refresh
 
 the backend revokes the old refresh token and returns a new refresh token. This
 means the old refresh token should be replaced in Flutter's secure storage.
+
+## Password Reset by Email
+
+`POST /auth/password-reset/request` with `{ "email": ... }` emails a 6-digit code.
+`POST /auth/password-reset/confirm` with `{ email, code, new_password,
+confirm_password }` sets the new password and signs the account out everywhere
+(every refresh token is revoked).
+
+- The request endpoint always answers 200 with the same message, whether or not the
+  email has an account, so it cannot be used to list accounts. Inactive accounts get
+  no email.
+- A code works for 15 minutes, once. A new request replaces the older code.
+- Per account: one request per 60 seconds and five per hour; five wrong guesses lock
+  the code. Every failure on confirm is the same `invalid_reset_code` (400).
+- Only the keyed hash of a code is stored (`password_reset_codes`, HMAC with the JWT
+  secret). Accounts created with Google have a random password, so they can set one
+  through this same flow.
+- Email goes out through Resend. Set `RESEND_API_KEY` and `EMAIL_FROM` (an address on a
+  domain verified in Resend). With `APP_ENV=local` and no key, the message is written
+  to the server log instead. Anywhere else without a key the request answers 503
+  `email_not_configured`.
+- Tunables: `PASSWORD_RESET_CODE_EXPIRE_MINUTES`, `PASSWORD_RESET_MAX_ATTEMPTS`,
+  `PASSWORD_RESET_RESEND_SECONDS`, `PASSWORD_RESET_HOURLY_LIMIT`.
 
 ## Avatar URL
 

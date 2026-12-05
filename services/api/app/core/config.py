@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 30
     jwt_refresh_token_expire_days: int = 7
     admin_registration_code: str = ""
+    # Password reset by emailed code. RESEND_API_KEY and EMAIL_FROM must be set
+    # outside local development, or reset requests answer 503.
+    resend_api_key: str | None = None
+    email_from: str = ""
+    password_reset_code_expire_minutes: int = 15
+    password_reset_max_attempts: int = 5
+    password_reset_resend_seconds: int = 60
+    password_reset_hourly_limit: int = 5
     google_oauth_client_ids: str = ""
 
     cors_allowed_origins: str = "*"

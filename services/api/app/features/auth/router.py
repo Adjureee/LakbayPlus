@@ -12,11 +12,14 @@ from app.features.auth.schemas import (
     LoginRequest,
     LogoutRequest,
     MessageResponse,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     RefreshRequest,
     RegisterRequest,
 )
 from app.features.auth.service import AuthService
 from app.features.users.models import User
+from app.integrations.email.client import EmailClient, get_email_client
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -100,3 +103,34 @@ async def logout(
     )
 
     return MessageResponse(message="Logged out successfully.")
+
+
+@router.post(
+    "/password-reset/request",
+    response_model=MessageResponse,
+    summary="Email a 6-digit password reset code",
+)
+async def request_password_reset(
+    data: PasswordResetRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    email_client: Annotated[EmailClient, Depends(get_email_client)],
+) -> MessageResponse:
+    await AuthService(session).request_password_reset(data, email_client=email_client)
+
+    return MessageResponse(
+        message="If an account uses that email, we sent a 6-digit code. It works for 15 minutes.",
+    )
+
+
+@router.post(
+    "/password-reset/confirm",
+    response_model=MessageResponse,
+    summary="Set a new password with the emailed code",
+)
+async def confirm_password_reset(
+    data: PasswordResetConfirm,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> MessageResponse:
+    await AuthService(session).confirm_password_reset(data)
+
+    return MessageResponse(message="Your password was changed. Sign in with the new one.")

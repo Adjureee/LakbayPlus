@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/lakbay_api_catalog_service.dart';
 import '../services/travel_repository.dart';
+import 'password_reset_screen.dart';
 import '../theme/lakbay_theme.dart';
 
 /// Full-screen traveler authentication flow supporting Account Creation
@@ -204,6 +206,25 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _openPasswordReset() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PasswordResetScreen(
+          api: widget.repo.apiCatalog,
+          initialEmail: _emailCtrl.text.trim(),
+        ),
+      ),
+    );
+    if (changed != true || !mounted) return;
+    setState(() {
+      _passwordCtrl.clear();
+      _error = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Password changed. Sign in with the new one.')),
+    );
+  }
+
   void _showLegalDialog(BuildContext context, String title, String body) {
     showDialog<void>(
       context: context,
@@ -363,7 +384,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 22),
 
                         if (_isRegister) ...[
-                          _AuthTextField(
+                          AuthTextField(
                             controller: _fullNameCtrl,
                             hintText: 'Full name',
                             keyboardType: TextInputType.name,
@@ -372,7 +393,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           const SizedBox(height: 14),
                         ],
                         // Email input
-                        _AuthTextField(
+                        AuthTextField(
                           controller: _emailCtrl,
                           hintText: 'Email',
                           keyboardType: TextInputType.emailAddress,
@@ -381,7 +402,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 14),
 
                         // Password input with eye toggle
-                        _AuthTextField(
+                        AuthTextField(
                           controller: _passwordCtrl,
                           hintText: 'Password',
                           obscureText: _obscurePassword,
@@ -408,7 +429,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
                         if (_isRegister) ...[
                           const SizedBox(height: 14),
-                          _AuthTextField(
+                          AuthTextField(
                             controller: _confirmPasswordCtrl,
                             hintText: 'Confirm password',
                             obscureText: _obscureConfirm,
@@ -538,13 +559,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         if (!_isRegister)
                           Center(
                             child: TextButton(
+                              key: const ValueKey('auth-forgot-password'),
                               onPressed: _busy || _googleBusy
                                   ? null
-                                  : () => _showLegalDialog(
-                                        context,
-                                        'Reset password',
-                                        'Password recovery for Davao accounts is handled via Lakbay+ support. If you originally signed up with Google, tap Continue with Google above.',
-                                      ),
+                                  : _openPasswordReset,
                               style: TextButton.styleFrom(
                                 minimumSize: const Size(48, 48),
                               ),
@@ -642,15 +660,20 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-class _AuthTextField extends StatelessWidget {
+class AuthTextField extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;
   final TextInputType keyboardType;
   final bool obscureText;
   final Widget? suffixIcon;
   final Color borderColor;
+  final List<TextInputFormatter>? inputFormatters;
+  final bool autofocus;
 
-  const _AuthTextField({
+  const AuthTextField({
+    super.key,
+    this.inputFormatters,
+    this.autofocus = false,
     required this.controller,
     required this.hintText,
     this.keyboardType = TextInputType.text,
@@ -665,6 +688,8 @@ class _AuthTextField extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       obscureText: obscureText,
+      inputFormatters: inputFormatters,
+      autofocus: autofocus,
       style: const TextStyle(
         fontSize: 15.5,
         color: Color(0xFF1F1629),

@@ -840,6 +840,63 @@ class LakbayApiCatalogService {
     );
   }
 
+  /// Asks the server to email a 6-digit code. The answer is the same whether or not
+  /// the email has an account, so this succeeds for any address the server accepts.
+  Future<void> requestPasswordReset({required String email}) async {
+    await _postPasswordReset(
+      '/auth/password-reset/request',
+      {'email': email.trim()},
+    );
+  }
+
+  /// Sets a new password with the emailed code. A wrong or expired code throws a
+  /// [LakbayApiException] with code `invalid_reset_code`.
+  Future<void> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _postPasswordReset('/auth/password-reset/confirm', {
+      'email': email.trim(),
+      'code': code.trim(),
+      'new_password': newPassword,
+      'confirm_password': newPassword,
+    });
+  }
+
+  Future<void> _postPasswordReset(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final base = _base;
+    if (base.isEmpty) {
+      throw const LakbayApiException(
+        'Password reset is not available right now.',
+      );
+    }
+    final http.Response res;
+    try {
+      res = await _client
+          .post(
+            Uri.parse('$base$path'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 45));
+    } on TimeoutException {
+      throw const LakbayApiException(
+        'The server is taking too long to answer. It may be waking up, so please try again in a moment.',
+      );
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return;
+    final decoded = _tryDecodeJson(res.body);
+    throw LakbayApiException(
+      _extractErrorMessage(decoded, res.statusCode),
+      statusCode: res.statusCode,
+      code: _extractErrorCode(decoded),
+    );
+  }
+
   Future<LakbayAuthSession> refreshSession(String refreshToken) async {
     return _postAuth(
       path: '/auth/refresh',

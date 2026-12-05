@@ -44,6 +44,23 @@ class GoogleAuthRequest(BaseModel):
     confirm_new_account: bool = False
 
 
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def validate_password_confirmation(self) -> "PasswordResetConfirm":
+        if self.new_password != self.confirm_password:
+            raise ValueError("Password and confirm_password must match.")
+        return self
+
+
 class RefreshRequest(BaseModel):
     refresh_token: str = Field(min_length=1)
 
