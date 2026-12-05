@@ -1441,8 +1441,27 @@ class ItineraryTrip {
   /// few hundred pesos, so it is only the fallback.
   double? totalEstimatedCostPhp(double phpPerUsd) {
     final exact = backendEstimatedCostPhp;
-    if (exact != null && exact > 0) return exact;
+    if (exact != null && exact > 0) {
+      return _isOldWholeDollarTotal(exact, phpPerUsd)
+          ? _plannedCostUsd * phpPerUsd
+          : exact;
+    }
     return hasCostEstimate ? _plannedCostUsd * phpPerUsd : null;
+  }
+
+  /// Trips saved before the rounding fix carry a total that is the plan's cost
+  /// rounded to whole dollars and converted to pesos (1,500 pesos of stops saved as
+  /// 1,482). That figure is a whole number of dollars at today's rate and is within a
+  /// dollar of what the stops add up to. A server total that is not a whole number of
+  /// dollars, or is further from the stops (it may include costs no stop shows), is
+  /// real and stays.
+  bool _isOldWholeDollarTotal(double exactPhp, double phpPerUsd) {
+    if (phpPerUsd <= 0) return false;
+    final planned = _plannedCostUsd;
+    if (planned <= 0) return false;
+    final usd = exactPhp / phpPerUsd;
+    final wholeDollars = (usd - usd.roundToDouble()).abs() < 0.01;
+    return wholeDollars && (usd - planned).abs() <= 1.0;
   }
 
   List<GeoPoint> get routeWaypoints {

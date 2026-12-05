@@ -188,6 +188,70 @@ void main() {
       expect(stopsPhp, closeTo(1500, 0.01));
     });
 
+    group('a trip saved with the old whole-dollar total', () {
+      ItineraryTrip oneStopTrip(TravelRepository repo, {required double stopPhp, double? savedTotalPhp}) {
+        final rate = repo.phpPerUsd;
+        return repo
+            .generateCustomTrip(destination: 'Eden Nature Park', daysCount: 1, vibe: 'Nature')
+            .copyWith(
+              flights: const [],
+              hotels: const [],
+              backendEstimatedCostPhp: savedTotalPhp,
+              days: [
+                ItineraryDay(
+                  dayNumber: 1,
+                  cityTitle: 'Davao City',
+                  summary: '',
+                  lat: 7.07,
+                  lng: 125.6,
+                  stops: [
+                    ItineraryStop(
+                      time: '09:00',
+                      title: 'Eden Nature Park',
+                      description: '',
+                      category: 'nature',
+                      costEstimateUsd: stopPhp / rate,
+                      lat: 7.07,
+                      lng: 125.6,
+                    ),
+                  ],
+                ),
+              ],
+            );
+      }
+
+      test('shows what its stops add up to, not the rounded figure it was saved with', () {
+        final repo = TravelRepository();
+        final rate = repo.phpPerUsd;
+        // 1,500 pesos of stops was saved as 26 dollars: about 1,482 pesos.
+        final trip = oneStopTrip(repo, stopPhp: 1500, savedTotalPhp: 26 * rate);
+
+        expect(trip.totalEstimatedCostPhp(rate), closeTo(1500, 0.01));
+        expect(repo.formatTripTotal(trip), repo.formatCurrencyAmount(1500));
+      });
+
+      test('keeps a server total that includes costs no stop shows', () {
+        final repo = TravelRepository();
+        final trip = oneStopTrip(repo, stopPhp: 1500, savedTotalPhp: 2000);
+
+        expect(trip.totalEstimatedCostPhp(repo.phpPerUsd), 2000);
+      });
+
+      test('keeps an exact peso total that is not a whole number of dollars', () {
+        final repo = TravelRepository();
+        final trip = oneStopTrip(repo, stopPhp: 1500, savedTotalPhp: 1474.4);
+
+        expect(trip.totalEstimatedCostPhp(repo.phpPerUsd), 1474.4);
+      });
+
+      test('a trip with no stop prices keeps its saved total', () {
+        final repo = TravelRepository();
+        final trip = oneStopTrip(repo, stopPhp: 0, savedTotalPhp: 26 * repo.phpPerUsd);
+
+        expect(trip.totalEstimatedCostPhp(repo.phpPerUsd), 26 * repo.phpPerUsd);
+      });
+    });
+
     test('with no exact total, it falls back to dollars at the current rate', () {
       final repo = TravelRepository();
       final trip = repo.generateCustomTrip(destination: 'Eden', daysCount: 1, vibe: 'Nature');
