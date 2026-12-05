@@ -165,9 +165,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
+                      // Wraps instead of scrolling sideways, so every tab is visible.
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
                             ChoiceChip(
                               key: const ValueKey('friends-tab-all'),
@@ -175,7 +178,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               selected: _tab == 0,
                               onSelected: (_) => setState(() => _tab = 0),
                             ),
-                            const SizedBox(width: 8),
                             ChoiceChip(
                               key: const ValueKey('friends-tab-requests'),
                               label: Text(
@@ -186,7 +188,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               selected: _tab == 1,
                               onSelected: (_) => setState(() => _tab = 1),
                             ),
-                            const SizedBox(width: 8),
                             ChoiceChip(
                               key: const ValueKey('friends-tab-find'),
                               label: const Text('Find Friends'),

@@ -202,7 +202,7 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                                 ),
                               ),
                               Text(
-                                'Resolve route, schedule, and budget scope before generating.',
+                                'Confirm your dates, pace and budget, then we will build the trip.',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: LakbayColors.textSecondary,
@@ -227,7 +227,7 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                         children: [
                           _SummaryTag(
                             icon: Icons.place_outlined,
-                            text: '${widget.repo.chatPickCount} place(s)',
+                            text: '${widget.repo.chatPickCount} ${widget.repo.chatPickCount == 1 ? 'place' : 'places'}',
                           ),
                           _SummaryTag(
                             icon: Icons.calendar_today_outlined,

@@ -1217,6 +1217,8 @@ class RoutePlanOptimizationSummary {
     if (distanceSavedKm >= 0.5 && distanceSavedPercent >= 1.0) {
       return 'Visit order optimized: $base km \u2192 $opt km (\u2212$pct%)';
     }
+    // A one-stop trip (or stops side by side) has nothing to optimize.
+    if (optimizedDistanceKm < 0.5) return 'No driving between stops';
     return 'Route optimized: $opt km total';
   }
 

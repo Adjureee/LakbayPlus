@@ -157,7 +157,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      final tabs = tester.widgetList<Tab>(find.byType(Tab)).map((t) => t.text).toList();
+      final tabs = tester.widgetList<Tab>(find.byType(Tab)).map((t) => ((t.child! as FittedBox).child! as Text).data).toList();
       expect(tabs, ['Overview', 'Day by day', 'Stays & Transit']);
       expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
       expect(find.text('Play Tour'), findsNothing);

@@ -3483,45 +3483,16 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
           ],
         ],
       ),
+      // Open and Map are the two main moves. Revise and Save are the next most
+      // common; the rest (timeline checks, PDF, history) wait under "More".
       extraActions: [
-        compactAction(
-          key: const ValueKey('timeline-view'),
-          icon: Icons.view_timeline_outlined,
-          label: 'Timeline',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => TimelineScreen(
-                timeline: timeline,
-                repo: widget.repo,
-                trip: trip,
-              ),
-            ),
-          ),
-        ),
         compactAction(
           key: const ValueKey('timeline-revise'),
           icon: Icons.tune_rounded,
           label: 'Revise',
           onPressed: () => showReviseTimelineSheet(context, timeline, widget.repo),
         ),
-        compactAction(
-          key: const ValueKey('timeline-export-pdf'),
-          icon: Icons.picture_as_pdf_outlined,
-          label: 'PDF',
-          onPressed: () => exportTimelinePdf(
-            context,
-            timeline,
-            title: trip.title,
-            startingFrom: widget.repo.routeOrigin?.label,
-          ),
-        ),
-        if (widget.repo.timelineBackendTripId != null)
-          compactAction(
-            key: const ValueKey('timeline-history'),
-            icon: Icons.history_rounded,
-            label: 'History',
-            onPressed: () => showTimelineHistorySheet(context, widget.repo),
-          ),
+        _saveTripAction(context, trip),
         if (trip.isCatalogFallback)
           OutlinedButton.icon(
             onPressed: () => widget.repo.improveCatalogTripWithAi(trip),
@@ -3533,18 +3504,51 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             icon: const Icon(Icons.auto_awesome_rounded, size: 15),
             label: const Text('Improve with AI', style: TextStyle(fontSize: 12)),
           ),
-        IconButton.filledTonal(
-          tooltip: 'Save to My Trips',
-          onPressed: () {
-            widget.repo.saveTripToMyTrips(trip);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Saved "${trip.title}" to My Trips!'),
-                backgroundColor: LakbayColors.tealDeep,
-              ),
-            );
+        PopupMenuButton<String>(
+          key: const ValueKey('timeline-more'),
+          tooltip: 'More actions',
+          icon: const Icon(Icons.more_horiz_rounded, color: LakbayColors.tealDeep),
+          onSelected: (choice) {
+            switch (choice) {
+              case 'timeline':
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => TimelineScreen(
+                      timeline: timeline,
+                      repo: widget.repo,
+                      trip: trip,
+                    ),
+                  ),
+                );
+              case 'pdf':
+                exportTimelinePdf(
+                  context,
+                  timeline,
+                  title: trip.title,
+                  startingFrom: widget.repo.routeOrigin?.label,
+                );
+              case 'history':
+                showTimelineHistorySheet(context, widget.repo);
+            }
           },
-          icon: const Icon(Icons.bookmark_add_rounded, color: LakbayColors.tealDeep),
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              key: ValueKey('timeline-view'),
+              value: 'timeline',
+              child: Text('Timeline and checks'),
+            ),
+            const PopupMenuItem(
+              key: ValueKey('timeline-export-pdf'),
+              value: 'pdf',
+              child: Text('Export PDF'),
+            ),
+            if (widget.repo.timelineBackendTripId != null)
+              const PopupMenuItem(
+                key: ValueKey('timeline-history'),
+                value: 'history',
+                child: Text('Change history'),
+              ),
+          ],
         ),
       ],
       onOpen: () => _openTrip(context, trip),
@@ -3570,20 +3574,31 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             icon: const Icon(Icons.auto_awesome_rounded, size: 15),
             label: const Text('Improve with AI', style: TextStyle(fontSize: 12)),
           ),
-        IconButton.filledTonal(
-          tooltip: 'Save to My Trips',
-          onPressed: () {
-            widget.repo.saveTripToMyTrips(trip);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Saved "${trip.title}" to My Trips!'),
-                backgroundColor: LakbayColors.tealDeep,
-              ),
-            );
-          },
-          icon: const Icon(Icons.bookmark_add_rounded, color: LakbayColors.tealDeep),
-        ),
+        _saveTripAction(context, trip),
       ],
+    );
+  }
+
+  /// "Save trip", worded so nobody has to guess what a bare bookmark icon does.
+  Widget _saveTripAction(BuildContext context, ItineraryTrip trip) {
+    return FilledButton.tonalIcon(
+      key: const ValueKey('trip-save'),
+      onPressed: () {
+        widget.repo.saveTripToMyTrips(trip);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Saved "${trip.title}" to My Trips!'),
+            backgroundColor: LakbayColors.tealDeep,
+          ),
+        );
+      },
+      style: FilledButton.styleFrom(
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      icon: const Icon(Icons.bookmark_add_rounded, size: 15),
+      label: const Text('Save trip', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
     );
   }
 

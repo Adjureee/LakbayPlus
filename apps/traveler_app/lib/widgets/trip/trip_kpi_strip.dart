@@ -214,7 +214,17 @@ class TripTabsHeader extends SliverPersistentHeaderDelegate {
             fontWeight: FontWeight.w700,
             fontSize: 13.5,
           ),
-          tabs: [for (final label in labels) Tab(text: label)],
+          // Three equal tabs on a 360 px phone are about 120 px wide: shrink a long
+          // label to fit instead of cutting it off.
+          tabs: [
+            for (final label in labels)
+              Tab(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, maxLines: 1),
+                ),
+              ),
+          ],
         ),
       ),
     );

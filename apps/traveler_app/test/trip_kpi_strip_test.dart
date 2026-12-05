@@ -137,7 +137,7 @@ void main() {
 
       final labels = tester
           .widgetList<Tab>(find.byType(Tab))
-          .map((t) => t.text)
+          .map((t) => ((t.child! as FittedBox).child! as Text).data)
           .toList();
       expect(labels, ['Overview', 'Day by day', 'Stays & Transit']);
       expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
