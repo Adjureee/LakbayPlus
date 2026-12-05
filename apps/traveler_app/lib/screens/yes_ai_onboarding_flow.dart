@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/min_tap_height.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
@@ -451,24 +452,26 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
             InkWell(
               onTap: _openOriginPicker,
               borderRadius: BorderRadius.circular(10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.my_location_rounded,
-                    size: 14,
-                    color: LakbayColors.primary,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    originText,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: LakbayColors.tealDeep,
+              child: MinTapHeight(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.my_location_rounded,
+                      size: 14,
+                      color: LakbayColors.primary,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Text(
+                      originText,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: LakbayColors.tealDeep,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             if (picksCount > 0)

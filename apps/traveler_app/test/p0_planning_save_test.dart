@@ -192,17 +192,17 @@ void main() {
 
       await repo.planWithPicks();
 
-      // Three days need six places at most: the pick plus five more.
+      // The planner fits about three places a day: the pick plus eight more.
       final sent = server.calls.lastWhere((c) => c.path == '/planning/timeline').body;
       final ids = ((sent['state'] as Map)['destination_ids'] as List).cast<int>();
-      expect(ids.length, 6);
+      expect(ids.length, 9);
       expect(ids.first, 77);
       expect(ids, containsAll([1, 2, 3, 4]), reason: 'the places near the pick come first');
-      expect(repo.chatPickCount, 6);
+      expect(repo.chatPickCount, 9);
       final text = repo.chatMessages.last.text;
       expect(text, startsWith('To cover your 3 days I added'));
       expect(text, contains('You can change them in Revise.'));
-      expect(text, contains('and 3 more'));
+      expect(text, contains('and 6 more'));
     });
 
     test('a trip with a place for every day is left as the traveler picked it', () async {

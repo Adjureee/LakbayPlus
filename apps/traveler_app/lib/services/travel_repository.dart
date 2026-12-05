@@ -6926,15 +6926,17 @@ class TravelRepository extends ChangeNotifier {
 
   /// Adds catalog places so a trip of [days] days is not left with empty days: the
   /// traveler's interests and budget decide, and places near their first pick come
-  /// first. Does nothing when they already picked at least one place a day. Returns
-  /// the places added so the reply can say so.
+  /// first. Does nothing when they already picked at least one place a day. The planner
+  /// fits about three places in a day, so it aims for three a day (at most
+  /// [maxChatPicks]); two a day filled only two of three days in a browser check.
+  /// Returns the places added so the reply can say so.
   List<ExploreTrip> _fillPicksForDays(
     int days,
     int travelers,
     double budgetPhp,
   ) {
     if (days <= chatPickCount) return const [];
-    final want = math.min(days * 2, maxChatPicks) - chatPickCount;
+    final want = math.min(days * 3, maxChatPicks) - chatPickCount;
     if (want <= 0) return const [];
     final anchor = _tripBuilderStops
         .where((s) => s.apiDestinationId != null)

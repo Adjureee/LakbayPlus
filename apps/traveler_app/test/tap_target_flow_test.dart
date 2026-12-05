@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/home_chat_screen.dart';
+import 'package:lakbay_travel/screens/yes_ai_onboarding_flow.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/location_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
@@ -247,5 +248,51 @@ void main() {
     await tester.pump();
 
     await expectBigEnough(tester);
+  });
+
+  testWidgets('the home chat landing with its category chips', (tester) async {
+    phone(tester);
+    SharedPreferences.setMockInitialValues({
+      'lakbay_traveler_state_v1': jsonEncode({
+        'hasCompletedOnboarding': true,
+        'categoryFacets': [
+          {'key': 'hotel', 'label': 'Hotel'},
+          {'key': 'beach', 'label': 'Beach'},
+          {'key': 'museum', 'label': 'Museum'},
+        ],
+      }),
+    });
+    final repo = TravelRepository();
+    await tester.runAsync(() => repo.initialize());
+    expect(repo.categoryFacets, isNotEmpty);
+    await tester.pumpWidget(MaterialApp(home: HomeChatScreen(repo: repo)));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Browse by category'), findsOneWidget);
+    // The guideline skips chips inside a sideways list, so measure them directly.
+    for (final label in ['Hotel', 'Beach', 'Museum']) {
+      final size = tester.getSize(find.widgetWithText(ActionChip, label));
+      expect(size.height, greaterThanOrEqualTo(48), reason: '$label chip');
+    }
+
+    await expectBigEnough(tester);
+  });
+
+  testWidgets('the starting-place link on the onboarding plan screen', (tester) async {
+    phone(tester);
+    final repo = (await tester.runAsync(() async {
+      final r = await _signedInRepo();
+      await r.sendChatMessage('3 days for 2, 9000 pesos');
+      return r;
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(home: YesAiOnboardingFlow(repo: repo, onBackToDecision: () {})),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    final link = find.ancestor(
+      of: find.text('Set starting place').first,
+      matching: find.byType(InkWell),
+    );
+    expect(link, findsWidgets);
+    expect(tester.getSize(link.last).height, greaterThanOrEqualTo(48));
   });
 }

@@ -1958,7 +1958,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
         ),
         const SizedBox(height: 6),
         SizedBox(
-          height: 36,
+          height: 48,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 0),
@@ -1968,7 +1968,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               final cat = categories[index];
               return ActionChip(
                 visualDensity: VisualDensity.standard,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
                 backgroundColor: Colors.white.withValues(alpha: 0.92),
                 side: const BorderSide(color: Color(0x330B3C49)),
                 label: Text(
