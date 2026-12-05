@@ -60,7 +60,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
   late MapboxStylePreset _lastMapStyle = widget.repo.activeMapStyle;
   late bool _lastShowLiveTraffic = widget.repo.showLiveTraffic;
   late String _lastTempUnit = widget.repo.temperatureUnit;
-  late String _lastCurrency = widget.repo.currency;
 
   ItineraryTrip get _activeTrip => _liveTrip ?? widget.trip;
 
@@ -209,10 +208,8 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       shouldRebuild = true;
       _loadRoadRoute(optimize: false);
     }
-    if (_lastTempUnit != widget.repo.temperatureUnit ||
-        _lastCurrency != widget.repo.currency) {
+    if (_lastTempUnit != widget.repo.temperatureUnit) {
       _lastTempUnit = widget.repo.temperatureUnit;
-      _lastCurrency = widget.repo.currency;
       shouldRebuild = true;
     }
     if (_lastMapStyle != widget.repo.activeMapStyle ||

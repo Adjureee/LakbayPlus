@@ -106,12 +106,6 @@ class SettingsScreen extends StatelessWidget {
                         },
                       ),
                       _SettingsItemCard(
-                        icon: Icons.attach_money_rounded,
-                        title: 'Currency',
-                        trailingText: repo.currencyDisplayName,
-                        onTap: () => _showCurrencySheet(context),
-                      ),
-                      _SettingsItemCard(
                         icon: Icons.thermostat_outlined,
                         title: 'Temperature',
                         trailingText: repo.temperatureUnit == 'C'
@@ -748,57 +742,6 @@ class SettingsScreen extends StatelessWidget {
                     : null,
                 onTap: () {
                   repo.setAiLanguage(code);
-                  Navigator.of(ctx).pop();
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showCurrencySheet(BuildContext context) {
-    const codes = [
-      ('PHP', 'Philippine Peso (PHP)'),
-      ('USD', 'United States Dollar (USD)'),
-      ('EUR', 'Euro (EUR)'),
-      ('GBP', 'British Pound (GBP)'),
-      ('AUD', 'Australian Dollar (AUD)'),
-      ('JPY', 'Japanese Yen (JPY)'),
-    ];
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Currency',
-              style: TextStyle(
-                fontFamily: 'FigGrotesk',
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: LakbayColors.tealDeep,
-              ),
-            ),
-            const SizedBox(height: 8),
-            for (final (code, label) in codes)
-              ListTile(
-                title: Text(label),
-                trailing: repo.currency == code
-                    ? const Icon(
-                        Icons.check_circle,
-                        color: LakbayColors.primary,
-                      )
-                    : null,
-                onTap: () {
-                  repo.setCurrency(code);
                   Navigator.of(ctx).pop();
                 },
               ),

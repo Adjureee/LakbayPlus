@@ -193,26 +193,11 @@ class TravelRepository extends ChangeNotifier {
   String _aiLanguage = 'auto';
   String get aiLanguage => _aiLanguage;
 
-  String _currency = 'PHP';
-  String get currency => _currency;
+  /// Lakbay+ shows prices in pesos only.
+  String get currency => 'PHP';
 
-  final Map<String, double> _currencyRates = {
-    'PHP': 57.0,
-    'USD': 1.0,
-    'EUR': 0.92,
-    'GBP': 0.79,
-    'AUD': 1.52,
-    'JPY': 153.0,
-  };
-
-  static const Map<String, String> _currencySymbols = {
-    'PHP': '₱',
-    'USD': '\$',
-    'EUR': '€',
-    'GBP': '£',
-    'AUD': 'A\$',
-    'JPY': '¥',
-  };
+  /// Pesos per US dollar. Catalog prices are stored in dollars.
+  final Map<String, double> _currencyRates = {'PHP': 57.0};
 
   List<BackdropItem> _backdrops = [];
   List<BackdropItem> get backdrops => _backdrops;
@@ -1176,7 +1161,6 @@ class TravelRepository extends ChangeNotifier {
         'hasCompletedPostAuthSetup': _hasCompletedPostAuthSetup,
         'locale': _locale,
         'aiLanguage': _aiLanguage,
-        'currency': _currency,
         'temperatureUnit': temperatureUnit,
         'priceDropAlertsEnabled': priceDropAlertsEnabled,
         'locationSharingEnabled': locationSharingEnabled,
@@ -1239,10 +1223,6 @@ class TravelRepository extends ChangeNotifier {
       final savedAiLang = map['aiLanguage'] as String?;
       if (savedAiLang != null && supportedAiLanguages.contains(savedAiLang)) {
         _aiLanguage = savedAiLang;
-      }
-      final savedCurrency = map['currency'] as String?;
-      if (savedCurrency != null && _currencyRates.containsKey(savedCurrency)) {
-        _currency = savedCurrency;
       }
       final savedTemp = map['temperatureUnit'] as String?;
       if (savedTemp == 'C' || savedTemp == 'F') temperatureUnit = savedTemp!;
@@ -3876,14 +3856,12 @@ class TravelRepository extends ChangeNotifier {
   double get phpPerUsd => _currencyRates['PHP'] ?? 57.0;
 
   String formatPrice(num usdAmount) {
-    final rate = _currencyRates[_currency] ?? 57.0;
-    final symbol = _currencySymbols[_currency] ?? '₱';
-    final converted = (usdAmount * rate).round();
+    final converted = (usdAmount * phpPerUsd).round();
     final formatted = converted.toString().replaceAllMapped(
           RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
           (Match m) => '${m[1]},',
         );
-    return '$symbol$formatted';
+    return '₱$formatted';
   }
 
   /// Formats a PHP peso amount directly with thousand separators (no USD round-trip drift).
@@ -3896,20 +3874,10 @@ class TravelRepository extends ChangeNotifier {
     return '₱$formatted';
   }
 
-  /// Active currency symbol (`₱`, `$`, `€`, `£`, `A$`, `¥`).
-  String get activeCurrencySymbol => _currencySymbols[_currency] ?? '₱';
-
-  /// Converts a PHP peso amount into the active display currency in real time.
-  double convertPhpToActiveCurrency(num phpAmount) {
-    if (_currency == 'PHP') return phpAmount.toDouble();
-    final rate = _currencyRates[_currency] ?? 57.0;
-    return (phpAmount / phpPerUsd) * rate;
-  }
-
-  /// Formats a PHP peso amount using the user's selected currency setting.
+  /// Formats a PHP peso amount with the peso sign.
   String formatCurrencyAmount(num phpAmount, {int decimals = 0}) {
-    final symbol = activeCurrencySymbol;
-    final converted = convertPhpToActiveCurrency(phpAmount);
+    const symbol = '₱';
+    final converted = phpAmount.toDouble();
     if (decimals > 0) {
       final fixed = converted.toStringAsFixed(decimals);
       final parts = fixed.split('.');
@@ -3939,23 +3907,6 @@ class TravelRepository extends ChangeNotifier {
     _scheduleSaveState();
     notifyListeners();
   }
-
-  void setCurrency(String newCurrency) {
-    if (!_currencyRates.containsKey(newCurrency)) return;
-    _currency = newCurrency;
-    _scheduleSaveState();
-    notifyListeners();
-  }
-
-  String get currencyDisplayName => switch (_currency) {
-        'PHP' => 'Philippine Peso (PHP)',
-        'USD' => 'United States Dollar (USD)',
-        'EUR' => 'Euro (EUR)',
-        'GBP' => 'British Pound (GBP)',
-        'AUD' => 'Australian Dollar (AUD)',
-        'JPY' => 'Japanese Yen (JPY)',
-        _ => _currency,
-      };
 
   String get languageDisplayName => switch (_locale) {
         'en' => 'English',

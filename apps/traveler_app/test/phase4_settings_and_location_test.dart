@@ -39,6 +39,44 @@ void main() {
     expect(repo.currency, 'PHP');
   });
 
+  group('pesos only', () {
+    test('a saved non-peso currency from an older version is ignored', () async {
+      SharedPreferences.setMockInitialValues({
+        'lakbay_traveler_state_v1': jsonEncode({
+          'hasCompletedOnboarding': true,
+          'currency': 'USD',
+        }),
+      });
+      final repo = TravelRepository(
+        apiCatalog: LakbayApiCatalogService(baseUrlOverride: ''),
+      );
+      await repo.initialize();
+
+      expect(repo.currency, 'PHP');
+      expect(repo.formatCurrencyAmount(570), '₱570');
+      expect(repo.formatPrice(10), '₱570');
+    });
+
+    testWidgets('Settings has no Currency row', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(700, 1600);
+      addTearDown(tester.view.reset);
+      final repo = TravelRepository(
+        apiCatalog: LakbayApiCatalogService(baseUrlOverride: ''),
+      );
+      await tester.runAsync(() => repo.initialize());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(repo: repo, showDiagnosticsOverride: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Currency'), findsNothing);
+      expect(find.textContaining('Philippine Peso'), findsNothing);
+    });
+  });
+
   testWidgets('SettingsScreen & ProfileScreen hide Payment and Connected apps (diagnostics debug-only)', (
     tester,
   ) async {

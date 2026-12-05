@@ -83,7 +83,6 @@ void main() {
       location: 'Davao City, Philippines',
       email: 'andrea@lakbay.ph',
     );
-    repo1.setCurrency('USD');
     repo1.setStrictBudgetFilter(true);
     repo1.setPreferredTravelMode('public_transport');
     repo1.toggleBucketListCity('Mati City');
@@ -113,7 +112,6 @@ void main() {
     expect(repo2.profile.firstName, equals('Andrea'));
     expect(repo2.profile.lastName, equals('Reyes'));
     expect(repo2.profile.email, equals('andrea@lakbay.ph'));
-    expect(repo2.currency, equals('USD'));
     expect(repo2.strictBudgetFilter, isTrue);
     expect(repo2.preferredTravelMode, equals('public_transport'));
     expect(repo2.bucketListCities, contains('Mati City'));

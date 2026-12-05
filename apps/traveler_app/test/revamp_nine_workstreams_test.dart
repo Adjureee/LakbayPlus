@@ -686,9 +686,6 @@ void main() {
       final repo = await _initRepo(tester);
       expect(repo.formatCurrencyAmount(570), contains('₱570'));
 
-      repo.setCurrency('USD');
-      expect(repo.activeCurrencySymbol, r'$');
-      expect(repo.formatCurrencyAmount(570), contains(r'$10'));
 
       repo.setBuilderPace(TripPace.relaxed);
       repo.setLocale('tl');
