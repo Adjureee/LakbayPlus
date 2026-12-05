@@ -267,7 +267,7 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    _sectionTitle('2. Transport & Live Road Routing'),
+                    _sectionTitle('2. How you will travel'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,

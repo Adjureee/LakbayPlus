@@ -3046,7 +3046,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.alt_route_rounded, size: 17),
-                  label: const Text('Optimize Route'),
+                  label: const Text('Reorder stops'),
                 ),
               ],
             ),
@@ -3476,7 +3476,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
           ),
         ],
         const Text(
-          'Stays from the Lakbay catalog',
+          'Places to stay',
           style: TextStyle(
             fontFamily: 'FigGrotesk',
             fontWeight: FontWeight.w700,

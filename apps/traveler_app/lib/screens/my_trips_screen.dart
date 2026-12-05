@@ -984,8 +984,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                               SnackBar(
                                 content: Text(
                                   widget.repo.isInTripBuilder(place.id)
-                                      ? 'Added "${place.title}" to Trip Builder.'
-                                      : 'Removed "${place.title}" from Trip Builder.',
+                                      ? 'Added "${place.title}" to your picks.'
+                                      : 'Removed "${place.title}" from your picks.',
                                 ),
                               ),
                             );
@@ -1047,7 +1047,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                             ),
                             IconButton(
                               tooltip:
-                                  inTray ? 'In Trip Builder' : 'Add to Trip Builder',
+                                  inTray ? 'In your picks' : 'Add to your picks',
                               onPressed: () {
                                 widget.repo.toggleTripBuilderStop(place);
                               },

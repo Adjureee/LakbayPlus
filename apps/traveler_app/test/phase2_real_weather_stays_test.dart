@@ -224,7 +224,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.text('Stays from the Lakbay catalog'), findsOneWidget);
+      expect(find.text('Places to stay'), findsOneWidget);
       expect(find.text('No stays are listed for this place yet.'), findsOneWidget);
       expect(find.textContaining('Handpicked'), findsNothing);
       expect(find.textContaining('Eco Lodge'), findsNothing);

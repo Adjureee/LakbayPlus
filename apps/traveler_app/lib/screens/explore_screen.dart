@@ -2016,8 +2016,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                   children: [
                                     IconButton(
                                       tooltip: widget.repo.isInTripBuilder(trip.id)
-                                          ? 'Remove from Trip Builder'
-                                          : 'Add to Multi-Stop Route',
+                                          ? 'Remove from your picks'
+                                          : 'Add to your picks',
                                       style: IconButton.styleFrom(
                                         backgroundColor: widget.repo
                                                 .isInTripBuilder(trip.id)
@@ -2828,7 +2828,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ElevatedButton.icon(
                         onPressed: loading ? null : runMatch,
                         icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                        label: const Text('Rank Top 5'),
+                        label: const Text('Show my Top 5'),
                       ),
                     ],
                   ),

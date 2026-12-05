@@ -146,7 +146,7 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Restore an earlier server-saved timeline snapshot anytime.',
+                'Go back to an earlier version of this plan anytime.',
                 style: const TextStyle(
                   fontFamily: 'FigGrotesk',
                   fontSize: 12.5,

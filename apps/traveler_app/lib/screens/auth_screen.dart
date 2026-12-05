@@ -114,7 +114,7 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() {
           _busy = false;
           _error =
-              'Connect LAKBAY_API_BASE_URL to sign in or create your Lakbay+ account.';
+              'Sign-in is not available right now. Please try again later.';
         });
         return;
       }

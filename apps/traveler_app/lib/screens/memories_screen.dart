@@ -528,7 +528,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
     if (!mounted || ok) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Could not confirm like with server. Please try again.'),
+        content: Text("Couldn't save your like. Please try again."),
       ),
     );
   }

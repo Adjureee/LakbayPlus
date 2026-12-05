@@ -319,7 +319,7 @@ void main() {
         findsOneWidget);
     expect(find.byType(FilterChip), findsNothing);
 
-    await tester.tap(find.text('Rank Top 5'));
+    await tester.tap(find.text('Show my Top 5'));
     await tester.pumpAndSettle();
 
     // Signed out / offline: transparent local ranking from verified catalog data.

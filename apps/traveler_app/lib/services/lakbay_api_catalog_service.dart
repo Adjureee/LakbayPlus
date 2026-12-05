@@ -931,7 +931,7 @@ class LakbayApiCatalogService {
     final base = _base;
     if (base.isEmpty) {
       throw const LakbayApiException(
-        'LAKBAY_API_BASE_URL is not configured for backend sign-in.',
+        'Sign-in is not available right now. Please try again later.',
       );
     }
     final http.Response res;

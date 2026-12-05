@@ -130,7 +130,7 @@ void main() {
       await tester.tap(find.text('Stays & Transit'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Stays from the Lakbay catalog'), findsOneWidget);
+      expect(find.text('Places to stay'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

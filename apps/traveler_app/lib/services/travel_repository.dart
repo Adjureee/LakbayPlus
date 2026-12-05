@@ -1833,7 +1833,7 @@ class TravelRepository extends ChangeNotifier {
   }) async {
     if (!apiCatalog.isConfigured) {
       throw const LakbayApiException(
-        'Connect LAKBAY_API_BASE_URL in .env to authenticate with Google against your Lakbay+ account.',
+        'Google sign-in is not available right now. Please try again later.',
       );
     }
     final idToken =
@@ -5271,7 +5271,7 @@ class TravelRepository extends ChangeNotifier {
       centerLng: primary.lng,
       heroAsset: primary.localAssetPath,
       remoteImageUrl: primary.hasRemoteThumbnail ? primary.thumbnailUrl : null,
-      vibeTag: 'Multi-Stop Route',
+      vibeTag: 'Custom route',
       overviewText:
           'Custom $daysCount-day route connecting ${shortNames.join(', ')}.',
       // No invented climate: weather comes from the forecast service.

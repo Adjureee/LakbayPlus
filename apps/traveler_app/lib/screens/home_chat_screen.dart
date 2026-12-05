@@ -1746,7 +1746,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                                   Icons.route_outlined,
                                   size: 16,
                                 ),
-                                label: const Text('Build from picks (offline route)'),
+                                label: const Text('Plan from my picks (no AI)'),
                                 onPressed: () => widget.repo
                                     .buildCatalogRouteFromCurrentPicks(),
                               ),
@@ -3430,7 +3430,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     return TripSummaryCard(
       trip: trip,
       estimateLabel:
-          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatTripTotal(trip)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Daily Route',
+          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatTripTotal(trip)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Day-by-day plan',
       note: trip.isCatalogFallback ? "Built from Lakbay's catalog, without AI" : null,
       bodyExtra: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3560,7 +3560,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     return TripSummaryCard(
       trip: trip,
       estimateLabel:
-          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatTripTotal(trip)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Daily Route',
+          '${trip.hasCostEstimate ? 'Est. ${widget.repo.formatTripTotal(trip)}' : 'Cost not listed'} • ${trip.hotels.isNotEmpty ? '${trip.hotels.first.name} & ' : ''}Day-by-day plan',
       note: trip.isCatalogFallback ? "Built from Lakbay's catalog, without AI" : null,
       onOpen: () => _openTrip(context, trip),
       onViewMap: () => _openTripMap(context, trip),
