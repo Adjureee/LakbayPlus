@@ -5,16 +5,23 @@ import pytest
 
 from app.core.config import Settings
 from app.core.exceptions import LakbayAPIError
-from app.features.weather.service import WeatherService, _weather_cache, _weather_limiter
+from app.features.weather.service import (
+    WeatherService,
+    _stale_weather_cache,
+    _weather_cache,
+    _weather_limiter,
+)
 
 
 @pytest.fixture(autouse=True)
 def clear_weather_guards():
     _weather_cache.clear()
     _weather_limiter.clear()
+    _stale_weather_cache.clear()
     yield
     _weather_cache.clear()
     _weather_limiter.clear()
+    _stale_weather_cache.clear()
 
 
 def _mock_weather(monkeypatch, responses):
@@ -215,3 +222,123 @@ def test_weather_endpoints_allow_guest_access_and_16_day_open_meteo(client, monk
     assert fc_resp.status_code == 200, fc_resp.text
     assert len(fc_resp.json()["days"]) == 16
     get_settings.cache_clear()
+
+
+def _sample_met_no_payload():
+    return {
+        "geometry": {"type": "Point", "coordinates": [125.61, 7.07, 10]},
+        "properties": {
+            "timeseries": [
+                {
+                    "time": "2026-12-06T04:00:00Z",
+                    "data": {
+                        "instant": {
+                            "details": {
+                                "air_temperature": 29.4,
+                                "relative_humidity": 76.0,
+                                "wind_speed": 3.1,
+                                "cloud_area_fraction": 45.0,
+                            }
+                        },
+                        "next_1_hours": {
+                            "summary": {"symbol_code": "partlycloudy_day"},
+                            "details": {"precipitation_amount": 0.0},
+                        },
+                    },
+                },
+                {
+                    "time": "2026-12-07T04:00:00Z",
+                    "data": {
+                        "instant": {"details": {"air_temperature": 26.8}},
+                        "next_6_hours": {
+                            "summary": {"symbol_code": "lightrain"},
+                            "details": {"precipitation_amount": 1.4},
+                        },
+                    },
+                },
+            ]
+        },
+    }
+
+
+def test_openweather_401_falls_back_to_open_meteo_then_met_no(monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append((request.url.host, request.url.path))
+        if request.url.host == "api.openweathermap.org":
+            return httpx.Response(401, json={"message": "Invalid API key."})
+        if request.url.host == "api.open-meteo.com":
+            return httpx.Response(429, json={"reason": "rate limit"})
+        if request.url.host == "api.met.no":
+            return httpx.Response(200, json=_sample_met_no_payload())
+        raise AssertionError(f"Unexpected host {request.url.host}")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "app.features.weather.service.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    service = WeatherService(None, Settings(_env_file=None, openweather_api_key="bad-key"))
+
+    cur = asyncio.run(service.current_weather(lat=7.0731, lng=125.6128))
+    assert cur.provider == "met-no"
+    assert cur.temp_c == 29.4
+    assert calls == [
+        ("api.openweathermap.org", "/data/2.5/weather"),
+        ("api.open-meteo.com", "/v1/forecast"),
+        ("api.met.no", "/weatherapi/locationforecast/2.0/compact"),
+    ]
+
+
+def test_open_meteo_429_falls_back_to_met_no(monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.host)
+        if request.url.host == "api.open-meteo.com":
+            return httpx.Response(429, json={"reason": "rate limit"})
+        return httpx.Response(200, json=_sample_met_no_payload())
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "app.features.weather.service.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    service = WeatherService(None, Settings(_env_file=None, openweather_api_key=None))
+
+    fc = asyncio.run(service.forecast(lat=7.0731, lng=125.6128, days=2))
+    assert fc.provider == "met-no"
+    assert fc.current is not None and fc.current.provider == "met-no"
+    assert len(fc.days) == 2
+    assert fc.days[1].condition.main == "Rain"
+    assert calls == ["api.open-meteo.com", "api.met.no"]
+
+
+def test_stale_cache_served_when_free_providers_fail(monkeypatch):
+    fail_all = False
+
+    def handler(request):
+        if fail_all:
+            return httpx.Response(429, json={"reason": "rate limit"})
+        if request.url.host == "api.open-meteo.com":
+            return httpx.Response(429, json={"reason": "rate limit"})
+        return httpx.Response(200, json=_sample_met_no_payload())
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "app.features.weather.service.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    service = WeatherService(
+        None,
+        Settings(_env_file=None, openweather_api_key=None, openweather_current_cache_seconds=0),
+    )
+
+    first = asyncio.run(service.forecast(lat=7.0731, lng=125.6128, days=2))
+    assert first.provider == "met-no"
+
+    fail_all = True
+    second = asyncio.run(service.forecast(lat=7.071, lng=125.611, days=2))
+    assert second.provider == "met-no"
+    assert len(second.days) == 2

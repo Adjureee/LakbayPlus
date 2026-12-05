@@ -1,5 +1,5 @@
 from collections import Counter, defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from statistics import mean
 from typing import Any
 
@@ -21,6 +21,8 @@ from app.features.weather.schemas import (
 
 _weather_cache = ProviderCache()
 _weather_limiter = ProviderLimiter()
+_stale_weather_cache: dict[str, dict[str, Any]] = {}
+_MANILA_TZ = timezone(timedelta(hours=8))
 
 
 class WeatherService:
@@ -35,14 +37,20 @@ class WeatherService:
         lng: float,
     ) -> CurrentWeatherResponse:
         if not self.settings.openweather_api_key:
-            payload = await self._open_meteo_get(lat=lat, lng=lng, days=1)
-            return _open_meteo_current_response(payload, fallback_lat=lat, fallback_lng=lng)
-        payload = await self._openweather_get(
-            "/weather",
-            lat=lat,
-            lng=lng,
-        )
-        return _current_response(payload, fallback_lat=lat, fallback_lng=lng)
+            current, _ = await self._free_weather(lat=lat, lng=lng, days=1)
+            return current
+        try:
+            payload = await self._openweather_get(
+                "/weather",
+                lat=lat,
+                lng=lng,
+            )
+            return _current_response(payload, fallback_lat=lat, fallback_lng=lng)
+        except LakbayAPIError as exc:
+            if exc.status_code == 429:
+                raise
+            current, _ = await self._free_weather(lat=lat, lng=lng, days=1)
+            return current
 
     async def forecast(
         self,
@@ -52,30 +60,85 @@ class WeatherService:
         days: int = 5,
     ) -> WeatherForecastResponse:
         if not self.settings.openweather_api_key or days > 5:
-            payload = await self._open_meteo_get(lat=lat, lng=lng, days=days)
-            current = _open_meteo_current_response(payload, fallback_lat=lat, fallback_lng=lng)
-            return _open_meteo_forecast_response(
+            _, fc = await self._free_weather(lat=lat, lng=lng, days=days)
+            return fc
+        try:
+            current = await self.current_weather(lat=lat, lng=lng)
+            payload = await self._openweather_get(
+                "/forecast",
+                lat=lat,
+                lng=lng,
+                extra_params={"cnt": min(days * 8, 40)},
+            )
+            return _forecast_response(
                 payload,
                 fallback_lat=lat,
                 fallback_lng=lng,
                 days=days,
                 current=current,
             )
-        current = await self.current_weather(lat=lat, lng=lng)
-        payload = await self._openweather_get(
-            "/forecast",
-            lat=lat,
-            lng=lng,
-            extra_params={"cnt": min(days * 8, 40)},
-        )
+        except LakbayAPIError as exc:
+            if exc.status_code == 429:
+                raise
+            _, fc = await self._free_weather(lat=lat, lng=lng, days=days)
+            return fc
 
-        return _forecast_response(
-            payload,
-            fallback_lat=lat,
-            fallback_lng=lng,
-            days=days,
-            current=current,
-        )
+    async def _free_weather(
+        self,
+        *,
+        lat: float,
+        lng: float,
+        days: int,
+    ) -> tuple[CurrentWeatherResponse, WeatherForecastResponse]:
+        om_key = repr(("open-meteo", round(lat, 2), round(lng, 2)))
+        met_key = repr(("met-no", round(lat, 2), round(lng, 2)))
+        try:
+            payload = await self._open_meteo_get(lat=lat, lng=lng, days=days)
+            current = _open_meteo_current_response(payload, fallback_lat=lat, fallback_lng=lng)
+            fc = _open_meteo_forecast_response(
+                payload,
+                fallback_lat=lat,
+                fallback_lng=lng,
+                days=days,
+                current=current,
+            )
+            return current, fc
+        except LakbayAPIError as om_exc:
+            try:
+                met_payload = await self._met_no_get(lat=lat, lng=lng)
+                current = _met_no_current_response(met_payload, fallback_lat=lat, fallback_lng=lng)
+                fc = _met_no_forecast_response(
+                    met_payload,
+                    fallback_lat=lat,
+                    fallback_lng=lng,
+                    days=days,
+                    current=current,
+                )
+                return current, fc
+            except LakbayAPIError:
+                stale_om = _stale_weather_cache.get(om_key)
+                if stale_om is not None:
+                    current = _open_meteo_current_response(stale_om, fallback_lat=lat, fallback_lng=lng)
+                    fc = _open_meteo_forecast_response(
+                        stale_om,
+                        fallback_lat=lat,
+                        fallback_lng=lng,
+                        days=days,
+                        current=current,
+                    )
+                    return current, fc
+                stale_met = _stale_weather_cache.get(met_key)
+                if stale_met is not None:
+                    current = _met_no_current_response(stale_met, fallback_lat=lat, fallback_lng=lng)
+                    fc = _met_no_forecast_response(
+                        stale_met,
+                        fallback_lat=lat,
+                        fallback_lng=lng,
+                        days=days,
+                        current=current,
+                    )
+                    return current, fc
+                raise om_exc
 
     async def destination_weather(
         self,
@@ -206,7 +269,8 @@ class WeatherService:
         days: int,
     ) -> dict[str, Any]:
         forecast_days = max(1, min(days, 16))
-        cache_key = repr(("open-meteo", round(lat, 3), round(lng, 3), forecast_days))
+        lat_key, lng_key = round(lat, 2), round(lng, 2)
+        cache_key = repr(("open-meteo", lat_key, lng_key, forecast_days))
         cached = _weather_cache.get(cache_key)
         if cached is not None:
             return cached
@@ -268,6 +332,76 @@ class WeatherService:
             body,
             ttl_seconds=self.settings.openweather_current_cache_seconds,
         )
+        stale_key = repr(("open-meteo", lat_key, lng_key))
+        existing_stale = _stale_weather_cache.get(stale_key)
+        existing_days = len(((existing_stale or {}).get("daily") or {}).get("time") or [])
+        incoming_days = len((body.get("daily") or {}).get("time") or [])
+        if existing_stale is None or incoming_days >= existing_days:
+            _stale_weather_cache[stale_key] = body
+        return body
+
+    async def _met_no_get(
+        self,
+        *,
+        lat: float,
+        lng: float,
+    ) -> dict[str, Any]:
+        lat_key, lng_key = round(lat, 2), round(lng, 2)
+        cache_key = repr(("met-no", lat_key, lng_key))
+        cached = _weather_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        try:
+            async with httpx.AsyncClient(
+                base_url="https://api.met.no",
+                timeout=self.settings.openweather_request_timeout_seconds,
+            ) as client:
+                response = await client.get(
+                    "/weatherapi/locationforecast/2.0/compact",
+                    params={"lat": round(lat, 4), "lon": round(lng, 4)},
+                    headers={"User-Agent": "LakbayTravelAPI/1.0 (+https://lakbay.app)"},
+                )
+        except httpx.RequestError as exc:
+            raise LakbayAPIError(
+                "MET Norway weather request failed.",
+                code="met_no_request_failed",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+            ) from exc
+
+        if response.status_code >= 400:
+            raise LakbayAPIError(
+                "MET Norway fallback rejected the request.",
+                code="met_no_error",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                details={"status_code": response.status_code},
+            )
+
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise LakbayAPIError(
+                "MET Norway returned an invalid JSON response.",
+                code="met_no_invalid_response",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+            ) from exc
+
+        timeseries = ((body.get("properties") or {}).get("timeseries")
+                      if isinstance(body, dict) and isinstance(body.get("properties"), dict)
+                      else None)
+        if not isinstance(timeseries, list) or not timeseries:
+            raise LakbayAPIError(
+                "MET Norway response shape was not recognized.",
+                code="met_no_invalid_response",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        _weather_cache.put(
+            cache_key,
+            body,
+            ttl_seconds=self.settings.openweather_current_cache_seconds,
+        )
+        _stale_weather_cache[cache_key] = body
         return body
 
 
@@ -574,6 +708,181 @@ def _open_meteo_forecast_response(
         location_name=None,
         lat=_float(payload.get("latitude"), fallback=fallback_lat),
         lng=_float(payload.get("longitude"), fallback=fallback_lng),
+        days=forecast_days,
+        current=current,
+    )
+
+
+def _met_no_symbol_condition(symbol_code: str | None) -> WeatherCondition:
+    code = (symbol_code or "").lower()
+    if "thunder" in code:
+        return WeatherCondition(main="Thunderstorm", description="thunderstorm", icon="11d")
+    if "heavyrain" in code:
+        return WeatherCondition(main="Rain", description="heavy rain", icon="10d")
+    if "lightrain" in code or "rainshowers" in code:
+        return WeatherCondition(main="Rain", description="light rain showers", icon="10d")
+    if "rain" in code:
+        return WeatherCondition(main="Rain", description="moderate rain", icon="10d")
+    if "fog" in code:
+        return WeatherCondition(main="Mist", description="misty highland fog", icon="50d")
+    if "clearsky" in code:
+        return WeatherCondition(main="Clear", description="clear sky", icon="01d")
+    if "fair" in code or "partlycloudy" in code:
+        return WeatherCondition(main="Clouds", description="partly cloudy", icon="02d")
+    if "cloudy" in code:
+        return WeatherCondition(main="Clouds", description="overcast clouds", icon="04d")
+    return WeatherCondition(main="Clouds", description="partly cloudy", icon="03d")
+
+
+def _met_no_symbol_and_rain(entry_data: dict[str, Any]) -> tuple[str | None, float | None]:
+    for horizon in ("next_1_hours", "next_6_hours", "next_12_hours"):
+        block = entry_data.get(horizon)
+        if not isinstance(block, dict):
+            continue
+        summary = block.get("summary") if isinstance(block.get("summary"), dict) else {}
+        details = block.get("details") if isinstance(block.get("details"), dict) else {}
+        symbol = summary.get("symbol_code") if isinstance(summary.get("symbol_code"), str) else None
+        rain = _float_or_none(details.get("precipitation_amount"))
+        if symbol is not None or rain is not None:
+            return symbol, rain
+    return None, None
+
+
+def _met_no_current_response(
+    payload: dict[str, Any],
+    *,
+    fallback_lat: float,
+    fallback_lng: float,
+) -> CurrentWeatherResponse:
+    props = payload.get("properties") if isinstance(payload.get("properties"), dict) else {}
+    timeseries = props.get("timeseries") if isinstance(props.get("timeseries"), list) else []
+    first = timeseries[0] if timeseries and isinstance(timeseries[0], dict) else {}
+    data = first.get("data") if isinstance(first.get("data"), dict) else {}
+    instant = data.get("instant") if isinstance(data.get("instant"), dict) else {}
+    details = instant.get("details") if isinstance(instant.get("details"), dict) else {}
+
+    symbol, rain_1h = _met_no_symbol_and_rain(data)
+    condition = _met_no_symbol_condition(symbol)
+    temp_c = _float_or_none(details.get("air_temperature"))
+    humidity = _int_or_none(details.get("relative_humidity"))
+    wind_speed = _float_or_none(details.get("wind_speed"))
+    clouds = _int_or_none(details.get("cloud_area_fraction"))
+
+    observed_at = None
+    raw_time = first.get("time")
+    if isinstance(raw_time, str) and raw_time:
+        try:
+            observed_at = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+        except ValueError:
+            observed_at = None
+
+    geom = payload.get("geometry") if isinstance(payload.get("geometry"), dict) else {}
+    coords = geom.get("coordinates") if isinstance(geom.get("coordinates"), list) else []
+    lng = _float(coords[0], fallback=fallback_lng) if len(coords) >= 2 else fallback_lng
+    lat = _float(coords[1], fallback=fallback_lat) if len(coords) >= 2 else fallback_lat
+
+    return CurrentWeatherResponse(
+        provider="met-no",
+        location_name=None,
+        lat=lat,
+        lng=lng,
+        observed_at=observed_at,
+        temp_c=temp_c,
+        feels_like_c=None,
+        temp_min_c=None,
+        temp_max_c=None,
+        humidity_percent=humidity,
+        wind_speed_mps=wind_speed,
+        clouds_percent=clouds,
+        rain_1h_mm=rain_1h,
+        condition=condition,
+        advisory=_advisory(condition.main, temp_c, humidity, wind_speed, rain_1h, None),
+    )
+
+
+def _met_no_forecast_response(
+    payload: dict[str, Any],
+    *,
+    fallback_lat: float,
+    fallback_lng: float,
+    days: int,
+    current: CurrentWeatherResponse | None,
+) -> WeatherForecastResponse:
+    props = payload.get("properties") if isinstance(payload.get("properties"), dict) else {}
+    timeseries = props.get("timeseries") if isinstance(props.get("timeseries"), list) else []
+
+    grouped_temps: dict[date, list[float]] = defaultdict(list)
+    grouped_conditions: dict[date, list[WeatherCondition]] = defaultdict(list)
+    grouped_rain: dict[date, list[float]] = defaultdict(list)
+
+    for entry in timeseries:
+        if not isinstance(entry, dict):
+            continue
+        raw_time = entry.get("time")
+        if not isinstance(raw_time, str):
+            continue
+        try:
+            dt = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        local_date = dt.astimezone(_MANILA_TZ).date()
+
+        data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
+        instant = data.get("instant") if isinstance(data.get("instant"), dict) else {}
+        details = instant.get("details") if isinstance(instant.get("details"), dict) else {}
+        temp = _float_or_none(details.get("air_temperature"))
+        if temp is not None:
+            grouped_temps[local_date].append(temp)
+        symbol, rain_mm = _met_no_symbol_and_rain(data)
+        grouped_conditions[local_date].append(_met_no_symbol_condition(symbol))
+        if rain_mm is not None:
+            grouped_rain[local_date].append(rain_mm)
+
+    forecast_days: list[WeatherForecastDay] = []
+    for forecast_date in sorted(grouped_conditions.keys())[:days]:
+        temps = grouped_temps.get(forecast_date, [])
+        conds = grouped_conditions[forecast_date]
+        counts = Counter(c.main for c in conds)
+        dominant_main = counts.most_common(1)[0][0]
+        condition = next((c for c in conds if c.main == dominant_main), conds[0])
+
+        temp_min = round(min(temps), 1) if temps else None
+        temp_max = round(max(temps), 1) if temps else None
+        temp_avg = round(mean(temps), 1) if temps else None
+        max_rain = max(grouped_rain.get(forecast_date, [0.0]))
+        if "thunder" in dominant_main.lower() or max_rain >= 3.0:
+            rain_chance = 80
+        elif max_rain > 0.2 or "rain" in dominant_main.lower():
+            rain_chance = 60
+        elif "clouds" in dominant_main.lower():
+            rain_chance = 20
+        else:
+            rain_chance = 10
+
+        forecast_days.append(
+            WeatherForecastDay(
+                date=forecast_date,
+                temp_min_c=temp_min,
+                temp_max_c=temp_max,
+                temp_avg_c=temp_avg,
+                rain_chance_percent=rain_chance,
+                condition=condition,
+                advisory=_advisory(condition.main, temp_avg, None, None, None, rain_chance),
+            )
+        )
+
+    geom = payload.get("geometry") if isinstance(payload.get("geometry"), dict) else {}
+    coords = geom.get("coordinates") if isinstance(geom.get("coordinates"), list) else []
+    lng = _float(coords[0], fallback=fallback_lng) if len(coords) >= 2 else fallback_lng
+    lat = _float(coords[1], fallback=fallback_lat) if len(coords) >= 2 else fallback_lat
+
+    return WeatherForecastResponse(
+        provider="met-no",
+        location_name=None,
+        lat=lat,
+        lng=lng,
         days=forecast_days,
         current=current,
     )
