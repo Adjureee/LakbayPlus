@@ -131,16 +131,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Confirm Your Plan Details'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('preflight-oneway')));
-      await tester.tap(find.byKey(const ValueKey('preflight-oneway')));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('preflight-mode-transit')),
-      );
-      await tester.tap(find.byKey(const ValueKey('preflight-mode-transit')));
-      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Relaxed pace'));
       await tester.tap(find.text('Relaxed pace'));
+      await tester.pumpAndSettle();
+      // The route and travel choices are below the date and pace choices: scroll to them.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('preflight-oneway')),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.byKey(const ValueKey('preflight-oneway')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('preflight-mode-transit')),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.byKey(const ValueKey('preflight-mode-transit')));
       await tester.pumpAndSettle();
 
       final confirmBtn = find.byKey(const ValueKey('preflight-confirm-btn'));

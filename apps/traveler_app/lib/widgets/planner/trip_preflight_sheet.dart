@@ -52,8 +52,8 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
     _travelMode = savedMode == 'public_transport'
         ? 'public_transport'
         : (widget.repo.preferredTravelMode == 'public_transport'
-            ? 'public_transport'
-            : 'driving');
+              ? 'public_transport'
+              : 'driving');
     _optimizeOrder = routePref?['optimize_order'] as bool? ?? false;
     _departureTime = state['departure_time']?.toString() ?? '08:00:00';
     _pace = state['pace']?.toString() ?? widget.repo.builderPace.key;
@@ -65,7 +65,8 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
     _startDate ??= widget.repo.activePlanningStartDate;
 
     final existingAllowances =
-        (state['cost_allowances'] as List?)?.whereType<Map>().toList() ?? const [];
+        (state['cost_allowances'] as List?)?.whereType<Map>().toList() ??
+        const [];
     final foodMap = existingAllowances
         .where((e) => e['category'] == 'food')
         .firstOrNull;
@@ -93,8 +94,18 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
 
   String _formatDate(DateTime d) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[d.month - 1]} ${d.day}, ${d.year}';
   }
@@ -235,7 +246,8 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                           ),
                           _SummaryTag(
                             icon: Icons.group_outlined,
-                            text: '$travelers ${travelers == 1 ? 'traveler' : 'travelers'}',
+                            text:
+                                '$travelers ${travelers == 1 ? 'traveler' : 'travelers'}',
                           ),
                           if (budgetPhp != null)
                             _SummaryTag(
@@ -246,65 +258,7 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _sectionTitle('1. Route & Return Format ($originLabel)'),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          key: const ValueKey('preflight-roundtrip'),
-                          label: const Text('Round-trip (return to start)'),
-                          selected: _returnToOrigin,
-                          onSelected: (_) => setState(() => _returnToOrigin = true),
-                        ),
-                        ChoiceChip(
-                          key: const ValueKey('preflight-oneway'),
-                          label: const Text('One-way (end at last stop)'),
-                          selected: !_returnToOrigin,
-                          onSelected: (_) => setState(() => _returnToOrigin = false),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    _sectionTitle('2. How you will travel'),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          key: const ValueKey('preflight-mode-driving'),
-                          avatar: const Icon(Icons.directions_car_outlined, size: 16),
-                          label: const Text('Private vehicle'),
-                          selected: _travelMode == 'driving',
-                          onSelected: (_) => setState(() => _travelMode = 'driving'),
-                        ),
-                        ChoiceChip(
-                          key: const ValueKey('preflight-mode-transit'),
-                          avatar: const Icon(Icons.directions_bus_outlined, size: 16),
-                          label: const Text('Public transit / Commute'),
-                          selected: _travelMode == 'public_transport',
-                          onSelected: (_) =>
-                              setState(() => _travelMode = 'public_transport'),
-                        ),
-                      ],
-                    ),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      value: _optimizeOrder,
-                      onChanged: (v) => setState(() => _optimizeOrder = v),
-                      title: const Text(
-                        'Optimize stop order for shortest road travel',
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: const Text(
-                        'Uses live road routes instead of straight-line estimates.',
-                        style: TextStyle(fontSize: 12, color: LakbayColors.textSecondary),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _sectionTitle('3. Start Date, Departure & Pace'),
+                    _sectionTitle('1. Start Date, Departure & Pace'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -328,21 +282,98 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                           ChoiceChip(
                             label: Text(label),
                             selected: _departureTime == val,
-                            onSelected: (_) => setState(() => _departureTime = val),
+                            onSelected: (_) =>
+                                setState(() => _departureTime = val),
                           ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         for (final p in const ['relaxed', 'balanced', 'packed'])
                           ChoiceChip(
-                            label: Text('${p[0].toUpperCase()}${p.substring(1)} pace'),
+                            label: Text(
+                              '${p[0].toUpperCase()}${p.substring(1)} pace',
+                            ),
                             selected: _pace == p,
                             onSelected: (_) => setState(() => _pace = p),
                           ),
                       ],
+                    ),
+                    const SizedBox(height: 14),
+                    _sectionTitle('2. Route & Return Format ($originLabel)'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          key: const ValueKey('preflight-roundtrip'),
+                          label: const Text('Round-trip (return to start)'),
+                          selected: _returnToOrigin,
+                          onSelected: (_) =>
+                              setState(() => _returnToOrigin = true),
+                        ),
+                        ChoiceChip(
+                          key: const ValueKey('preflight-oneway'),
+                          label: const Text('One-way (end at last stop)'),
+                          selected: !_returnToOrigin,
+                          onSelected: (_) =>
+                              setState(() => _returnToOrigin = false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _sectionTitle('3. How you will travel'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          key: const ValueKey('preflight-mode-driving'),
+                          avatar: const Icon(
+                            Icons.directions_car_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Private vehicle'),
+                          selected: _travelMode == 'driving',
+                          onSelected: (_) =>
+                              setState(() => _travelMode = 'driving'),
+                        ),
+                        ChoiceChip(
+                          key: const ValueKey('preflight-mode-transit'),
+                          avatar: const Icon(
+                            Icons.directions_bus_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Public transit / Commute'),
+                          selected: _travelMode == 'public_transport',
+                          onSelected: (_) =>
+                              setState(() => _travelMode = 'public_transport'),
+                        ),
+                      ],
+                    ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _optimizeOrder,
+                      onChanged: (v) => setState(() => _optimizeOrder = v),
+                      title: const Text(
+                        'Optimize stop order for shortest road travel',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Uses live road routes instead of straight-line estimates.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: LakbayColors.textSecondary,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     _sectionTitle('4. Cost & Budget Scope'),
@@ -359,7 +390,9 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                               setState(() => _attractionsOnlyBudget = true),
                         ),
                         ChoiceChip(
-                          key: const ValueKey('preflight-scope-include-allowances'),
+                          key: const ValueKey(
+                            'preflight-scope-include-allowances',
+                          ),
                           label: const Text('Include food & transit allowance'),
                           selected: !_attractionsOnlyBudget,
                           onSelected: (_) =>
@@ -371,7 +404,10 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                     if (_attractionsOnlyBudget)
                       const Text(
                         'Meals and fuel/fares are excluded by choice — only verified attraction and tour fees count toward your subtotal.',
-                        style: TextStyle(fontSize: 12, color: LakbayColors.textSecondary),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: LakbayColors.textSecondary,
+                        ),
                       )
                     else
                       Row(
@@ -379,9 +415,10 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                           Expanded(
                             child: TextField(
                               controller: _foodCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
                               decoration: const InputDecoration(
                                 labelText: 'Food budget (₱)',
                                 hintText: 'e.g. 800',
@@ -393,9 +430,10 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                           Expanded(
                             child: TextField(
                               controller: _transportCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
                               decoration: const InputDecoration(
                                 labelText: 'Transit / Fuel (₱)',
                                 hintText: 'e.g. 600',
@@ -412,7 +450,9 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
                 decoration: const BoxDecoration(
                   color: Colors.white,
-                  border: Border(top: BorderSide(color: LakbayColors.cardBorder)),
+                  border: Border(
+                    top: BorderSide(color: LakbayColors.cardBorder),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -447,18 +487,20 @@ class _TripPreflightSheetState extends State<_TripPreflightSheet> {
   /// when there are fewer picks than days, so say so.
   String _placesText(int picks, int days) {
     final noun = picks == 1 ? 'place' : 'places';
-    return picks < days ? '$picks $noun picked, more added to fill $days days' : '$picks $noun';
+    return picks < days
+        ? '$picks $noun picked, more added to fill $days days'
+        : '$picks $noun';
   }
 
   Widget _sectionTitle(String text) => Text(
-        text,
-        style: const TextStyle(
-          fontFamily: 'FigGrotesk',
-          fontSize: 13.5,
-          fontWeight: FontWeight.w700,
-          color: LakbayColors.tealDeep,
-        ),
-      );
+    text,
+    style: const TextStyle(
+      fontFamily: 'FigGrotesk',
+      fontSize: 13.5,
+      fontWeight: FontWeight.w700,
+      color: LakbayColors.tealDeep,
+    ),
+  );
 }
 
 class _SummaryTag extends StatelessWidget {
@@ -474,12 +516,14 @@ class _SummaryTag extends StatelessWidget {
       children: [
         Icon(icon, size: 15, color: LakbayColors.primary),
         const SizedBox(width: 4),
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: LakbayColors.tealDeep,
+        Flexible(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: LakbayColors.tealDeep,
+            ),
           ),
         ),
       ],
