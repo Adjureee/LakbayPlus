@@ -60,6 +60,12 @@ services:
         value: https://router.project-osrm.org
       - key: SERPAPI_API_KEY
         sync: false
+      # Password reset emails (Resend). EMAIL_FROM must be on a domain verified in
+      # Resend, for example "Lakbay+ <no-reply@mail.your-domain.com>".
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
 
   - type: web
     name: lakbay-admin
