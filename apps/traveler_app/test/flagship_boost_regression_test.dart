@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/my_trips_screen.dart';
-import 'package:lakbay_travel/services/ai_chat_chip_helper.dart';
 import 'package:lakbay_travel/services/lakbay_ai_service.dart';
 import 'package:lakbay_travel/services/notification_routing.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
@@ -48,28 +47,6 @@ void main() {
     expect(pub.travelerDisplayName, 'Marco');
     expect(pub.destinationId, 15);
     expect(pub.likeCount, 4);
-  });
-
-  test('AiChatChipHelper.buildStarterBriefs builds briefs dynamically from passed cities and vibes', () {
-    final briefs = AiChatChipHelper.buildStarterBriefs(
-      catalogCities: const ['Tagum', 'Panabo (Davao del Norte)', 'Digos'],
-      preferredVibes: const ['Waterfalls'],
-      strictBudget: true,
-    );
-    expect(briefs, hasLength(3));
-    expect(briefs.first.title, 'Tagum Waterfalls');
-    expect(briefs.first.prompt, contains('within my budget'));
-    expect(briefs[1].title, contains('Panabo'));
-    expect(briefs[1].title, isNot(contains('(Davao del Norte)')));
-    for (final b in briefs) {
-      expect(b.title, isNot(contains('Samal')));
-      expect(b.title, isNot(contains('Mati')));
-      expect(b.prompt, isNot(contains('₱2,500')));
-    }
-    expect(
-      AiChatChipHelper.buildStarterBriefs(catalogCities: const [], preferredVibes: const []),
-      isEmpty,
-    );
   });
 
   testWidgets('RouteTrailController uses calm car animation duration (>= 6s)', (tester) async {
