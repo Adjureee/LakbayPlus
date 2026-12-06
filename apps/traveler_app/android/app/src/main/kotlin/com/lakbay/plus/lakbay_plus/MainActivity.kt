@@ -23,6 +23,10 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(code)
                     }
+                    "getVersionName" -> {
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        result.success(info.versionName)
+                    }
                     "openUrl" -> {
                         val url = call.argument<String>("url")
                         if (url.isNullOrBlank()) {

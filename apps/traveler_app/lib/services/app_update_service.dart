@@ -68,6 +68,38 @@ class AppUpdateService {
     }
   }
 
+  /// "1.0.0+41" from the installed Android package, or null where the app cannot
+  /// read its own version (web, other platforms), so no number is made up.
+  Future<String?> getLocalVersionLabel() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      final name = await _channel.invokeMethod<String>('getVersionName');
+      final code = await _channel.invokeMethod<int>('getBuildNumber');
+      if (name == null || name.isEmpty) return null;
+      return code == null ? name : '$name+$code';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Only an HTTPS link to an .apk in the same GitHub repository as the update
+  /// manifest is opened. A manifest or release body pointing anywhere else is
+  /// treated as a failed check, never handed to the system browser.
+  bool isTrustedApkUrl(String url) {
+    final apk = Uri.tryParse(url);
+    final manifest = Uri.tryParse(manifestUrl);
+    if (apk == null || manifest == null) return false;
+    if (apk.scheme != 'https' || apk.host != manifest.host || apk.host.isEmpty) {
+      return false;
+    }
+    final repo = manifest.pathSegments.take(2).toList();
+    return repo.length == 2 &&
+        apk.pathSegments.length > 2 &&
+        apk.pathSegments[0] == repo[0] &&
+        apk.pathSegments[1] == repo[1] &&
+        apk.path.toLowerCase().endsWith('.apk');
+  }
+
   Future<AppUpdateInfo?> checkForUpdate({int? localBuildNumber}) async {
     final result = await checkForUpdateDetailed(localBuildNumber: localBuildNumber);
     return result.status == AppUpdateStatus.available ? result.update : null;
@@ -139,7 +171,9 @@ class AppUpdateService {
     final remoteBuild = (decoded['build_number'] as num?)?.toInt();
     final version = (decoded['version'] ?? '').toString().trim();
     final apkUrl = (decoded['apk_url'] ?? '').toString().trim();
-    if (remoteBuild == null || version.isEmpty || apkUrl.isEmpty) return null;
+    if (remoteBuild == null || version.isEmpty || !isTrustedApkUrl(apkUrl)) {
+      return null;
+    }
     return AppUpdateInfo(
       buildNumber: remoteBuild,
       version: version,
@@ -181,7 +215,7 @@ class AppUpdateService {
         }
       }
     }
-    if (apkUrl == null) return null;
+    if (apkUrl == null || !isTrustedApkUrl(apkUrl)) return null;
     return AppUpdateInfo(
       buildNumber: remoteBuild,
       version: version,
@@ -190,6 +224,7 @@ class AppUpdateService {
   }
 
   Future<bool> openUpdateUrl(String url) async {
+    if (!isTrustedApkUrl(url)) return false;
     try {
       final ok = await _channel.invokeMethod<bool>('openUrl', {'url': url});
       return ok ?? false;

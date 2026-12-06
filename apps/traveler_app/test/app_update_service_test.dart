@@ -5,6 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lakbay_travel/services/app_update_service.dart';
 
+const _apk =
+    'https://github.com/Adjureee/LakbayPlus/releases/download/latest-android/app-release.apk';
+
 void main() {
   test('returns AppUpdateInfo when remote build_number is newer', () async {
     final client = MockClient((_) async {
@@ -13,7 +16,7 @@ void main() {
           'build_number': 12,
           'version': '1.0.0+12',
           'commit': 'abc1234',
-          'apk_url': 'https://example.com/app-release.apk',
+          'apk_url': _apk,
         }),
         200,
       );
@@ -23,7 +26,7 @@ void main() {
     expect(update, isNotNull);
     expect(update!.buildNumber, 12);
     expect(update.version, '1.0.0+12');
-    expect(update.apkUrl, 'https://example.com/app-release.apk');
+    expect(update.apkUrl, _apk);
   });
 
   test('returns null when already on latest build', () async {
@@ -32,7 +35,7 @@ void main() {
         jsonEncode({
           'build_number': 5,
           'version': '1.0.0+5',
-          'apk_url': 'https://example.com/app-release.apk',
+          'apk_url': _apk,
         }),
         200,
       );
@@ -70,7 +73,7 @@ void main() {
           jsonEncode({
             'build_number': 40,
             'version': '1.0.0+40',
-            'apk_url': 'https://example.com/app-release.apk',
+            'apk_url': _apk,
           }),
           200,
         ),
@@ -94,7 +97,7 @@ void main() {
             'assets': [
               {
                 'name': 'app-release.apk',
-                'browser_download_url': 'https://example.com/latest/app-release.apk',
+                'browser_download_url': _apk,
               },
             ],
           }),
@@ -109,6 +112,57 @@ void main() {
     expect(res.update, isNotNull);
     expect(res.update!.buildNumber, 41);
     expect(res.update!.version, '1.0.0+41');
-    expect(res.update!.apkUrl, 'https://example.com/latest/app-release.apk');
+    expect(res.update!.apkUrl, _apk);
+  });
+
+  // A manifest or release that points anywhere but this repository's HTTPS
+  // downloads is treated as a failed check, so the link never reaches the browser.
+  for (final bad in const [
+    'http://github.com/Adjureee/LakbayPlus/releases/download/latest-android/app-release.apk',
+    'https://evil.example/app-release.apk',
+    'https://github.com/someone-else/LakbayPlus/releases/download/x/app-release.apk',
+    'https://github.com/Adjureee/LakbayPlus/releases/download/latest-android/notes.html',
+    'javascript:alert(1)',
+    'intent://scan/#Intent;scheme=zxing;end',
+  ]) {
+    test('rejects an untrusted manifest link: $bad', () async {
+      final service = AppUpdateService(
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({'build_number': 99, 'version': '1.0.0+99', 'apk_url': bad}),
+            200,
+          ),
+        ),
+      );
+      final res = await service.checkForUpdateDetailed(localBuildNumber: 1);
+      expect(res.status, AppUpdateStatus.error);
+      expect(res.update, isNull);
+      expect(await service.openUpdateUrl(bad), isFalse);
+    });
+  }
+
+  test('rejects an untrusted asset link from the release API fallback', () async {
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('/version.json')) return http.Response('Not Found', 404);
+      return http.Response(
+        jsonEncode({
+          'body': 'Build **1.0.0+41**',
+          'assets': [
+            {
+              'name': 'app-release.apk',
+              'browser_download_url': 'https://evil.example/app-release.apk',
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    final res = await AppUpdateService(client: client)
+        .checkForUpdateDetailed(localBuildNumber: 40);
+    expect(res.status, AppUpdateStatus.error);
+  });
+
+  test('outside Android the app does not invent a version', () async {
+    expect(await AppUpdateService().getLocalVersionLabel(), isNull);
   });
 }

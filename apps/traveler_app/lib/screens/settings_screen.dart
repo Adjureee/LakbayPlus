@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/travel_models.dart';
@@ -242,7 +242,6 @@ class SettingsScreen extends StatelessWidget {
                       _SettingsItemCard(
                         icon: Icons.info_outline_rounded,
                         title: 'About',
-                        trailingText: 'v1.0.0',
                         onTap: () => _showAboutDialog(context),
                       ),
                       _SettingsItemCard(
@@ -848,8 +847,16 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('About Lakbay+'),
-        content: const Text(
-          'Lakbay+ v1.0.0+1\n\nAn AI travel planner and route companion for the Davao Region, Philippines.',
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _AppVersionText(),
+            SizedBox(height: 12),
+            Text(
+              'An AI travel planner and route companion for the Davao Region, Philippines.',
+            ),
+          ],
         ),
         actions: [
           FilledButton(
@@ -1079,23 +1086,28 @@ class _AppVersionText extends StatefulWidget {
   State<_AppVersionText> createState() => _AppVersionTextState();
 }
 
+/// The installed version as the platform reports it ("Version: 1.0.0+41" on
+/// Android). Where it cannot be read, nothing is guessed: web says it is the web
+/// app, and other platforms show nothing.
 class _AppVersionTextState extends State<_AppVersionText> {
-  int _buildNumber = 1;
+  String? _label;
 
   @override
   void initState() {
     super.initState();
-    AppUpdateService().getLocalBuildNumber().then((code) {
-      if (mounted && code != _buildNumber) {
-        setState(() => _buildNumber = code);
-      }
+    AppUpdateService().getLocalVersionLabel().then((label) {
+      if (mounted && label != null) setState(() => _label = label);
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final text = _label != null
+        ? 'Version: $_label'
+        : (kIsWeb ? 'Lakbay+ Web' : null);
+    if (text == null) return const SizedBox.shrink();
     return Text(
-      'Version: 1.0.0+$_buildNumber',
+      text,
       style: const TextStyle(
         fontSize: 12.5,
         color: LakbayColors.textSecondary,
