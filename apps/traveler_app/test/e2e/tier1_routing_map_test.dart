@@ -455,6 +455,61 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'F2.7: a saved road route shows its own distance, not the straight-line order total',
+      (tester) async {
+        setTestViewport(tester, phoneViewport390x844);
+        // No new route arrives, so the header can only show the saved one.
+        Future<http.Response> fail(_) async => http.Response('{}', 500);
+        final router = E2eMockRouter(
+          onPostRoutesPreview: fail,
+          onPostRoutesOptimize: fail,
+          onPostRoutesPlan: fail,
+        );
+        await seedTravelerState(signedIn: true);
+        final repo = createE2eRepository(router: router);
+        await tester.runAsync(() => repo.initialize());
+        final base = buildFiveDayDavaoSamalTrip();
+        final points = base.routeWaypoints;
+        final trip = base.copyWith(
+          routeSegments: [
+            for (var i = 0; i + 1 < points.length; i++)
+              RouteSegmentGeometry(
+                mode: TransportMode.car,
+                points: [points[i], points[i + 1]],
+                fromName: 'Stop $i',
+                toName: 'Stop ${i + 1}',
+              ),
+          ],
+          routeDistanceKm: 38,
+          routeDurationMinutes: 70,
+          // The visit order was chosen with straight-line costs: a different total.
+          optimizationSummary: const RoutePlanOptimizationSummary(
+            orderMethod: 'nearest_neighbor',
+            costSource: 'haversine',
+            baselineDistanceKm: 40,
+            optimizedDistanceKm: 40,
+            distanceSavedKm: 0,
+            distanceSavedPercent: 0,
+            baselineTransitMinutes: 90,
+            optimizedTransitMinutes: 90,
+            minutesSaved: 0,
+          ),
+        );
+
+        await tester.pumpWidget(
+          wrapE2eApp(TripRouteMapScreen(trip: trip, repo: repo)),
+        );
+        await pumpBounded(tester);
+
+        final meta = tester
+            .widget<Text>(find.byKey(const ValueKey('route-map-header-meta')))
+            .data!;
+        expect(meta, startsWith('38 km • 1 h 10 min'));
+        expect(meta, isNot(contains('40 km')));
+      },
+    );
   });
 
   group('Tier 1 — F3 (R3): Compressed Map Screen UI/UX Overhaul', () {

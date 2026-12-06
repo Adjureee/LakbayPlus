@@ -67,13 +67,28 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     final segs = trip.routeSegments;
     if (segs.isEmpty) return null;
     final summary = trip.optimizationSummary;
+    // The saved route's own totals first. A summary built from straight-line
+    // costs must not be shown as this road route's distance or time; then the
+    // drawn geometry's length is the honest figure, with no time.
+    final roadSummary = summary != null && summary.usesRoadDistances;
+    final savedKm = trip.routeDistanceKm;
+    final savedMinutes = trip.routeDurationMinutes;
     return RoadRouteResult.fromBackendRoute(
       BackendRouteResult(
         routeProvider: summary?.costSource ?? 'cached',
         isEstimated: segs.every((s) => s.isEstimated),
-        totalDistanceKm: summary?.optimizedDistanceKm ??
-            MapboxService.calculateRouteDistanceKm(trip.routeWaypoints),
-        totalDurationMinutes: summary?.optimizedTransitMinutes.round() ?? 0,
+        totalDistanceKm: savedKm != null && savedKm > 0
+            ? savedKm
+            : roadSummary
+                ? summary.optimizedDistanceKm
+                : MapboxService.calculateRouteDistanceKm(
+                    [for (final s in segs) ...s.points],
+                  ),
+        totalDurationMinutes: savedMinutes != null && savedMinutes > 0
+            ? savedMinutes
+            : roadSummary
+                ? summary.optimizedTransitMinutes.round()
+                : 0,
         geometryPoints: [for (final s in segs) ...s.points],
         warnings: trip.routeWarnings,
         orderedDestinationIds: trip.effectiveBackendDestinationIds,

@@ -1205,10 +1205,31 @@ class RoutePlanOptimizationSummary {
 
   String get methodLabel => labelForMethod(orderMethod);
 
-  String get sourceLabel => switch (costSource) {
-        'osrm' || 'mapbox' || 'google_routes' => 'Road distances',
-        _ => 'Straight-line estimate',
+  /// Whether the distances here come from a road router rather than straight lines.
+  bool get usesRoadDistances => switch (costSource) {
+        'osrm' || 'mapbox' || 'google_routes' => true,
+        _ => false,
       };
+
+  String get sourceLabel =>
+      usesRoadDistances ? 'Road distances' : 'Straight-line estimate';
+
+  /// What the visit order was chosen by, for a screen that already shows the
+  /// route's own distance (so this summary's total is not shown beside it).
+  String get orderBasisLabel => usesRoadDistances
+      ? 'Ordered by road distance'
+      : 'Ordered by straight-line distance';
+
+  /// The headline without a distance total, for a screen that already shows
+  /// the route's own distance: two different totals for one trip contradict.
+  String get orderHeadline {
+    if (distanceSavedKm >= 0.5 && distanceSavedPercent >= 1.0) {
+      return 'Visit order optimized: '
+          '${distanceSavedPercent.toStringAsFixed(0)}% shorter';
+    }
+    if (optimizedDistanceKm < 0.5) return 'No driving between stops';
+    return 'No shorter visit order found';
+  }
 
   String get savingsHeadline {
     final base = baselineDistanceKm.toStringAsFixed(0);

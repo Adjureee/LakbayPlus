@@ -1716,6 +1716,12 @@ class _TripDetailScreenState extends State<TripDetailScreen>
       ..._routeWarnings,
     }.toList();
     final optSummary = trip.optimizationSummary;
+    final chip = RouteSummaryText.chip(
+      route: _route,
+      stops: trip.routeWaypoints,
+      origin: widget.repo.routeOrigin,
+      mode: _selectedTravelMode,
+    );
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
@@ -1724,12 +1730,6 @@ class _TripDetailScreenState extends State<TripDetailScreen>
         const SizedBox(height: 10),
         LayoutBuilder(
           builder: (context, constraints) {
-            final chip = RouteSummaryText.chip(
-              route: _route,
-              stops: trip.routeWaypoints,
-              origin: widget.repo.routeOrigin,
-              mode: _selectedTravelMode,
-            );
             final avgTempLabel = trip.formattedAvgTemp(widget.repo.temperatureUnit);
             final chips = <Widget>[
               if (avgTempLabel.trim().isNotEmpty)
@@ -1802,8 +1802,13 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // The route chip above already gives this trip's
+                      // distance, so the card does not add a second total.
                       Text(
-                        optSummary.savingsHeadline,
+                        chip != null
+                            ? optSummary.orderHeadline
+                            : optSummary.savingsHeadline,
+                        key: const ValueKey('trip-order-summary-headline'),
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
@@ -1812,7 +1817,8 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${optSummary.methodLabel} · ${optSummary.sourceLabel}'
+                        '${optSummary.methodLabel} · '
+                        '${chip != null ? optSummary.orderBasisLabel : optSummary.sourceLabel}'
                         '${optSummary.minutesSaved >= 1 ? ' · Saves ${optSummary.minutesSaved.round()} min' : ''}',
                         style: const TextStyle(
                           fontSize: 11.5,

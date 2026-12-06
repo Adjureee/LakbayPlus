@@ -54,6 +54,26 @@ void main() {
     expect(_summary(42).savingsHeadline, 'Route optimized: 42 km total');
   });
 
+  test('the order headline gives no second distance total and names its basis', () {
+    const straightLine = RoutePlanOptimizationSummary(
+      orderMethod: 'two_opt',
+      costSource: 'haversine',
+      baselineDistanceKm: 48,
+      optimizedDistanceKm: 40,
+      distanceSavedKm: 8,
+      distanceSavedPercent: 16.7,
+      baselineTransitMinutes: 0,
+      optimizedTransitMinutes: 0,
+      minutesSaved: 0,
+    );
+    expect(straightLine.orderHeadline, 'Visit order optimized: 17% shorter');
+    expect(straightLine.orderHeadline, isNot(contains('km')));
+    expect(straightLine.orderBasisLabel, 'Ordered by straight-line distance');
+    expect(_summary(42).orderHeadline, 'No shorter visit order found');
+    expect(_summary(42).orderBasisLabel, 'Ordered by road distance');
+    expect(_summary(0).orderHeadline, 'No driving between stops');
+  });
+
   testWidgets('trip tabs stay on one line and inside their column on a 360 px phone', (
     tester,
   ) async {
