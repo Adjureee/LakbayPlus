@@ -45,6 +45,8 @@ def _rebuild_route_service(
 ) -> RouteService | None:
     if route_service is None:
         return None
+    if not isinstance(route_service, RouteService):
+        return route_service
     return RouteService(
         worker_session,
         route_service.osrm_client,

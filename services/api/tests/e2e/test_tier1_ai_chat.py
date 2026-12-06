@@ -1,4 +1,5 @@
 import json
+from datetime import date, timedelta
 
 from tests.e2e.conftest import FakeGroqClient
 from tests.e2e.helpers import (
@@ -21,6 +22,10 @@ def test_f4_ai_chat_accepts_benign_planner_fields_cleanly(client, e2e_fakes) -> 
         lng=125.7021,
     )
 
+    future_date = date.today() + timedelta(days=30)
+    future_iso = future_date.isoformat()
+    future_label = f"{future_date.strftime('%b')} {future_date.day}"
+
     e2e_fakes.groq = FakeGroqClient(
         [
             json.dumps(
@@ -29,7 +34,7 @@ def test_f4_ai_chat_accepts_benign_planner_fields_cleanly(client, e2e_fakes) -> 
                     "state_updates": {
                         "interests": ["beach"],
                         "activity_level": "moderate",
-                        "travel_start_date": "2026-12-05",
+                        "travel_start_date": future_iso,
                         "prefers_quiet": True,
                         "departure_time": "08:00",
                         "adult_count": 2,
@@ -45,7 +50,7 @@ def test_f4_ai_chat_accepts_benign_planner_fields_cleanly(client, e2e_fakes) -> 
         "/api/v1/ai/chat",
         headers=user_headers,
         json={
-            "message": "Plan a quiet moderate beach trip starting Dec 5 at 8am for 2 adults and a 7yo.",
+            "message": f"Plan a quiet moderate beach trip starting {future_label} at 8am for 2 adults and a 7yo.",
             "use_rag": False,
             "planning_state": {
                 "origin": {"label": "Davao City", "lat": 7.0731, "lng": 125.6128},
@@ -57,7 +62,7 @@ def test_f4_ai_chat_accepts_benign_planner_fields_cleanly(client, e2e_fakes) -> 
                 "night_count": 1,
                 "total_budget": "8000.00",
                 "activity_level": "moderate",
-                "travel_start_date": "2026-12-05",
+                "travel_start_date": future_iso,
                 "prefers_quiet": True,
                 "departure_time": "08:00:00",
             },
@@ -69,7 +74,7 @@ def test_f4_ai_chat_accepts_benign_planner_fields_cleanly(client, e2e_fakes) -> 
     assert "couldn't safely update" not in resp.json()["chat_response"].lower()
     state = planning["preview"]["state"]
     assert state["activity_level"] == "moderate"
-    assert state["travel_start_date"] == "2026-12-05"
+    assert state["travel_start_date"] == future_iso
     assert state["prefers_quiet"] is True
     assert state["adult_count"] == 2
     assert state["child_ages"] == [7]
