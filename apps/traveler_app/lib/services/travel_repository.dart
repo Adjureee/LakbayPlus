@@ -1507,14 +1507,15 @@ class TravelRepository extends ChangeNotifier {
   Timer? _catalogRetryTimer;
   int _catalogRetryCount = 0;
 
-  /// While the catalog cannot load, tries again by itself: 5 s, 10 s, 20 s,
-  /// 40 s, then every minute. A sleeping server can take a minute to wake and
-  /// its first request times out without marking it unreachable, so nothing
-  /// else would clear the offline banner until the traveler tapped it.
-  void _scheduleCatalogRetry(bool offlineNow) {
+  /// While the catalog cannot load for a reason that may clear by itself
+  /// ([retry]), tries again: 5 s, 10 s, 20 s, 40 s, then every minute. A
+  /// sleeping server can take a minute to wake and its first request times
+  /// out without marking it unreachable, so nothing else would clear the
+  /// offline banner until the traveler tapped it.
+  void _scheduleCatalogRetry(bool retry) {
     _catalogRetryTimer?.cancel();
     _catalogRetryTimer = null;
-    if (!offlineNow || _disposed) {
+    if (!retry || _disposed) {
       _catalogRetryCount = 0;
       return;
     }
@@ -1537,7 +1538,9 @@ class TravelRepository extends ChangeNotifier {
       _isOfflineCatalog = offlineNow;
       changed = true;
     }
-    _scheduleCatalogRetry(offlineNow);
+    _scheduleCatalogRetry(
+      offlineNow && apiCatalog.lastDestinationsFailureTransient,
+    );
 
     final remoteIds = remoteTrips.map((t) => t.id).toSet();
     final staleApiIds = _allTrips

@@ -445,5 +445,22 @@ void main() {
       await tester.pump(const Duration(minutes: 3));
       expect(catalogCalls, 3);
     });
+
+    testWidgets('a catalog answer that waiting cannot fix (404) is not retried', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      var catalogCalls = 0;
+      final repo = repoWith(MockClient((request) async {
+        if (request.url.path == '/api/v1/destinations') catalogCalls++;
+        return http.Response('{}', 404);
+      }));
+      addTearDown(repo.dispose);
+
+      await repo.refreshFromApi();
+      expect(repo.isOffline, isTrue);
+      await tester.pump(const Duration(minutes: 3));
+      expect(catalogCalls, 1);
+    });
   });
 }

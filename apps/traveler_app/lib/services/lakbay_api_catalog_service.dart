@@ -397,6 +397,11 @@ class LakbayApiCatalogService {
 
   bool lastDestinationsFetchFailed = false;
 
+  /// Whether that failure may clear by itself: no answer in time, or a
+  /// server error or rate limit (a sleeping server answers 502/503 while it
+  /// starts). A 404 or a malformed answer will not fix itself by waiting.
+  bool lastDestinationsFailureTransient = false;
+
   Future<http.Response> _sendAuthorized(
     String accessToken,
     Future<http.Response> Function(String token) send,
@@ -571,6 +576,7 @@ class LakbayApiCatalogService {
     final collected = <ExploreTrip>[];
     final seenIds = <String>{};
 
+    lastDestinationsFailureTransient = false;
     try {
       var failed = false;
       for (var page = 0; page < maxPages; page++) {
@@ -579,6 +585,8 @@ class LakbayApiCatalogService {
         final res = await _client.get(uri).timeout(const Duration(seconds: 8));
         if (res.statusCode != 200) {
           failed = true;
+          lastDestinationsFailureTransient =
+              res.statusCode >= 500 || res.statusCode == 429;
           break;
         }
 
@@ -605,8 +613,11 @@ class LakbayApiCatalogService {
       }
       lastDestinationsFetchFailed = failed && collected.isEmpty;
       return collected;
-    } catch (_) {
+    } catch (e) {
       lastDestinationsFetchFailed = collected.isEmpty;
+      // No answer (timeout or network error) may clear by itself.
+      lastDestinationsFailureTransient =
+          e is TimeoutException || e is http.ClientException;
       return collected;
     }
   }
