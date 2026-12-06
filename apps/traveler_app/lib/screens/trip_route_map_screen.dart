@@ -56,7 +56,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
   bool _fittedRouteOnce = false;
   bool _showNearby = false;
   bool _trafficNoticeDismissed = false;
-  double _mobileSheetExtent = 0.19;
+  double _mobileSheetExtent = 0.18;
   late MapboxStylePreset _lastMapStyle = widget.repo.activeMapStyle;
   late bool _lastShowLiveTraffic = widget.repo.showLiveTraffic;
   late String _lastTempUnit = widget.repo.temperatureUnit;
@@ -1273,10 +1273,51 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       detailSegments: _backendRoute?.detailSegments ?? const [],
       travelMode: _travelMode,
       borderRadius: 0,
+      controlsTopOffset: MediaQuery.paddingOf(context).top + 112,
       controlsBottomOffset: controlsBottomOffset,
       legendBottomOffset: legendBottomOffset,
+      showTrafficInLayers: true,
+      trafficStatusSummary: _trafficStatusLabel(),
+      onTrafficChanged: (value) {
+        _trafficNoticeDismissed = false;
+        widget.repo.setLiveTrafficEnabled(value);
+        setState(() {});
+      },
+      showStaysInLayers: trip.hotels.isNotEmpty ? _showHotelsOnMap : null,
+      onToggleStaysInLayers: trip.hotels.isNotEmpty
+          ? (val) => setState(() => _showHotelsOnMap = val)
+          : null,
+      nearbyCountInLayers: _nearbyPlaces().length,
+      showNearbyInLayers: _showNearby,
+      onToggleNearbyInLayers: _nearbyPlaces().isNotEmpty
+          ? (val) => setState(() => _showNearby = val)
+          : null,
       onMarkerTap: _handleMarkerTap,
     );
+  }
+
+  String _trafficStatusLabel() {
+    if (!widget.repo.canToggleLiveTraffic) {
+      return 'Traffic is unavailable on Satellite view.';
+    }
+    if (_travelMode != 'driving') {
+      return 'Standard ETA · traffic applies to driving';
+    }
+    if (_loadingRoadRoute) {
+      return 'Checking live traffic conditions…';
+    }
+    final traffic = _backendRoute?.traffic;
+    if (traffic != null && traffic.status == 'live') {
+      final delaySecs = traffic.delaySeconds;
+      final delayNote = delaySecs != null && delaySecs >= 60
+          ? ' · +${(delaySecs / 60).round()}m delay'
+          : '';
+      return 'Live traffic active$delayNote';
+    }
+    if (traffic != null && traffic.status == 'limited_coverage') {
+      return 'Traffic sparse here · standard road ETA';
+    }
+    return 'Standard road ETA · live traffic offline';
   }
 
   void _showMapToolsSheet(ItineraryTrip trip, List<NearbyPlace> nearby) {
@@ -1564,17 +1605,24 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     );
   }
 
-  Widget _buildTravelModeDropdown() {
+  Widget _buildTravelModeDropdown({bool frosted = false}) {
     const modes = [
       ('driving', 'Private car', Icons.directions_car_filled_rounded),
       ('public_transport', 'Public transit', Icons.directions_bus_rounded),
       ('walking', 'Walking', Icons.directions_walk_rounded),
       ('cycling', 'Cycling', Icons.directions_bike_rounded),
     ];
+    const shortLabels = {
+      'driving': 'Car',
+      'public_transport': 'Transit',
+      'walking': 'Walk',
+      'cycling': 'Bike',
+    };
     final current = modes.firstWhere(
       (m) => m.$1 == _travelMode,
       orElse: () => modes.first,
     );
+    final fgColor = frosted ? LakbayColors.tealDeep : Colors.white;
     return PopupMenuButton<String>(
       key: const ValueKey('travel-mode-dropdown'),
       tooltip: 'Change travel mode',
@@ -1618,34 +1666,45 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             ),
           ),
       ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(current.$3, size: 16, color: Colors.white),
-            const SizedBox(width: 6),
-            Text(
-              current.$2,
-              style: const TextStyle(
-                fontFamily: 'FigGrotesk',
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 12.5,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: frosted
+                ? LakbayColors.tealWash
+                : Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: frosted
+                  ? LakbayColors.cardBorder
+                  : Colors.white.withValues(alpha: 0.28),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(current.$3, size: 15, color: fgColor),
+              const SizedBox(width: 5),
+              Text(
+                frosted ? (shortLabels[current.$1] ?? current.$2) : current.$2,
+                style: TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  color: fgColor,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
-            const Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 17,
-              color: Colors.white70,
-            ),
-          ],
+              const SizedBox(width: 2),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 16,
+                color: frosted ? LakbayColors.textSecondary : Colors.white70,
+              ),
+            ],
+          ),
+        ),
         ),
       ),
     );
@@ -2449,198 +2508,111 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
         : _activeStopContext(allMarkers, trip);
     final trafficStatusPill = _buildTrafficStatusPill();
 
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final hasComplexLegs = _activeCrossings.isNotEmpty ||
+        (_backendRoute?.segments.any((s) => s.isSea) ?? false) ||
+        allMarkers.any((m) => m.isFerryPier) ||
+        trip.days.where((d) => !d.isContinuationDay).length > 1 ||
+        (widget.repo.showLiveTraffic && widget.repo.canToggleLiveTraffic) ||
+        _trailsForTrip(trip).trails.isNotEmpty;
+
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 48,
-        backgroundColor: LakbayColors.tealDeep,
-        foregroundColor: Colors.white,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              trip.title,
-              style: const TextStyle(
-                fontFamily: 'FigGrotesk',
-                fontWeight: FontWeight.w700,
-                fontSize: 15.5,
-              ),
-            ),
-            Text(
-              [
-                '${waypoints.length} ${waypoints.length == 1 ? 'Stop' : 'Stops'}',
-                RouteSummaryText.line(
-                      route: _backendRoute,
-                      stops: waypoints,
-                      origin: widget.repo.routeOrigin,
-                      mode: _travelMode,
-                    ) ??
-                    (_loadingRoadRoute
-                        ? 'Finding the route\u2026'
-                        : 'Set your starting point to see the distance'),
-              ].join(' \u2022 '),
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
-            ),
-          ],
-        ),
-        bottom: _hudHidden
-            ? null
-            : PreferredSize(
-          preferredSize: const Size.fromHeight(44),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: Row(
+      appBar: !isDesktop
+          ? null
+          : AppBar(
+              toolbarHeight: 52,
+              backgroundColor: LakbayColors.tealDeep,
+              foregroundColor: Colors.white,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildTravelModeDropdown(),
-                  if (waypoints.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    InkWell(
-                      key: const ValueKey('fly-route-btn'),
-                      onTap: _toggleFlyRoute,
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _isFlyingRoute
-                              ? LakbayColors.cocoaOrange
-                              : Colors.white.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: _isFlyingRoute
-                                ? Colors.white.withValues(alpha: 0.5)
-                                : Colors.white.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _isFlyingRoute
-                                  ? Icons.pause_rounded
-                                  : (_flyRoutePaused
-                                      ? Icons.play_arrow_rounded
-                                      : Icons.flight_takeoff_rounded),
-                              size: 15,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              _isFlyingRoute
-                                  ? 'Pause'
-                                  : (_flyRoutePaused ? 'Resume' : 'Fly Route'),
-                              style: const TextStyle(
-                                fontFamily: 'FigGrotesk',
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                  Text(
+                    trip.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15.5,
                     ),
-                    if (_canReplayRoute && !_isFlyingRoute) ...[
-                      const SizedBox(width: 6),
-                      InkWell(
-                        key: const ValueKey('replay-route-btn'),
-                        onTap: _replayFlyRoute,
-                        borderRadius: BorderRadius.circular(18),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.28),
-                            ),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.replay_rounded,
-                                size: 15,
-                                color: Colors.white,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'Replay',
-                                style: TextStyle(
-                                  fontFamily: 'FigGrotesk',
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                  if (_travelMode == 'public_transport') ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: LakbayColors.cocoaOrange.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        _followableRoute.isNotEmpty
-                            ? 'Public transit route'
-                            : 'Estimated transit corridor',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                  Text(
+                    [
+                      '${waypoints.length} ${waypoints.length == 1 ? 'stop' : 'stops'}',
+                      RouteSummaryText.line(
+                            route: _backendRoute,
+                            stops: waypoints,
+                            origin: widget.repo.routeOrigin,
+                            mode: _travelMode,
+                          ) ??
+                          (_loadingRoadRoute
+                              ? 'Finding route…'
+                              : 'Set start point for distance'),
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        const TextStyle(fontSize: 11, color: Colors.white70),
+                  ),
                 ],
               ),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: _buildTravelModeDropdown(),
+                ),
+                const SizedBox(width: 6),
+                if (waypoints.isNotEmpty)
+                  IconButton(
+                    key: const ValueKey('fly-route-btn'),
+                    tooltip: _isFlyingRoute
+                        ? 'Pause route flyover'
+                        : (_flyRoutePaused
+                            ? 'Resume route flyover'
+                            : 'Fly Route'),
+                    onPressed: _toggleFlyRoute,
+                    icon: Icon(
+                      _isFlyingRoute
+                          ? Icons.pause_rounded
+                          : (_flyRoutePaused
+                              ? Icons.play_arrow_rounded
+                              : Icons.flight_takeoff_rounded),
+                      color: Colors.white,
+                    ),
+                  ),
+                if (_canReplayRoute && !_isFlyingRoute)
+                  IconButton(
+                    key: const ValueKey('replay-route-btn'),
+                    tooltip: 'Replay route',
+                    onPressed: _replayFlyRoute,
+                    icon: const Icon(Icons.replay_rounded, color: Colors.white),
+                  ),
+                IconButton(
+                  key: const ValueKey('toggle-hud-btn'),
+                  tooltip: _hudHidden ? 'Show map controls' : 'Full map',
+                  onPressed: () => setState(() => _hudHidden = !_hudHidden),
+                  icon: Icon(
+                    _hudHidden
+                        ? Icons.fullscreen_exit_rounded
+                        : Icons.fullscreen_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Map layers & tools',
+                  onPressed: () => _showMapToolsSheet(trip, nearby),
+                  icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                ),
+              ],
             ),
-          ),
-        ),
-        actions: [
-          IconButton(
-            key: const ValueKey('toggle-hud-btn'),
-            tooltip: _hudHidden ? 'Show map controls' : 'Full map',
-            onPressed: () => setState(() => _hudHidden = !_hudHidden),
-            icon: Icon(
-              _hudHidden
-                  ? Icons.fullscreen_exit_rounded
-                  : Icons.fullscreen_rounded,
-              color: Colors.white,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Map layers & tools',
-            onPressed: () => _showMapToolsSheet(trip, nearby),
-            icon: const Icon(Icons.tune_rounded, color: Colors.white),
-          ),
-        ],
-      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final isDesktop = constraints.maxWidth >= 900;
-          final showLegend = constraints.maxHeight >= 540 || isDesktop;
+          final isDesktopLayout = constraints.maxWidth >= 900;
+          final showLegend =
+              (constraints.maxHeight >= 540 || isDesktopLayout) &&
+                  hasComplexLegs;
 
-          if (isDesktop) {
+          if (isDesktopLayout) {
             return Row(
               children: [
                 _buildDesktopSidebar(trip, trafficStatusPill),
@@ -2660,7 +2632,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                         showLegend: showLegend,
                       ),
                       Positioned(
-                        top: 48,
+                        top: 12,
                         left: 12,
                         right: 12,
                         child: _buildQuickActionStrip(trip, nearby),
@@ -2668,7 +2640,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                       if (activeCallout != null)
                         Positioned(
                           left: 12,
-                          bottom: 118,
+                          bottom: 24,
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 380),
                             child: _buildActiveStopCallout(activeCallout),
@@ -2681,29 +2653,25 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
             );
           }
 
-          final hasCallout = activeCallout != null;
-          final sheetPeek = constraints.maxHeight < 600
-              ? 0.25
-              : 0.20;
+          final safeTop = MediaQuery.paddingOf(context).top;
+          final sheetPeek = constraints.maxHeight < 600 ? 0.24 : 0.18;
           final effectiveExtent = trip.days.isEmpty
               ? 0.0
-              : _mobileSheetExtent.clamp(0.16, 0.46);
+              : _mobileSheetExtent.clamp(0.14, 0.78);
           final sheetHeight = constraints.maxHeight * effectiveExtent;
           final controlsBottomOffset = trip.days.isEmpty
-              ? 116.0
-              : (sheetHeight + (hasCallout ? 76.0 : 12.0))
+              ? 124.0
+              : (sheetHeight + 12.0)
                   .clamp(112.0, constraints.maxHeight * 0.62);
           final legendBottomOffset = trip.days.isEmpty
               ? null
-              : (sheetHeight + (hasCallout ? 80.0 : 12.0))
+              : (sheetHeight + 12.0)
                   .clamp(112.0, constraints.maxHeight * 0.62);
           final boundsPadding = EdgeInsets.fromLTRB(
-            36,
-            116,
+            28,
+            safeTop + 116,
             68,
-            trip.days.isEmpty
-                ? 124
-                : sheetHeight + (hasCallout ? 96 : 24),
+            trip.days.isEmpty ? 128 : sheetHeight + 20,
           );
 
           return Stack(
@@ -2721,19 +2689,19 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 legendBottomOffset: legendBottomOffset,
                 showLegend: showLegend,
               ),
+              if (!_hudHidden)
+                Positioned(
+                  top: safeTop + 8,
+                  left: 12,
+                  right: 12,
+                  child: _buildMobileFloatingHeader(trip, waypoints, nearby),
+                ),
               if (!_hudHidden && trip.days.isNotEmpty)
                 Positioned(
-                  top: 46,
+                  top: safeTop + 70,
                   left: 12,
                   right: 12,
                   child: _buildDayFilterStrip(trip),
-                ),
-              if (!_hudHidden && hasCallout)
-                Positioned(
-                  left: 12,
-                  right: 72,
-                  bottom: (trip.days.isEmpty ? 92.0 : sheetHeight) + 10.0,
-                  child: _buildActiveStopCallout(activeCallout),
                 ),
               if (_hudHidden)
                 Positioned(
@@ -2741,17 +2709,17 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                   right: 14,
                   child: SafeArea(
                     child: Material(
-                      color: LakbayColors.tealDeep.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(22),
+                      color: LakbayColors.tealDeep.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(24),
                       elevation: 4,
                       child: InkWell(
                         key: const ValueKey('show-hud-btn'),
                         onTap: () => setState(() => _hudHidden = false),
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(24),
                         child: const Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 10,
+                            vertical: 12,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -2787,8 +2755,6 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildTrafficToggleChip(),
-                      const SizedBox(height: 6),
                       if (trafficStatusPill != null) ...[
                         trafficStatusPill,
                         const SizedBox(height: 6),
@@ -2809,15 +2775,16 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                   child: DraggableScrollableSheet(
                     controller: _sheetController,
                     initialChildSize: sheetPeek,
-                    minChildSize: 0.16,
-                    maxChildSize: 0.52,
+                    minChildSize: 0.14,
+                    maxChildSize: 0.78,
                     snap: true,
-                    snapSizes: [sheetPeek, 0.36, 0.52],
+                    snapSizes: [sheetPeek, 0.42, 0.78],
                     builder: (context, scrollController) =>
                         _buildMobileItinerarySheet(
                       trip: trip,
                       scrollController: scrollController,
                       trafficStatusPill: trafficStatusPill,
+                      activeCallout: activeCallout,
                       sheetPeek: sheetPeek,
                     ),
                   ),
@@ -2829,10 +2796,256 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     );
   }
 
+  Widget _buildMobileFloatingHeader(
+    ItineraryTrip trip,
+    List<GeoPoint> waypoints,
+    List<NearbyPlace> nearby,
+  ) {
+    final routeLine = RouteSummaryText.line(
+      route: _backendRoute,
+      stops: waypoints,
+      origin: widget.repo.routeOrigin,
+      mode: _travelMode,
+    );
+    // Strip trailing mode label if present so meta stays crisp alongside the mode pill.
+    final cleanRouteLine = routeLine
+        ?.replaceFirst(RegExp(r'\s*[•·]\s*(?:Private car|Public transit|Walking|Cycling).*$'), '');
+    final meta = [
+      '${waypoints.length} ${waypoints.length == 1 ? 'stop' : 'stops'}',
+      if (cleanRouteLine != null && cleanRouteLine.isNotEmpty)
+        cleanRouteLine
+      else
+        (_loadingRoadRoute ? 'Finding route…' : 'Set start point'),
+    ].join(' · ');
+
+    return Material(
+      color: Colors.white.withValues(alpha: 0.94),
+      elevation: 4,
+      shadowColor: Colors.black.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: LakbayColors.cardBorder.withValues(alpha: 0.85),
+          ),
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: LakbayColors.tealDeep,
+              ),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    trip.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      color: LakbayColors.tealDeep,
+                      height: 1.15,
+                    ),
+                  ),
+                  Text(
+                    meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: LakbayColors.textSecondary,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            _buildTravelModeDropdown(frosted: true),
+            PopupMenuButton<String>(
+              key: const ValueKey('route-overflow-menu-btn'),
+              tooltip: 'Trip map actions',
+              color: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              constraints: const BoxConstraints(minWidth: 196),
+              icon: const SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(
+                  Icons.more_horiz_rounded,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              onSelected: (action) {
+                switch (action) {
+                  case 'fly':
+                    _toggleFlyRoute();
+                    break;
+                  case 'replay':
+                    _replayFlyRoute();
+                    break;
+                  case 'optimize':
+                    if (!_loadingRoadRoute) _handleOptimizeOrder();
+                    break;
+                  case 'hud':
+                    setState(() => _hudHidden = !_hudHidden);
+                    break;
+                  case 'share':
+                    _showStaticRouteCardModal();
+                    break;
+                }
+              },
+              itemBuilder: (_) => [
+                if (waypoints.isNotEmpty)
+                  PopupMenuItem<String>(
+                    key: const ValueKey('fly-route-btn'),
+                    value: 'fly',
+                    child: Row(
+                      children: [
+                        Icon(
+                          _isFlyingRoute
+                              ? Icons.pause_rounded
+                              : (_flyRoutePaused
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.flight_takeoff_rounded),
+                          size: 18,
+                          color: LakbayColors.tealDeep,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          _isFlyingRoute
+                              ? 'Pause flyover'
+                              : (_flyRoutePaused
+                                  ? 'Resume flyover'
+                                  : 'Fly Route'),
+                          style: const TextStyle(
+                            fontFamily: 'FigGrotesk',
+                            fontWeight: FontWeight.w600,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_canReplayRoute && !_isFlyingRoute)
+                  const PopupMenuItem<String>(
+                    key: ValueKey('replay-route-btn'),
+                    value: 'replay',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.replay_rounded,
+                          size: 18,
+                          color: LakbayColors.tealDeep,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Replay Route',
+                          style: TextStyle(
+                            fontFamily: 'FigGrotesk',
+                            fontWeight: FontWeight.w600,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (trip.effectiveBackendDestinationIds.length >= 2 ||
+                    trip.days.length >= 2)
+                  PopupMenuItem<String>(
+                    value: 'optimize',
+                    enabled: !_loadingRoadRoute,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.alt_route_rounded,
+                          size: 18,
+                          color: LakbayColors.tealDeep,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          _loadingRoadRoute ? 'Routing…' : 'Optimize Order',
+                          style: const TextStyle(
+                            fontFamily: 'FigGrotesk',
+                            fontWeight: FontWeight.w600,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const PopupMenuItem<String>(
+                  key: ValueKey('toggle-hud-btn'),
+                  value: 'hud',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.fullscreen_rounded,
+                        size: 18,
+                        color: LakbayColors.tealDeep,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Full map view',
+                        style: TextStyle(
+                          fontFamily: 'FigGrotesk',
+                          fontWeight: FontWeight.w600,
+                          color: LakbayColors.tealDeep,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'share',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.share_location_rounded,
+                        size: 18,
+                        color: LakbayColors.tealDeep,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Share route image',
+                        style: TextStyle(
+                          fontFamily: 'FigGrotesk',
+                          fontWeight: FontWeight.w600,
+                          color: LakbayColors.tealDeep,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMobileItinerarySheet({
     required ItineraryTrip trip,
     required ScrollController scrollController,
     required Widget? trafficStatusPill,
+    required ({LakbayMapMarker marker, ItineraryDay? day, ItineraryStop? stop})?
+        activeCallout,
     required double sheetPeek,
   }) {
     final safeIdx = _selectedDayIndex.clamp(0, trip.days.length - 1);
@@ -2846,15 +3059,43 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     final crossings = _activeCrossings;
     final isExpanded = _mobileSheetExtent >= 0.30;
     final dayCleanTitle = selectedDay.cityTitle.replaceFirst(
-      RegExp(r'^Day\s+\d+(?:\s*[•·\-]\s*)?', caseSensitive: false),
+      RegExp(r'^Day\s+\d+(?:\s*[•·\-:]\s*)?', caseSensitive: false),
       '',
     );
+
+    final activeMarker = activeCallout?.marker;
+    final activeStop = activeCallout?.stop;
+    final activeBadgeColor = activeMarker == null
+        ? dayColor
+        : (activeMarker.isFerryPier
+            ? const Color(0xFF1565C0)
+            : activeMarker.dayNumber != null
+                ? RouteTrail.colorForDay(
+                    activeMarker.dayNumber!,
+                    RouteTrailMode.road,
+                  )
+                : LakbayColors.tealDeep);
+    final activeTravelBits = <String>[
+      if (activeStop?.time.isNotEmpty == true) activeStop!.time,
+      if (activeStop?.travelFromPrevMinutes != null &&
+          activeStop!.travelFromPrevMinutes! > 0)
+        '${activeStop.travelFromPrevMinutes} min leg',
+      if (activeStop?.travelFromPrevKm != null &&
+          activeStop!.travelFromPrevKm! > 0)
+        '${activeStop.travelFromPrevKm!.toStringAsFixed(1)} km',
+      if (activeStop?.isSeaCrossingFromPrev == true) 'Boat crossing',
+    ];
+    final activeSubtitle = activeTravelBits.isNotEmpty
+        ? activeTravelBits.join(' · ')
+        : (activeMarker?.subtitle?.isNotEmpty == true
+            ? activeMarker!.subtitle!
+            : 'Tap a stop below to focus it on the map');
 
     return Container(
       key: const ValueKey('route-itinerary-sheet'),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.98),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border.all(color: LakbayColors.cardBorder),
         boxShadow: [
           BoxShadow(
@@ -2867,7 +3108,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const ClampingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2875,7 +3116,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 if (!_sheetController.isAttached) return;
-                final target = isExpanded ? sheetPeek : 0.46;
+                final target = isExpanded ? sheetPeek : 0.42;
                 _sheetController.animateTo(
                   target,
                   duration: const Duration(milliseconds: 220),
@@ -2896,6 +3137,92 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 ),
               ),
             ),
+            if (activeMarker != null)
+              Container(
+                key: const ValueKey('active-stop-callout'),
+                padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: LakbayColors.canvasBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: activeBadgeColor.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: activeBadgeColor,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        activeMarker.badgeText.isNotEmpty
+                            ? activeMarker.badgeText
+                            : 'PIN',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontFamily: 'FigGrotesk',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            activeMarker.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'FigGrotesk',
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: LakbayColors.tealDeep,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            activeSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: LakbayColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Focus stop',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(
+                        Icons.center_focus_strong_rounded,
+                        size: 20,
+                        color: LakbayColors.tealDeep,
+                      ),
+                      onPressed: () => _mapKey.currentState?.flyTo(
+                        activeMarker.lat,
+                        activeMarker.lng,
+                        zoom: 12.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -2908,7 +3235,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                     style: const TextStyle(
                       fontFamily: 'FigGrotesk',
                       fontWeight: FontWeight.w800,
-                      fontSize: 15.5,
+                      fontSize: 14.5,
                       color: LakbayColors.tealDeep,
                     ),
                   ),
@@ -2938,39 +3265,34 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                       color: LakbayColors.tealDeep,
                     ),
                   ),
-                  const SizedBox(width: 4),
                 ],
                 IconButton(
                   tooltip: 'Add stop to Day ${selectedDay.dayNumber}',
-                  visualDensity: VisualDensity.standard,
-                  padding: EdgeInsets.zero,
                   constraints:
-                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
                   onPressed: () => _addStopFromMap(safeIdx),
                   icon: const Icon(
                     Icons.add_circle_outline_rounded,
-                    size: 18,
+                    size: 20,
                     color: LakbayColors.primary,
                   ),
                 ),
                 IconButton(
                   tooltip:
                       isExpanded ? 'Collapse route sheet' : 'Expand route sheet',
-                  visualDensity: VisualDensity.standard,
-                  padding: EdgeInsets.zero,
                   constraints:
-                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
                   icon: Icon(
                     isExpanded
                         ? Icons.keyboard_arrow_down_rounded
                         : Icons.keyboard_arrow_up_rounded,
-                    size: 19,
+                    size: 22,
                     color: LakbayColors.tealDeep,
                   ),
                   onPressed: () {
                     if (_sheetController.isAttached) {
                       _sheetController.animateTo(
-                        isExpanded ? sheetPeek : 0.46,
+                        isExpanded ? sheetPeek : 0.42,
                         duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,
                       );
@@ -2979,16 +3301,10 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                _buildTrafficToggleChip(),
-                if (trafficStatusPill != null) ...[
-                  const SizedBox(width: 8),
-                  Expanded(child: trafficStatusPill),
-                ],
-              ],
-            ),
+            if (trafficStatusPill != null) ...[
+              const SizedBox(height: 6),
+              trafficStatusPill,
+            ],
             const SizedBox(height: 8),
             if (accessNoticeForDay(selectedDay) case final notice?)
               Padding(

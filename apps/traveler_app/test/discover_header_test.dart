@@ -76,7 +76,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const ValueKey('map-filter-top5')), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('view-toggle-list')));
+      await tester.tap(find.byKey(const ValueKey('discover-map-list-toggle')));
       await tester.pumpAndSettle();
       expect(find.text('Top 5 for you'), findsOneWidget);
     });
@@ -166,7 +166,9 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const ValueKey('pin-dot-a')), findsNothing);
-      expect(find.byTooltip('Zoom In'), findsOneWidget);
+      expect(find.byTooltip('Map Layers'), findsOneWidget);
+      expect(find.byTooltip('Fit Route Stops'), findsOneWidget);
+      expect(find.byTooltip('Zoom In'), findsNothing);
     });
   });
 }

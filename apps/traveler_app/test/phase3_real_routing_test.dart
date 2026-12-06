@@ -241,7 +241,7 @@ void main() {
 
       final modeDropdown = find.byKey(const ValueKey('travel-mode-dropdown'));
       expect(modeDropdown, findsOneWidget);
-      expect(find.text('Private car'), findsOneWidget);
+      expect(find.text('Car'), findsOneWidget);
       expect(modes, isNotEmpty);
       expect(modes.toSet(), {'driving'}); // the default mode
 

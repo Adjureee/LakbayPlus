@@ -50,7 +50,13 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
         await tester.tap(find.byKey(const ValueKey('traffic-toggle-chip')));
+        await pumpBounded(tester);
+        await tester.tap(find.byTooltip('Close'));
+        await pumpBounded(tester);
         await pumpBounded(tester);
 
         expect(

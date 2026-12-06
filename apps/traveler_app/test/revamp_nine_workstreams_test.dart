@@ -385,12 +385,27 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.byKey(const ValueKey('traffic-toggle-chip')), findsOneWidget);
+      expect(find.byKey(const ValueKey('map-layers-btn')), findsOneWidget);
       expect(find.textContaining('Full 2-Day Route Timeline'), findsNothing);
       expect(find.byKey(const ValueKey('day-filter-all')), findsOneWidget);
       expect(find.byKey(const ValueKey('active-stop-callout')), findsOneWidget);
 
-      // Hide HUD -> day chips disappear cleanly and Show controls appears.
+      // Open Map Layers sheet -> Traffic toggle chip lives cleanly inside.
+      await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(const ValueKey('traffic-toggle-chip')), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Hide HUD via overflow menu -> day chips disappear cleanly and Show controls appears.
+      await tester.tap(find.byKey(const ValueKey('route-overflow-menu-btn')));
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await tester.tap(find.byKey(const ValueKey('toggle-hud-btn')));
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byKey(const ValueKey('day-filter-all')), findsNothing);
@@ -777,7 +792,9 @@ void main() {
       expect(find.byKey(const ValueKey('map-filter-top5')), findsOneWidget);
       expect(find.byKey(const ValueKey('map-filter-saved')), findsOneWidget);
       expect(find.textContaining('List ('), findsOneWidget);
-      expect(find.byTooltip('Zoom In'), findsOneWidget);
+      expect(find.byTooltip('Map Layers'), findsOneWidget);
+      expect(find.byTooltip('Fit Route Stops'), findsOneWidget);
+      expect(find.byTooltip('Zoom In'), findsNothing);
       expect(find.byKey(ValueKey('map-card-heart-${places.first.id}')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('map-filter-top5')));

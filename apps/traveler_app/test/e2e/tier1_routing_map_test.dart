@@ -32,6 +32,10 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
+
         final chipFinder = find.byKey(const ValueKey('traffic-toggle-chip'));
         expect(chipFinder, findsOneWidget);
         expect(repo.showLiveTraffic, isFalse);
@@ -77,6 +81,9 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
         await tester.tap(find.byKey(const ValueKey('traffic-toggle-chip')));
         await pumpBounded(tester);
 
@@ -115,11 +122,17 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
         await tester.tap(find.byKey(const ValueKey('traffic-toggle-chip')));
+        await pumpBounded(tester);
+        await tester.tap(find.byTooltip('Close'));
+        await pumpBounded(tester);
         await pumpBounded(tester);
 
         final mapBox = tester.getRect(find.byType(LakbayMapboxMap).first);
-        expect(mapBox.height / 844.0, greaterThanOrEqualTo(0.60));
+        expect(mapBox.height / 844.0, greaterThanOrEqualTo(0.65));
         expect(tester.takeException(), isNull);
       },
     );
@@ -137,6 +150,10 @@ void main() {
         await tester.pumpWidget(
           wrapE2eApp(TripRouteMapScreen(trip: trip, repo: repo)),
         );
+        await pumpBounded(tester);
+
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
         await pumpBounded(tester);
 
         repo.setMapboxStyle(MapboxStylePreset.satelliteStreets);
@@ -168,6 +185,9 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
         router.requests.clear();
         await tester.tap(find.byKey(const ValueKey('traffic-toggle-chip')));
         await pumpBounded(tester);
@@ -449,7 +469,7 @@ void main() {
     );
 
     testWidgets(
-      'F3.4: floating controls (Zoom In, Zoom Out, Fit Route Stops) meet >=44dp touch targets',
+      'F3.4: mobile rail (Map Layers, Locate, Fit Route Stops) meets >=48dp and drops zoom clutter',
       (tester) async {
         setTestViewport(tester, phoneViewport390x844);
         final router = E2eMockRouter();
@@ -463,9 +483,11 @@ void main() {
         );
         await pumpBounded(tester);
 
+        expect(find.byTooltip('Zoom In'), findsNothing);
+        expect(find.byTooltip('Zoom Out'), findsNothing);
         for (final tooltip in const [
-          'Zoom In',
-          'Zoom Out',
+          'Map Layers',
+          'Center on My Location',
           'Fit Route Stops',
         ]) {
           final btn = find.byTooltip(tooltip);
@@ -473,13 +495,13 @@ void main() {
           final rect = tester.getRect(btn);
           expect(
             rect.width,
-            greaterThanOrEqualTo(44.0),
-            reason: '$tooltip width ${rect.width} < 44dp',
+            greaterThanOrEqualTo(48.0),
+            reason: '$tooltip width ${rect.width} < 48dp',
           );
           expect(
             rect.height,
-            greaterThanOrEqualTo(44.0),
-            reason: '$tooltip height ${rect.height} < 44dp',
+            greaterThanOrEqualTo(48.0),
+            reason: '$tooltip height ${rect.height} < 48dp',
           );
         }
       },
@@ -500,12 +522,12 @@ void main() {
         );
         await pumpBounded(tester);
 
-        final zoomInRect = tester.getRect(find.byTooltip('Zoom In'));
+        final layersRect = tester.getRect(find.byTooltip('Map Layers'));
         final fitRect = tester.getRect(find.byTooltip('Fit Route Stops'));
         final attributionFinder = find.textContaining('OpenStreetMap');
         if (attributionFinder.evaluate().isNotEmpty) {
           final attrRect = tester.getRect(attributionFinder.first);
-          expect(zoomInRect.overlaps(attrRect), isFalse);
+          expect(layersRect.overlaps(attrRect), isFalse);
           expect(fitRect.overlaps(attrRect), isFalse);
         }
 

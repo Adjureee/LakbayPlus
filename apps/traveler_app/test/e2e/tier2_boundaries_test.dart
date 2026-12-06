@@ -45,6 +45,10 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
+
         final chip = find.byKey(const ValueKey('traffic-toggle-chip'));
         await tester.tap(chip);
         await tester.pump();
@@ -84,6 +88,9 @@ void main() {
         );
         await pumpBounded(tester);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
         await tester.tap(find.byKey(const ValueKey('traffic-toggle-chip')));
         await pumpBounded(tester);
         expect(tester.takeException(), isNull);
@@ -362,7 +369,11 @@ void main() {
         );
         await pumpBounded(tester);
 
-        for (final tooltip in const ['Zoom In', 'Zoom Out', 'Fit Route Stops']) {
+        for (final tooltip in const [
+          'Map Layers',
+          'Center on My Location',
+          'Fit Route Stops',
+        ]) {
           final rect = tester.getRect(find.byTooltip(tooltip));
           expect(rect.left, greaterThanOrEqualTo(0));
           expect(rect.right, lessThanOrEqualTo(320));

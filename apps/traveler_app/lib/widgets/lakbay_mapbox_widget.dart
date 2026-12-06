@@ -8,6 +8,7 @@ import '../services/location_service.dart';
 import '../services/mapbox_service.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
+import 'map/map_layers_sheet.dart';
 import 'route_trail.dart';
 
 /// How map pins are drawn. [dots] is for browsing many places: every pin is a
@@ -124,6 +125,15 @@ class LakbayMapboxMap extends StatefulWidget {
   final double followLatOffset;
   final ValueChanged<({bool isFlying, bool isPaused, bool canReplay})>?
       onFlyRouteStateChanged;
+  final VoidCallback? onOpenLayersSheet;
+  final bool showTrafficInLayers;
+  final ValueChanged<bool>? onTrafficChanged;
+  final String? trafficStatusSummary;
+  final bool? showStaysInLayers;
+  final ValueChanged<bool>? onToggleStaysInLayers;
+  final int nearbyCountInLayers;
+  final bool? showNearbyInLayers;
+  final ValueChanged<bool>? onToggleNearbyInLayers;
 
   const LakbayMapboxMap({
     super.key,
@@ -168,6 +178,15 @@ class LakbayMapboxMap extends StatefulWidget {
     this.travelMode = 'driving',
     this.followLatOffset = 0.0,
     this.onFlyRouteStateChanged,
+    this.onOpenLayersSheet,
+    this.showTrafficInLayers = false,
+    this.onTrafficChanged,
+    this.trafficStatusSummary,
+    this.showStaysInLayers,
+    this.onToggleStaysInLayers,
+    this.nearbyCountInLayers = 0,
+    this.showNearbyInLayers,
+    this.onToggleNearbyInLayers,
   });
 
   @override
@@ -1028,139 +1047,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                   );
                 }),
 
-                // 5. Top Bar: Single Compact Map Layers & Token Menu
-                if (widget.showControls && !widget.compactControls)
-                  Positioned(
-                    top: widget.controlsTopOffset,
-                    left: 12,
-                    child: PopupMenuButton<String>(
-                      onSelected: (value) {
-                        if (value == '__token__') {
-                          _showMapboxConfigDialog();
-                          return;
-                        }
-                        final chosen = MapboxStylePreset.values
-                            .where((s) => s.id == value)
-                            .firstOrNull;
-                        if (chosen != null) {
-                          widget.repo.setMapboxStyle(chosen);
-                          setState(() {});
-                        }
-                      },
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      itemBuilder: (_) => [
-                        ...MapboxStylePreset.values.map(
-                          (s) => PopupMenuItem<String>(
-                            value: s.id,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  s == style
-                                      ? Icons.radio_button_checked_rounded
-                                      : Icons.layers_outlined,
-                                  size: 18,
-                                  color: LakbayColors.primary,
-                                ),
-                                const SizedBox(width: 8),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      s.title,
-                                      style: const TextStyle(
-                                        fontFamily: 'FigGrotesk',
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13.5,
-                                      ),
-                                    ),
-                                    Text(
-                                      s.subtitle,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: LakbayColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (kDebugMode) ...[
-                          const PopupMenuDivider(),
-                          PopupMenuItem<String>(
-                          value: '__token__',
-                          child: Row(
-                            children: [
-                              Icon(
-                                widget.repo.mapbox.hasValidToken
-                                    ? Icons.verified_rounded
-                                    : Icons.key_rounded,
-                                size: 17,
-                                color: widget.repo.mapbox.hasValidToken
-                                    ? LakbayColors.successGreen
-                                    : LakbayColors.cocoaOrange,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                widget.repo.mapbox.hasValidToken
-                                    ? 'Mapbox Token (Live)'
-                                    : 'Set Mapbox Access Token',
-                                style: const TextStyle(
-                                  fontFamily: 'FigGrotesk',
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        ],
-                      ],
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.70),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.layers_rounded,
-                              color: LakbayColors.primary,
-                              size: 14,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              style.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 3),
-                            const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: Colors.white70,
-                              size: 15,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                // 5b. Live GPS breadcrumb + position: accuracy circle, pulse halo, dot, heading cone.
+                // 5. Live GPS breadcrumb + position: accuracy circle, pulse halo, dot, heading cone.
                 if (widget.liveBreadcrumb.length >= 2)
                   IgnorePointer(
                     child: CustomPaint(
@@ -1176,10 +1063,10 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                 if (_renderedLivePos != null)
                   _buildLivePositionLayer(_renderedLivePos!, size),
 
-                // 5c. Top-Right Route Loading / Error Retry Status Pill
+                // 5b. Top-Right Route Loading / Error Retry Status Pill
                 if (widget.isLoadingRoute || widget.routeError != null)
                   Positioned(
-                    top: 10,
+                    top: widget.controlsTopOffset,
                     right: 12,
                     child: widget.isLoadingRoute
                         ? _buildRouteStatusPill(
@@ -1193,28 +1080,7 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                           ),
                   ),
 
-                // 5b. Top-Right Fullscreen Map Toggle (when requested)
-                if (widget.showControls &&
-                    !widget.compactControls &&
-                    widget.onFullScreenToggle != null)
-                  Positioned(
-                    top: widget.controlsTopOffset,
-                    right: 12,
-                    child: _buildMapIconButton(
-                      buttonKey: const ValueKey('discover-map-fullscreen-btn'),
-                      icon: widget.isFullScreen
-                          ? Icons.close_fullscreen_rounded
-                          : Icons.open_in_full_rounded,
-                      tooltip: widget.isFullScreen
-                          ? 'Exit full screen'
-                          : 'Full screen map',
-                      activeColor:
-                          widget.isFullScreen ? LakbayColors.tealDeep : null,
-                      onTap: widget.onFullScreenToggle!,
-                    ),
-                  ),
-
-                // 6. Right-Side Location, Zoom & Fit-Route Controls
+                // 6. Right-Side Calm Control Rail (Layers, Locate, Fit + desktop Zoom)
                 if (widget.showControls && widget.compactControls)
                   Positioned(
                     right: 12,
@@ -1225,114 +1091,172 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                   Positioned(
                     right: 12,
                     bottom: widget.controlsBottomOffset,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (widget.livePosition != null &&
-                            widget.onFollowUserChanged != null) ...[
-                          _buildMapIconButton(
-                            icon: widget.followUser
-                                ? Icons.navigation_rounded
-                                : Icons.navigation_outlined,
-                            tooltip: widget.followUser
-                                ? 'Stop Following Me'
-                                : 'Follow My Location',
-                            activeColor: widget.followUser
-                                ? const Color(0xFF1A73E8)
-                                : null,
-                            onTap: () => widget.onFollowUserChanged!
-                                .call(!widget.followUser),
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                        if (widget.repo.hasUserLocation) ...[
-                          _buildMapIconButton(
-                            icon: Icons.my_location_rounded,
-                            tooltip: 'Center on My Location',
-                            onTap: () {
-                              final lat = widget.repo.userLat;
-                              final lng = widget.repo.userLng;
-                              if (lat != null && lng != null) {
-                                flyTo(lat, lng, zoom: math.max(_zoom, 10.6));
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.94),
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.16),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Tooltip(
-                                message: 'Zoom In',
-                                child: InkWell(
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(12),
-                                  ),
-                                  onTap: () => flyTo(
-                                    _centerLat,
-                                    _centerLng,
-                                    zoom: _zoom + 1.0,
-                                  ),
-                                  child: const SizedBox(
-                                    width: 48,
-                                    height: 48,
-                                    child: Icon(
-                                      Icons.add_rounded,
-                                      size: 20,
-                                      color: LakbayColors.tealDeep,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                    child: Builder(
+                      builder: (context) {
+                        final isDesktopRail =
+                            MediaQuery.sizeOf(context).width >= 768;
+                        final layersActive = widget.repo.showLiveTraffic ||
+                            widget.repo.activeMapStyle !=
+                                MapboxStylePreset.outdoors ||
+                            (widget.showStaysInLayers == true) ||
+                            (widget.showNearbyInLayers == true);
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildMapIconButton(
+                              buttonKey: const ValueKey('map-layers-btn'),
+                              icon: Icons.layers_rounded,
+                              tooltip: 'Map Layers',
+                              activeColor:
+                                  layersActive ? LakbayColors.tealDeep : null,
+                              onTap: () {
+                                if (widget.onOpenLayersSheet != null) {
+                                  widget.onOpenLayersSheet!();
+                                  return;
+                                }
+                                showMapLayersSheet(
+                                  context,
+                                  repo: widget.repo,
+                                  showTrafficToggle: widget.showTrafficInLayers,
+                                  onTrafficChanged: widget.onTrafficChanged,
+                                  trafficStatusSummary:
+                                      widget.trafficStatusSummary,
+                                  showStays: widget.showStaysInLayers,
+                                  onToggleStays: widget.onToggleStaysInLayers,
+                                  nearbyCount: widget.nearbyCountInLayers,
+                                  showNearby: widget.showNearbyInLayers,
+                                  onToggleNearby: widget.onToggleNearbyInLayers,
+                                  onConfigureToken:
+                                      kDebugMode ? _showMapboxConfigDialog : null,
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 8),
+                            _buildMapIconButton(
+                              buttonKey: const ValueKey('map-locate-btn'),
+                              icon: widget.followUser
+                                  ? Icons.navigation_rounded
+                                  : Icons.my_location_rounded,
+                              tooltip: widget.livePosition != null &&
+                                      widget.onFollowUserChanged != null
+                                  ? (widget.followUser
+                                      ? 'Stop Following Me'
+                                      : 'Follow My Location')
+                                  : 'Center on My Location',
+                              activeColor: widget.followUser
+                                  ? const Color(0xFF1A73E8)
+                                  : null,
+                              onTap: () {
+                                final hasLive = widget.livePosition != null &&
+                                    widget.onFollowUserChanged != null;
+                                final lat = _renderedLivePos?.lat ??
+                                    widget.repo.userLat;
+                                final lng = _renderedLivePos?.lng ??
+                                    widget.repo.userLng;
+                                if (hasLive) {
+                                  final next = !widget.followUser;
+                                  widget.onFollowUserChanged!(next);
+                                  if (next && lat != null && lng != null) {
+                                    flyTo(
+                                      lat,
+                                      lng,
+                                      zoom: math.max(_zoom, 12.2),
+                                    );
+                                  }
+                                } else if (lat != null && lng != null) {
+                                  flyTo(lat, lng, zoom: math.max(_zoom, 10.6));
+                                } else {
+                                  fitBounds();
+                                }
+                              },
+                            ),
+                            if (isDesktopRail) ...[
+                              const SizedBox(height: 8),
                               Container(
-                                width: 26,
-                                height: 1,
-                                color: Colors.black.withValues(alpha: 0.08),
-                              ),
-                              Tooltip(
-                                message: 'Zoom Out',
-                                child: InkWell(
-                                  borderRadius: const BorderRadius.vertical(
-                                    bottom: Radius.circular(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: LakbayColors.cardBorder
+                                        .withValues(alpha: 0.7),
                                   ),
-                                  onTap: () => flyTo(
-                                    _centerLat,
-                                    _centerLng,
-                                    zoom: _zoom - 1.0,
-                                  ),
-                                  child: const SizedBox(
-                                    width: 48,
-                                    height: 48,
-                                    child: Icon(
-                                      Icons.remove_rounded,
-                                      size: 20,
-                                      color: LakbayColors.tealDeep,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.14),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
                                     ),
-                                  ),
+                                  ],
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Tooltip(
+                                      message: 'Zoom In',
+                                      child: InkWell(
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                          top: Radius.circular(14),
+                                        ),
+                                        onTap: () => flyTo(
+                                          _centerLat,
+                                          _centerLng,
+                                          zoom: _zoom + 1.0,
+                                        ),
+                                        child: const SizedBox(
+                                          width: 48,
+                                          height: 48,
+                                          child: Icon(
+                                            Icons.add_rounded,
+                                            size: 20,
+                                            color: LakbayColors.tealDeep,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Container(
+                                      width: 26,
+                                      height: 1,
+                                      color:
+                                          Colors.black.withValues(alpha: 0.08),
+                                    ),
+                                    Tooltip(
+                                      message: 'Zoom Out',
+                                      child: InkWell(
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                          bottom: Radius.circular(14),
+                                        ),
+                                        onTap: () => flyTo(
+                                          _centerLat,
+                                          _centerLng,
+                                          zoom: _zoom - 1.0,
+                                        ),
+                                        child: const SizedBox(
+                                          width: 48,
+                                          height: 48,
+                                          child: Icon(
+                                            Icons.remove_rounded,
+                                            size: 20,
+                                            color: LakbayColors.tealDeep,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        _buildMapIconButton(
-                          icon: Icons.center_focus_strong_rounded,
-                          tooltip: 'Fit Route Stops',
-                          onTap: fitBounds,
-                        ),
-                      ],
+                            const SizedBox(height: 8),
+                            _buildMapIconButton(
+                              buttonKey: const ValueKey('map-fit-btn'),
+                              icon: Icons.center_focus_strong_rounded,
+                              tooltip: 'Fit Route Stops',
+                              onTap: fitBounds,
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
 
@@ -1407,13 +1331,11 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
 
                 // 6c. Standalone Play/Fly-Along overlay removed per UX declutter spec.
 
-                // 7. Compact Mapbox / OSM Attribution (moves to top beside Layer pill if bottom carousel occupies >80px)
+                // 7. Compact Mapbox / OSM Attribution
                 Positioned(
-                  left: widget.showControls && widget.controlsBottomOffset > 80
-                      ? 124
-                      : 10,
+                  left: 12,
                   top: widget.showControls && widget.controlsBottomOffset > 80
-                      ? widget.controlsTopOffset + 4
+                      ? widget.controlsTopOffset
                       : null,
                   bottom: widget.showControls && widget.controlsBottomOffset > 80
                       ? null
@@ -2448,23 +2370,31 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
     required VoidCallback onTap,
     Color? activeColor,
   }) {
+    final isActive = activeColor != null;
+    final fg = isActive ? Colors.white : LakbayColors.tealDeep;
     return Material(
-      color: activeColor ?? Colors.black.withValues(alpha: 0.72),
+      color: activeColor ?? Colors.white.withValues(alpha: 0.94),
+      elevation: 3,
+      shadowColor: Colors.black.withValues(alpha: 0.18),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isActive
+              ? Colors.white.withValues(alpha: 0.28)
+              : LakbayColors.cardBorder.withValues(alpha: 0.8),
+        ),
       ),
       child: InkWell(
         key: buttonKey,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Tooltip(
           message: tooltip,
           preferBelow: true,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             child: Center(
-              child: Icon(icon, color: Colors.white, size: 21),
+              child: Icon(icon, color: fg, size: 21),
             ),
           ),
         ),

@@ -211,7 +211,11 @@ void main() {
       expect(modes.toSet(), {'cycling'});
       expect(repo.preferredTravelMode, 'cycling');
 
-      // Traffic toggle starts off, no status pill yet
+      // Open Map Layers sheet to inspect Traffic toggle (off by default)
+      await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       final trafficFinder = find.byKey(const ValueKey('traffic-toggle-chip'));
       expect(trafficFinder, findsOneWidget);
       expect(repo.showLiveTraffic, isFalse);
@@ -238,7 +242,7 @@ void main() {
       await tester.pump();
       final chip = tester.widget<FilterChip>(trafficFinder);
       expect(chip.onSelected, isNull);
-      expect(find.text('Traffic is unavailable on Satellite view.'), findsOneWidget);
+      expect(find.text('Traffic is unavailable on Satellite view.'), findsWidgets);
     });
 
     testWidgets('TripDetailScreen has Cycling ChoiceChip beside other modes', (tester) async {

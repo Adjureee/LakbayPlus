@@ -58,7 +58,13 @@ void main() {
         );
         expect(find.byType(DraggableScrollableSheet), findsOneWidget);
 
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
         await tester.tap(find.byKey(const ValueKey('traffic-toggle-chip')));
+        await pumpBounded(tester);
+        await tester.tap(find.byTooltip('Close'));
+        await pumpBounded(tester);
         await pumpBounded(tester);
         expect(repo.showLiveTraffic, isTrue);
         expect(
@@ -324,11 +330,11 @@ void main() {
         expect(find.textContaining('Region XI'), findsNothing);
         expect(find.text('Wildlife • Half day'), findsNothing);
 
-        // 2. Toggle Map / List View
+        // 2. Toggle Map / List View via single consolidated control
         await tester.tap(find.text(PlainWords.map));
         await pumpBounded(tester);
         expect(find.byKey(const ValueKey('map-filter-top5')), findsOneWidget);
-        await tester.tap(find.text('List'));
+        await tester.tap(find.byKey(const ValueKey('discover-map-list-toggle')));
         await tester.pumpAndSettle();
 
         // 3. Add stops to Trip Tray and verify TripRouteMapScreen
@@ -419,7 +425,13 @@ void main() {
         expect(find.text('Road directions unavailable'), findsNothing);
 
         // Enable traffic on limited_coverage response without blocking map
+        await tester.tap(find.byKey(const ValueKey('map-layers-btn')));
+        await pumpBounded(tester);
+        await pumpBounded(tester);
         await tester.tap(find.byKey(const ValueKey('traffic-toggle-chip')));
+        await pumpBounded(tester);
+        await tester.tap(find.byTooltip('Close'));
+        await pumpBounded(tester);
         await pumpBounded(tester);
 
         final mapRect = tester.getRect(find.byType(LakbayMapboxMap).first);

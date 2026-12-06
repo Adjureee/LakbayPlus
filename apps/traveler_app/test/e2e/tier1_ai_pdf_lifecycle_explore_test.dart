@@ -714,9 +714,9 @@ void main() {
         await tester.tap(find.text(PlainWords.map));
         await pumpBounded(tester);
         expect(find.byKey(const ValueKey('map-filter-top5')), findsOneWidget);
-        expect(find.byKey(const ValueKey('filters-chip')), findsOneWidget);
+        expect(find.byKey(const ValueKey('discover-map-search-field')), findsOneWidget);
 
-        await tester.tap(find.text('List'));
+        await tester.tap(find.byKey(const ValueKey('discover-map-list-toggle')));
         await tester.pumpAndSettle();
         expect(find.text('Top 5 for you'), findsOneWidget);
       },

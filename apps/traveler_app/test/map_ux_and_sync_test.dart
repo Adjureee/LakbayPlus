@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:lakbay_travel/models/travel_models.dart';
+import 'package:lakbay_travel/screens/explore_screen.dart';
 import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/screens/trip_route_map_screen.dart';
 import 'package:lakbay_travel/services/lakbay_ai_service.dart';
@@ -15,6 +16,7 @@ import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/location_service.dart';
 import 'package:lakbay_travel/services/mapbox_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
+import 'package:lakbay_travel/widgets/explore/explore_map_split_view.dart';
 
 TravelRepository _makeTestRepo({http.Client? client}) => TravelRepository(
       apiCatalog: LakbayApiCatalogService(
@@ -600,6 +602,108 @@ void main() {
           ),
           findsOneWidget,
         );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('Flagship Mobile Map Redesign (390x844)', () {
+    testWidgets(
+      'Itinerary Route Map keeps >=65% unobstructed map, single stop callout inside sheet, and 3-button rail',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final repo = _makeTestRepo();
+        await tester.runAsync(() => repo.initialize());
+        final trip = _buildMultiDayDavaoSamalTrip();
+
+        await tester.pumpWidget(
+          MaterialApp(home: TripRouteMapScreen(trip: trip, repo: repo)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        // Single merged active-stop-callout lives inside route-itinerary-sheet (no duplicate floating card).
+        final callout = find.byKey(const ValueKey('active-stop-callout'));
+        final sheet = find.byKey(const ValueKey('route-itinerary-sheet'));
+        expect(callout, findsOneWidget);
+        expect(
+          find.descendant(of: sheet, matching: callout),
+          findsOneWidget,
+        );
+
+        // At least 65% unobstructed height between day chips and bottom sheet.
+        final dayChipsRect =
+            tester.getRect(find.byKey(const ValueKey('day-filter-all')));
+        final sheetRect = tester.getRect(sheet);
+        final unobstructedFraction = (sheetRect.top - dayChipsRect.bottom) / 844.0;
+        expect(unobstructedFraction, greaterThanOrEqualTo(0.65));
+
+        // Calm 3-button right rail on mobile touch screens (no + / - zoom clutter).
+        expect(find.byTooltip('Map Layers'), findsOneWidget);
+        expect(find.byTooltip('Center on My Location'), findsOneWidget);
+        expect(find.byTooltip('Fit Route Stops'), findsOneWidget);
+        expect(find.byTooltip('Zoom In'), findsNothing);
+        expect(find.byTooltip('Zoom Out'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Discover Map keeps >=65% unobstructed map, single List toggle, 48dp heart & 2-line titles',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final repo = _makeTestRepo();
+        await tester.runAsync(() => repo.initialize());
+
+        await tester.pumpWidget(
+          MaterialApp(home: ExploreScreen(repo: repo)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        await tester.tap(find.byKey(const ValueKey('view-toggle-map')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        // Single List (N) switch in the floating top search bar; collapsed Discover header.
+        expect(find.byKey(const ValueKey('discover-map-list-toggle')), findsOneWidget);
+        expect(find.textContaining('List ('), findsOneWidget);
+        expect(find.byKey(const ValueKey('discover-map-fullscreen-btn')), findsOneWidget);
+        expect(find.byTooltip('Map Layers'), findsOneWidget);
+        expect(find.byTooltip('Zoom In'), findsNothing);
+
+        // Verify >= 65% unobstructed map canvas between filter strip and bottom carousel.
+        final filterTop5Rect =
+            tester.getRect(find.byKey(const ValueKey('map-filter-top5')));
+        final carouselRect = tester.getRect(find.byType(PageView));
+        final unobstructedFraction =
+            (carouselRect.top - filterTop5Rect.bottom) / 844.0;
+        expect(unobstructedFraction, greaterThanOrEqualTo(0.65));
+
+        // Verify carousel heart button meets >=48dp touch target & card title supports 2 lines.
+        final heartFinder = find.byIcon(Icons.favorite_border_rounded).first;
+        final heartBtn = find.ancestor(
+          of: heartFinder,
+          matching: find.byType(IconButton),
+        );
+        final heartRect = tester.getRect(heartBtn.first);
+        expect(heartRect.width, greaterThanOrEqualTo(48.0));
+        expect(heartRect.height, greaterThanOrEqualTo(48.0));
+
+        final splitPlaces =
+            tester.widget<ExploreMapSplitView>(find.byType(ExploreMapSplitView)).places;
+        if (splitPlaces.isNotEmpty) {
+          final titleWidget = tester.widget<Text>(find.text(splitPlaces.first.title).last);
+          expect(titleWidget.maxLines, 2);
+        }
         expect(tester.takeException(), isNull);
       },
     );

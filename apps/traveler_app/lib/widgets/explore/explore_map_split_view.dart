@@ -27,6 +27,9 @@ class ExploreMapSplitView extends StatefulWidget {
   final VoidCallback? onToggleSavedOnly;
   final bool isFullScreen;
   final VoidCallback? onToggleFullScreen;
+  final TextEditingController? searchController;
+  final ValueChanged<String>? onSearchChanged;
+  final VoidCallback? onSwitchToList;
 
   const ExploreMapSplitView({
     super.key,
@@ -42,6 +45,9 @@ class ExploreMapSplitView extends StatefulWidget {
     this.onToggleSavedOnly,
     this.isFullScreen = false,
     this.onToggleFullScreen,
+    this.searchController,
+    this.onSearchChanged,
+    this.onSwitchToList,
   });
 
   @override
@@ -57,11 +63,17 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
 
   String _districtFilter = 'All';
   String _budgetFilter = 'All'; // All | Free | Budget (<₱500) | Premium
+  String _localSearch = '';
+  TextEditingController? _fallbackSearchController;
   bool _showMobileSheet = false;
   bool _followUser = false;
   bool _liveTracking = false;
   LivePosition? _lastLivePos;
   final List<GeoPoint> _liveBreadcrumb = [];
+
+  TextEditingController get _effectiveSearchController =>
+      widget.searchController ??
+      (_fallbackSearchController ??= TextEditingController());
 
   @override
   void initState() {
@@ -99,6 +111,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
   void dispose() {
     widget.repo.removeListener(_onRepoLiveChanged);
     if (_liveTracking) widget.repo.stopLiveTracking();
+    _fallbackSearchController?.dispose();
     _carouselController.dispose();
     _desktopListController.dispose();
     super.dispose();
@@ -114,7 +127,14 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
   }
 
   List<ExploreTrip> get _filteredPlaces {
+    final localQ = _localSearch.trim().toLowerCase();
     return widget.places.where((p) {
+      if (widget.onSearchChanged == null &&
+          localQ.isNotEmpty &&
+          !p.title.toLowerCase().contains(localQ) &&
+          !p.municipalityLabel.toLowerCase().contains(localQ)) {
+        return false;
+      }
       if (_districtFilter != 'All' && p.municipalityLabel != _districtFilter) {
         return false;
       }
@@ -130,6 +150,33 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
       }
       return true;
     }).toList();
+  }
+
+  static String _titleCaseTag(String? raw, {String fallback = 'Place'}) {
+    final cleaned = (raw ?? '').trim();
+    if (cleaned.isEmpty) return fallback;
+    return cleaned
+        .split(RegExp(r'[_\s-]+'))
+        .where((w) => w.isNotEmpty)
+        .map(
+          (w) =>
+              '${w[0].toUpperCase()}${w.length > 1 ? w.substring(1).toLowerCase() : ''}',
+        )
+        .join(' ');
+  }
+
+  static String? _shortFeeLabel(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.toLowerCase().contains('free')) return 'Free';
+    final normalized = trimmed.replaceAll(',', '');
+    final m = RegExp(r'(?:₱|PHP\s*)?(\d+(?:\.\d+)?)', caseSensitive: false)
+        .firstMatch(normalized);
+    if (m != null) {
+      return '₱${m.group(1)}';
+    }
+    return trimmed.length > 14 ? '${trimmed.substring(0, 12)}…' : trimmed;
   }
 
   double? _extractFee(String? raw) {
@@ -469,9 +516,20 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                       const VerticalDivider(width: 1),
                     ],
                     Expanded(
-                      child: buildMap(
-                        controlsTopOffset: 10,
-                        controlsBottomOffset: 24,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          buildMap(
+                            controlsTopOffset: 10,
+                            controlsBottomOffset: 24,
+                          ),
+                          if (widget.onToggleFullScreen != null)
+                            Positioned(
+                              top: 10,
+                              right: 12,
+                              child: _buildFullscreenFloatingButton(),
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -480,21 +538,39 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
             ],
           );
         }
+        final safeTop = MediaQuery.paddingOf(context).top;
+        final safeBottom = MediaQuery.paddingOf(context).bottom;
         final showCarousel = !_showMobileSheet && places.isNotEmpty;
         return Stack(
           children: [
             Positioned.fill(
               child: buildMap(
-                controlsTopOffset: 62,
-                controlsBottomOffset: showCarousel ? 176 : 24,
+                controlsTopOffset: widget.isFullScreen
+                    ? safeTop + 12
+                    : safeTop + 112,
+                controlsBottomOffset:
+                    showCarousel ? safeBottom + 174 : safeBottom + 24,
               ),
             ),
-            Positioned(
-              top: 10,
-              left: 0,
-              right: 0,
-              child: _buildFilterStrip(places.length),
-            ),
+            if (!widget.isFullScreen) ...[
+              Positioned(
+                top: safeTop + 8,
+                left: 12,
+                right: 12,
+                child: _buildMobileFloatingSearchBar(places.length),
+              ),
+              Positioned(
+                top: safeTop + 68,
+                left: 0,
+                right: 0,
+                child: _buildFilterStrip(places.length, showListChip: false),
+              ),
+            ] else if (widget.onToggleFullScreen != null)
+              Positioned(
+                top: safeTop + 8,
+                right: 12,
+                child: _buildFullscreenFloatingButton(),
+              ),
             if (_showMobileSheet)
                     DraggableScrollableSheet(
                       initialChildSize: 0.48,
@@ -533,8 +609,8 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                     Positioned(
                       left: 0,
                       right: 0,
-                      bottom: 14,
-                      height: 156,
+                      bottom: safeBottom + 10,
+                      height: 158,
                       child: PageView.builder(
                         controller: _carouselController,
                         itemCount: places.length,
@@ -561,35 +637,222 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
     );
   }
 
-  Widget _buildFilterStrip(int placeCount) {
-    return SizedBox(
-      height: 46,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        children: [
-          ActionChip(
-            visualDensity: VisualDensity.standard,
-            backgroundColor: Colors.white.withValues(alpha: 0.96),
-            side: const BorderSide(color: LakbayColors.cardBorder),
-            avatar: Icon(
-              _showMobileSheet ? Icons.map_outlined : Icons.view_list_rounded,
-              size: 15,
-              color: LakbayColors.tealDeep,
+  Widget _buildFullscreenFloatingButton() {
+    return Material(
+      color: widget.isFullScreen
+          ? LakbayColors.tealDeep
+          : Colors.white.withValues(alpha: 0.94),
+      elevation: 3,
+      shadowColor: Colors.black.withValues(alpha: 0.16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: widget.isFullScreen
+              ? Colors.white.withValues(alpha: 0.28)
+              : LakbayColors.cardBorder,
+        ),
+      ),
+      child: InkWell(
+        key: const ValueKey('discover-map-fullscreen-btn'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: widget.onToggleFullScreen,
+        child: Tooltip(
+          message: widget.isFullScreen ? 'Exit full screen' : 'Full screen map',
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(
+              widget.isFullScreen
+                  ? Icons.close_fullscreen_rounded
+                  : Icons.open_in_full_rounded,
+              size: 20,
+              color: widget.isFullScreen
+                  ? Colors.white
+                  : LakbayColors.tealDeep,
             ),
-            label: Text(
-              _showMobileSheet ? 'Cards' : 'List ($placeCount)',
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: LakbayColors.tealDeep,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileFloatingSearchBar(int placeCount) {
+    final ctrl = _effectiveSearchController;
+    return Material(
+      color: Colors.white.withValues(alpha: 0.94),
+      elevation: 4,
+      shadowColor: Colors.black.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.only(left: 12, right: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: LakbayColors.cardBorder.withValues(alpha: 0.85),
+          ),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.search_rounded,
+              color: LakbayColors.primary,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                key: const ValueKey('discover-map-search-field'),
+                controller: ctrl,
+                onChanged: (v) {
+                  if (widget.onSearchChanged != null) {
+                    widget.onSearchChanged!(v);
+                  } else {
+                    setState(() => _localSearch = v);
+                  }
+                },
+                style: const TextStyle(
+                  fontFamily: 'FigGrotesk',
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: LakbayColors.tealDeep,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'Search Davao places...',
+                  hintStyle: TextStyle(
+                    fontSize: 13,
+                    color: LakbayColors.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                ),
               ),
             ),
-            onPressed: () =>
-                setState(() => _showMobileSheet = !_showMobileSheet),
-          ),
-          if (widget.onToggleTop5 != null) ...[
+            if (ctrl.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Clear search',
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+                onPressed: () {
+                  ctrl.clear();
+                  if (widget.onSearchChanged != null) {
+                    widget.onSearchChanged!('');
+                  } else {
+                    setState(() => _localSearch = '');
+                  }
+                },
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: LakbayColors.textSecondary,
+                ),
+              ),
+            const SizedBox(width: 4),
+            Material(
+              color: LakbayColors.tealDeep,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                key: const ValueKey('discover-map-list-toggle'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: () {
+                  if (widget.onSwitchToList != null) {
+                    widget.onSwitchToList!();
+                  } else {
+                    setState(() => _showMobileSheet = !_showMobileSheet);
+                  }
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _showMobileSheet
+                              ? Icons.map_outlined
+                              : Icons.view_list_rounded,
+                          size: 15,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          _showMobileSheet ? 'Cards' : 'List ($placeCount)',
+                          style: const TextStyle(
+                            fontFamily: 'FigGrotesk',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (widget.onToggleFullScreen != null)
+              IconButton(
+                key: const ValueKey('discover-map-fullscreen-btn'),
+                tooltip: 'Full screen map',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: widget.onToggleFullScreen,
+                icon: const Icon(
+                  Icons.open_in_full_rounded,
+                  size: 19,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterStrip(int placeCount, {bool showListChip = true}) {
+    return SizedBox(
+      height: 38,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          if (showListChip) ...[
+            ActionChip(
+              key: const ValueKey('discover-map-list-toggle'),
+              visualDensity: VisualDensity.standard,
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
+              side: const BorderSide(color: LakbayColors.cardBorder),
+              avatar: Icon(
+                _showMobileSheet ? Icons.map_outlined : Icons.view_list_rounded,
+                size: 15,
+                color: LakbayColors.tealDeep,
+              ),
+              label: Text(
+                _showMobileSheet ? 'Cards' : 'List ($placeCount)',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              onPressed: () {
+                if (widget.onSwitchToList != null) {
+                  widget.onSwitchToList!();
+                } else {
+                  setState(() => _showMobileSheet = !_showMobileSheet);
+                }
+              },
+            ),
             const SizedBox(width: 8),
+          ],
+          if (widget.onToggleTop5 != null) ...[
             ChoiceChip(
               key: const ValueKey('map-filter-top5'),
               visualDensity: VisualDensity.standard,
@@ -614,6 +877,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               selected: widget.showTop5Active,
               onSelected: (_) => widget.onToggleTop5!(),
             ),
+            const SizedBox(width: 6),
           ],
           if (widget.onToggleSavedOnly != null) ...[
             const SizedBox(width: 6),
@@ -735,22 +999,29 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                 ),
               ),
               const SizedBox(width: 10),
-                Expanded(
+              Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Text(
-                            place.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: 'FigGrotesk',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14.5,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              place.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'FigGrotesk',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.8,
+                                height: 1.18,
+                                color: LakbayColors.tealDeep,
+                              ),
                             ),
                           ),
                         ),
@@ -759,8 +1030,8 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                           visualDensity: VisualDensity.standard,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 28,
+                            minWidth: 48,
+                            minHeight: 48,
                           ),
                           tooltip: widget.repo.isTripInBucketList(place.id)
                               ? 'Remove from Saved destinations'
@@ -777,7 +1048,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                             widget.repo.isTripInBucketList(place.id)
                                 ? Icons.favorite_rounded
                                 : Icons.favorite_border_rounded,
-                            size: 18,
+                            size: 20,
                             color: widget.repo.isTripInBucketList(place.id)
                                 ? LakbayColors.cocoaOrange
                                 : LakbayColors.textSecondary,
@@ -785,55 +1056,110 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      [
-                        place.municipalityLabel,
-                        place.tag ?? 'Place',
-                        if (place.entranceFee != null &&
-                            place.entranceFee!.isNotEmpty)
-                          place.entranceFee!,
-                      ].join(' • '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: LakbayColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 2),
                     Row(
                       children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => widget.onOpenPlace(place),
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.standard,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                            ),
-                            child: const Text(
-                              'Details',
-                              style: TextStyle(fontSize: 11.5),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () => _addPlaceToTrip(place),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: LakbayColors.primary,
-                              visualDensity: VisualDensity.standard,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                            ),
-                            icon: const Icon(Icons.add_rounded, size: 14),
-                            label: const Text(
-                              'Add',
-                              style: TextStyle(fontSize: 11.5),
+                        Flexible(
+                          child: Text(
+                            place.municipalityLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: LakbayColors.textSecondary,
                             ),
                           ),
                         ),
+                        if ((place.tag ?? '').trim().isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: LakbayColors.tealWash,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              _titleCaseTag(place.tag),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_shortFeeLabel(place.entranceFee) case final fee?) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: LakbayColors.canvasBg,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: LakbayColors.cardBorder),
+                            ),
+                            child: Text(
+                              fee,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: LakbayColors.tealDeep,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => widget.onOpenPlace(place),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.standard,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                                minimumSize: const Size(0, 36),
+                              ),
+                              child: const Text(
+                                'Details',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: () => _addPlaceToTrip(place),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: LakbayColors.tealDeep,
+                                visualDensity: VisualDensity.standard,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                                minimumSize: const Size(0, 36),
+                              ),
+                              icon: const Icon(Icons.add_rounded, size: 15),
+                              label: const Text(
+                                'Add',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

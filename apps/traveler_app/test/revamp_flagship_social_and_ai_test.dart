@@ -349,19 +349,23 @@ void main() {
 
       final fsBtn = find.byKey(const ValueKey('discover-map-fullscreen-btn'));
       expect(fsBtn, findsOneWidget);
-      expect(find.text('Discover'), findsOneWidget);
+      expect(find.byKey(const ValueKey('discover-map-search-field')), findsOneWidget);
+      expect(find.byKey(const ValueKey('discover-map-list-toggle')), findsOneWidget);
+      expect(find.text('Discover'), findsNothing); // Collapsed 2-row header in mobile map mode
       expect(repo.discoverMapFullScreen, isFalse);
 
       await tester.tap(fsBtn);
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(repo.discoverMapFullScreen, isTrue);
-      expect(find.text('Discover'), findsNothing);
+      expect(find.byKey(const ValueKey('discover-map-search-field')), findsNothing);
+      expect(find.byKey(const ValueKey('discover-map-list-toggle')), findsNothing);
 
       await tester.tap(fsBtn);
       await tester.pump(const Duration(milliseconds: 400));
       expect(repo.discoverMapFullScreen, isFalse);
-      expect(find.text('Discover'), findsOneWidget);
+      expect(find.byKey(const ValueKey('discover-map-search-field')), findsOneWidget);
+      expect(find.byKey(const ValueKey('discover-map-list-toggle')), findsOneWidget);
     });
   });
 

@@ -53,6 +53,18 @@ void main() {
 
   testWidgets('home chat landing', (t) => expectBigEnough(t, (r) => HomeChatScreen(repo: r)));
   testWidgets('discover', (t) => expectBigEnough(t, (r) => ExploreScreen(repo: r)));
+  testWidgets('discover map controls', (t) {
+    return expectBigEnough(
+      t,
+      (r) => ExploreScreen(repo: r),
+      ignoring: (reason) =>
+          reason.contains('Chip') || reason.contains('FilterChip'),
+      beforeCheck: (tester, repo) async {
+        await tester.tap(find.byKey(const ValueKey('view-toggle-map')));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+  });
   testWidgets('friends', (t) => expectBigEnough(t, (r) => FriendsScreen(repo: r)));
   testWidgets('profile', (t) => expectBigEnough(t, (r) => ProfileScreen(repo: r)));
   testWidgets('memories', (t) => expectBigEnough(t, (r) => MemoriesScreen(repo: r)));

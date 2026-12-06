@@ -28,10 +28,17 @@ class ExploreScreen extends StatefulWidget {
 }
 
 class _ExploreScreenState extends State<ExploreScreen> {
+  final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedFilter = 'All';
   bool _isMapView = false;
   ExploreTrip? _selectedMapTrip;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   static const List<String> _filters = [
     'All',
@@ -204,6 +211,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             children: [
               Expanded(
                 child: TextField(
+                  controller: _searchController,
                   onChanged: (v) => setState(() => _searchQuery = v.trim()),
                   decoration: InputDecoration(
                     hintText: 'Search Davao places...',
@@ -598,21 +606,25 @@ class _ExploreScreenState extends State<ExploreScreen> {
     return ListenableBuilder(
       listenable: widget.repo,
       builder: (context, _) {
+        final isMobileViewport = MediaQuery.sizeOf(context).width < 960;
+        final isMobileMap = _isMapView && isMobileViewport;
         final fullScreenMap =
             _isMapView && widget.repo.discoverMapFullScreen;
         return Scaffold(
           backgroundColor: LakbayColors.canvasBg,
           body: SafeArea(
+            top: !isMobileMap,
+            bottom: !isMobileMap,
             child: Column(
               children: [
                 // Header + Search Bar + Region Pills + Mapbox Toggle.
-                // In mobile Map View, collapse to a compact 2-row bar so the map
-                // keeps >=65-70% of the viewport. Hide completely in full-screen map.
-                if (!fullScreenMap)
+                // In mobile Map View, collapse the static 2-row header into the
+                // map's single floating frosted search bar so the map starts edge-to-edge.
+                if (!fullScreenMap && !isMobileMap)
                   Builder(
               builder: (context) {
-                // Phones: one compact two-row header in both list and map views.
-                if (MediaQuery.sizeOf(context).width < 960) {
+                // Phones in list view: compact two-row header.
+                if (isMobileViewport) {
                   return _buildMobileHeader();
                 }
                 final compactMapHeader =
@@ -727,6 +739,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         children: [
                           Expanded(
                             child: TextField(
+                              controller: _searchController,
                               onChanged: (v) =>
                                   setState(() => _searchQuery = v.trim()),
                               decoration: InputDecoration(
@@ -1384,6 +1397,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
       isFullScreen: widget.repo.discoverMapFullScreen,
       onToggleFullScreen: () => widget.repo
           .setDiscoverMapFullScreen(!widget.repo.discoverMapFullScreen),
+      searchController: _searchController,
+      onSearchChanged: (q) => setState(() => _searchQuery = q.trim()),
+      onSwitchToList: () => _setMapView(false),
     );
   }
 
