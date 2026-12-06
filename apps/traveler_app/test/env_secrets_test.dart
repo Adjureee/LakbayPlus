@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// `.env` is bundled into the APK as a Flutter asset, so anything in it can be
-/// extracted from the app. Server credentials must live in the API instead.
+/// `.env` is passed with `--dart-define-from-file`, so its values are compiled into
+/// the app and can be extracted from it. Server credentials must live in the API.
 const _serverOnlyKeys = [
   'CLOUDINARY_API_KEY',
   'CLOUDINARY_API_SECRET',
@@ -30,4 +30,13 @@ void main() {
       expect(leaked, isEmpty, reason: '$path would ship these in the APK');
     });
   }
+
+  test('.env is not an app asset, so the web build cannot serve it', () {
+    final assets = File('pubspec.yaml')
+        .readAsLinesSync()
+        .map((line) => line.trim())
+        .where((line) => line.startsWith('- '))
+        .map((line) => line.substring(2).trim());
+    expect(assets, isNot(contains('.env')));
+  });
 }

@@ -35,12 +35,11 @@ void main() {
     };
 
     try {
-      await EnvConfig.load();
       expect(EnvConfig.hasLakbayApi, isTrue,
-          reason: '.env LAKBAY_API_BASE_URL must be bundled in Android APK');
+          reason: 'build with --dart-define-from-file=.env (LAKBAY_API_BASE_URL)');
       expect(EnvConfig.lakbayApiBaseUrl, startsWith('https://'));
       expect(EnvConfig.hasGoogleOAuth, isTrue,
-          reason: '.env GOOGLE_OAUTH_CLIENT_ID must be bundled in Android APK');
+          reason: 'build with --dart-define-from-file=.env (GOOGLE_OAUTH_CLIENT_ID)');
       expect(const VoiceInputService().isSupported, isTrue);
 
       final prefs = await SharedPreferences.getInstance();

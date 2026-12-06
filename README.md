@@ -38,8 +38,11 @@ Register a local admin account:
 ```powershell
 cd apps/traveler_app
 flutter pub get
-flutter run -d chrome
+flutter run -d chrome --dart-define-from-file=.env
 ```
+Copy `.env.example` to `.env` first. Its values are compiled in at build time (the file
+itself is not bundled), so pass the same flag to `flutter build web` and `flutter build apk`.
+Only public client values belong there.
 
 **Admin Web App (`apps/admin_app`)**:
 ```powershell

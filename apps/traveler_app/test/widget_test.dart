@@ -116,16 +116,13 @@ void main() {
   });
 
   test('EnvConfig parses API keys and ignores AI keys & configures CloudinaryService', () {
-    EnvConfig.loadFromString('''
-MAPBOX_ACCESS_TOKEN=pk.test_mapbox_123
-GROQ_API_KEY=gsk_test_groq_123
-GROQ_MODEL_DEFAULT=openai/gpt-oss-120b
-GROQ_MODEL_FALLBACK=qwen/qwen3-32b
-FALLBACK_LLM_API_KEY=AIza_test_gemini
-FALLBACK_LLM_MODEL=gemini-2.5-flash,gemini-2.5-flash-lite
-CLOUDINARY_CLOUD_NAME=lakbay_cloud
-CLOUDINARY_UPLOAD_PRESET=lakbay_unsigned
-''');
+    EnvConfig.seedForTesting(const {
+      'MAPBOX_ACCESS_TOKEN': 'pk.test_mapbox_123',
+      'GROQ_API_KEY': 'gsk_test_groq_123',
+      'FALLBACK_LLM_API_KEY': 'AIza_test_gemini',
+      'CLOUDINARY_CLOUD_NAME': 'lakbay_cloud',
+      'CLOUDINARY_UPLOAD_PRESET': 'lakbay_unsigned',
+    });
 
     expect(EnvConfig.mapboxAccessToken, equals('pk.test_mapbox_123'));
     expect(EnvConfig.hasCloudinaryConfig, isTrue);

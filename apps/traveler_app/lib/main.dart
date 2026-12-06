@@ -9,7 +9,6 @@ import 'screens/onboarding_screen.dart';
 import 'screens/post_auth_setup_screen.dart';
 import 'screens/profile_screen.dart';
 import 'core/lakbay_motion.dart';
-import 'services/env_config.dart';
 import 'services/firebase_analytics_setup.dart';
 import 'services/firebase_push.dart';
 import 'services/notification_routing.dart';
@@ -22,7 +21,6 @@ import 'widgets/min_tap_height.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await EnvConfig.load();
   // Push notifications through Firebase; a quiet no-op when Firebase is not set up.
   final pushService = await FirebasePush.create();
   // Anonymous usage counts and crash reports; off in debug builds and when the
