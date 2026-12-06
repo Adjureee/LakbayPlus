@@ -57,7 +57,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   List<int> _serverTop5DestIds = const [];
   String? _serverTop5Signature;
   int _serverTop5Seq = 0;
-  bool _loadingTop5 = false;
+  // The signature of the request in flight. A request for other vibes must not
+  // block a new one: its reply is discarded as stale, so nothing would refetch.
+  String? _loadingTop5Signature;
 
   String _currentTop5Signature() {
     final vibes = widget.repo.selectedVibes.toList()..sort();
@@ -72,7 +74,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       _serverTop5DestIds = const [];
       _serverTop5Signature = sig;
     }
-    if ((_loadingTop5 && _serverTop5Signature == sig) ||
+    if (_loadingTop5Signature == sig ||
         _serverTop5DestIds.isNotEmpty ||
         !widget.repo.isSignedIn ||
         widget.repo.authSession == null ||
@@ -80,7 +82,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       return;
     }
     final seq = ++_serverTop5Seq;
-    _loadingTop5 = true;
+    _loadingTop5Signature = sig;
     try {
       final res = await widget.repo.apiCatalog.fetchTopPlaces(
         widget.repo.authSession!.accessToken,
@@ -103,7 +105,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       }
     } finally {
       if (seq == _serverTop5Seq) {
-        _loadingTop5 = false;
+        _loadingTop5Signature = null;
       }
     }
   }
@@ -2776,6 +2778,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
               });
             }
 
+            // Chip taps and budget typing wait briefly, so a run of quick taps sends
+            // one request for the final choice instead of one per tap.
+            void scheduleMatch() {
+              budgetDebounce?.cancel();
+              budgetDebounce = Timer(
+                const Duration(milliseconds: 350),
+                () {
+                  if (sheetCtx.mounted) unawaited(runMatch());
+                },
+              );
+            }
+
             if (!initialized) {
               initialized = true;
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2839,7 +2853,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                   );
                                 }
                               });
-                              unawaited(runMatch());
+                              scheduleMatch();
                             },
                           ),
                       ],
@@ -2865,7 +2879,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                       selected.remove(sub.key);
                                     }
                                   });
-                                  unawaited(runMatch());
+                                  scheduleMatch();
                                 },
                               ),
                           ],
@@ -2879,15 +2893,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         child: TextField(
                           controller: budgetCtrl,
                           keyboardType: TextInputType.number,
-                          onChanged: (_) {
-                            budgetDebounce?.cancel();
-                            budgetDebounce = Timer(
-                              const Duration(milliseconds: 350),
-                              () {
-                                if (sheetCtx.mounted) unawaited(runMatch());
-                              },
-                            );
-                          },
+                          onChanged: (_) => scheduleMatch(),
                           decoration: InputDecoration(
                             labelText: 'Budget (₱, optional)',
                             border: OutlineInputBorder(

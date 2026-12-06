@@ -404,8 +404,10 @@ void main() {
     expect(find.textContaining('Ranked locally from verified catalog data'), findsOneWidget);
     expect(find.textContaining('Match '), findsWidgets);
 
-    // Toggling a category FilterChip updates immediately without pressing 'Show my Top 5'.
+    // Toggling a category FilterChip re-ranks without pressing 'Show my Top 5', after
+    // a short wait so quick taps send one request.
     await tester.tap(find.widgetWithText(FilterChip, 'Beaches'));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.textContaining('Match '), findsWidgets);
   });
