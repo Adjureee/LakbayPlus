@@ -2811,12 +2811,14 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     );
     final cleanRouteLine =
         routeChip == null ? null : '${routeChip.value} • ${routeChip.qualifier}';
+    // Route line first and up to two lines, so a phone cuts the stop count, never the
+    // qualifier.
     final meta = [
-      '${waypoints.length} ${waypoints.length == 1 ? 'stop' : 'stops'}',
       if (cleanRouteLine != null && cleanRouteLine.isNotEmpty)
         cleanRouteLine
       else
         (_loadingRoadRoute ? 'Finding route…' : 'Set start point'),
+      '${waypoints.length} ${waypoints.length == 1 ? 'stop' : 'stops'}',
     ].join(' · ');
 
     return Material(
@@ -2844,34 +2846,40 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
               ),
             ),
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    trip.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'FigGrotesk',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: LakbayColors.tealDeep,
-                      height: 1.15,
+              // The header is a fixed 56 px (the day strip sits under it), so the
+              // title and two meta lines cap text scaling at 1.2 to stay inside it.
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.2,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      trip.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        color: LakbayColors.tealDeep,
+                        height: 1.15,
+                      ),
                     ),
-                  ),
-                  Text(
-                    meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: LakbayColors.textSecondary,
-                      height: 1.2,
+                    Text(
+                      meta,
+                      key: const ValueKey('route-map-header-meta'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: LakbayColors.textSecondary,
+                        height: 1.2,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 4),

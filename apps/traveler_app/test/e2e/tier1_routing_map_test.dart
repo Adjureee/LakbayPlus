@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:lakbay_travel/models/travel_models.dart';
@@ -394,40 +395,66 @@ void main() {
       },
     );
 
-    testWidgets(
-      'F2.6: the phone map header still says "estimate" for an estimated route',
-      (tester) async {
-        setTestViewport(tester, phoneViewport390x844);
-        final router = E2eMockRouter(
-          onPostRoutesPreview: (req) async => http.Response(
-            jsonEncode({
-              ...buildMockRouteJson(destinationIds: const [1, 14, 2, 3, 4]),
-              'is_estimated': true,
-            }),
-            200,
-          ),
-        );
-        await seedTravelerState(signedIn: true);
-        final repo = createE2eRepository(router: router);
-        await tester.runAsync(() => repo.initialize());
-        final trip = buildFiveDayDavaoSamalTrip();
+    for (final viewport in const [phoneViewport360x800, phoneViewport390x844]) {
+      testWidgets(
+        'F2.6: the phone map header shows "estimate" in full for an estimated route at '
+        '${viewport.width.toInt()} px',
+        (tester) async {
+          // The app font, so line breaks match a phone (the test font is twice as wide).
+          await tester.runAsync(() async {
+            final loader = FontLoader('FigGrotesk');
+            for (final w in const ['Light', 'Regular', 'Medium', 'SemiBold', 'Bold']) {
+              loader.addFont(rootBundle.load('assets/fonts/FigGrotesk-$w.ttf'));
+            }
+            await loader.load();
+          });
+          setTestViewport(tester, viewport);
+          final router = E2eMockRouter(
+            onPostRoutesPreview: (req) async => http.Response(
+              jsonEncode({
+                ...buildMockRouteJson(destinationIds: const [1, 14, 2, 3, 4]),
+                'is_estimated': true,
+              }),
+              200,
+            ),
+          );
+          await seedTravelerState(signedIn: true);
+          final repo = createE2eRepository(router: router);
+          await tester.runAsync(() => repo.initialize());
+          final trip = buildFiveDayDavaoSamalTrip();
 
-        await tester.pumpWidget(
-          wrapE2eApp(TripRouteMapScreen(trip: trip, repo: repo)),
-        );
-        await pumpBounded(tester);
+          await tester.pumpWidget(
+            wrapE2eApp(TripRouteMapScreen(trip: trip, repo: repo)),
+          );
+          await pumpBounded(tester);
 
-        // The header line ("N stops · 46 km • 1 h 22 min • estimate") must keep its
-        // qualifier; only the mode name is left to the mode pill.
-        final header = find.byWidgetPredicate(
-          (w) =>
-              w is Text &&
-              (w.data ?? '').contains('stops · 46 km') &&
-              (w.data ?? '').endsWith('• estimate'),
-        );
-        expect(header, findsOneWidget);
-      },
-    );
+          // The header line ("46 km • 1 h 22 min • estimate · N stops") must keep its
+          // qualifier; only the mode name is left to the mode pill.
+          final header = find.byKey(const ValueKey('route-map-header-meta'));
+          final text = tester.widget<Text>(header);
+          final meta = text.data!;
+          expect(meta, startsWith('46 km'));
+          expect(meta, contains('• estimate · '));
+
+          // And on screen, not cut off: everything up to the qualifier fits in the
+          // header's lines at the width the header gives it.
+          final column = find.ancestor(of: header, matching: find.byType(Column)).first;
+          final end = meta.indexOf('estimate') + 'estimate'.length;
+          final painter = TextPainter(
+            text: TextSpan(
+              text: meta.substring(0, end),
+              style: DefaultTextStyle.of(tester.element(header)).style.merge(text.style),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: text.maxLines,
+            textScaler: MediaQuery.textScalerOf(tester.element(header)),
+          )..layout(maxWidth: tester.getSize(column).width);
+          addTearDown(painter.dispose);
+          expect(painter.didExceedMaxLines, isFalse);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 
   group('Tier 1 — F3 (R3): Compressed Map Screen UI/UX Overhaul', () {
