@@ -28,8 +28,15 @@ class MainActivity : FlutterActivity() {
                         if (url.isNullOrBlank()) {
                             result.error("INVALID_URL", "Missing URL", null)
                         } else {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            result.success(true)
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
                         }
                     }
                     else -> result.notImplemented()

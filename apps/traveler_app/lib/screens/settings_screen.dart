@@ -286,15 +286,7 @@ class SettingsScreen extends StatelessWidget {
                       // Branded Footer + Copyable ID
                       const Center(child: LakbayBrandWordmark(fontSize: 22)),
                       const SizedBox(height: 6),
-                      const Center(
-                        child: Text(
-                          'Version: 1.0.0+1',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: LakbayColors.textSecondary,
-                          ),
-                        ),
-                      ),
+                      const Center(child: _AppVersionText()),
                       const SizedBox(height: 4),
                       Center(
                         child: InkWell(
@@ -945,37 +937,65 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
     final updater = AppUpdateService();
-    final update = await updater.checkForUpdate();
+    final result = await updater.checkForUpdateDetailed();
     if (!context.mounted) return;
     messenger.hideCurrentSnackBar();
-    if (update == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Lakbay+ is up to date.')),
-      );
-      return;
+    switch (result.status) {
+      case AppUpdateStatus.unsupported:
+      case AppUpdateStatus.error:
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              result.errorMessage ??
+                  "Couldn't check for updates right now. Please try again in a moment.",
+            ),
+          ),
+        );
+        return;
+      case AppUpdateStatus.upToDate:
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Lakbay+ is up to date (build ${result.localBuildNumber ?? 1}).',
+            ),
+          ),
+        );
+        return;
+      case AppUpdateStatus.available:
+        final update = result.update!;
+        await showDialog<void>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            title: const Text('Update available'),
+            content: Text(
+              'A newer Lakbay+ build (${update.version}) is ready to download.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Later'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.of(dialogCtx).pop();
+                  final opened = await updater.openUpdateUrl(update.apkUrl);
+                  if (!opened) {
+                    await Clipboard.setData(ClipboardData(text: update.apkUrl));
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          "Couldn't open browser — download link copied to clipboard.",
+                        ),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Download APK'),
+              ),
+            ],
+          ),
+        );
     }
-    await showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Update available'),
-        content: Text(
-          'A newer Lakbay+ build (${update.version}) is ready to download.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Later'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogCtx).pop();
-              updater.openUpdateUrl(update.apkUrl);
-            },
-            child: const Text('Download APK'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _confirmLogout(BuildContext context) {
@@ -1047,6 +1067,38 @@ class SettingsScreen extends StatelessWidget {
             child: const Text('Delete'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AppVersionText extends StatefulWidget {
+  const _AppVersionText();
+
+  @override
+  State<_AppVersionText> createState() => _AppVersionTextState();
+}
+
+class _AppVersionTextState extends State<_AppVersionText> {
+  int _buildNumber = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    AppUpdateService().getLocalBuildNumber().then((code) {
+      if (mounted && code != _buildNumber) {
+        setState(() => _buildNumber = code);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'Version: 1.0.0+$_buildNumber',
+      style: const TextStyle(
+        fontSize: 12.5,
+        color: LakbayColors.textSecondary,
       ),
     );
   }
