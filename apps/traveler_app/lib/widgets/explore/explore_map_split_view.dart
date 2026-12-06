@@ -33,6 +33,10 @@ class ExploreMapSplitView extends StatefulWidget {
   /// Opens the screen's All Filters sheet; shown as a chip on the phone map.
   final VoidCallback? onOpenFilters;
 
+  /// How many filters from that sheet are on; the chip shows it, like the
+  /// list view's Filters chip, so a filtered map does not look unfiltered.
+  final int activeFilterCount;
+
   const ExploreMapSplitView({
     super.key,
     required this.repo,
@@ -51,6 +55,7 @@ class ExploreMapSplitView extends StatefulWidget {
     this.onSearchChanged,
     this.onSwitchToList,
     this.onOpenFilters,
+    this.activeFilterCount = 0,
   });
 
   @override
@@ -839,19 +844,27 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
             ActionChip(
               key: const ValueKey('map-filters-chip'),
               visualDensity: VisualDensity.standard,
-              backgroundColor: Colors.white.withValues(alpha: 0.96),
+              backgroundColor: widget.activeFilterCount > 0
+                  ? LakbayColors.tealDeep
+                  : Colors.white.withValues(alpha: 0.96),
               side: const BorderSide(color: LakbayColors.cardBorder),
-              avatar: const Icon(
+              avatar: Icon(
                 Icons.tune_rounded,
                 size: 15,
-                color: LakbayColors.tealDeep,
+                color: widget.activeFilterCount > 0
+                    ? Colors.white
+                    : LakbayColors.tealDeep,
               ),
-              label: const Text(
-                'Filters',
+              label: Text(
+                widget.activeFilterCount > 0
+                    ? 'Filters · ${widget.activeFilterCount}'
+                    : 'Filters',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: LakbayColors.tealDeep,
+                  color: widget.activeFilterCount > 0
+                      ? Colors.white
+                      : LakbayColors.tealDeep,
                 ),
               ),
               onPressed: widget.onOpenFilters,

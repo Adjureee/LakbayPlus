@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lakbay_travel/screens/explore_screen.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
+import 'package:lakbay_travel/theme/lakbay_theme.dart';
 import 'package:lakbay_travel/widgets/lakbay_mapbox_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -97,6 +98,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('All Filters'), findsOneWidget);
+
+      // With no filter on it is plain; once one is on, it says so like the
+      // list view's chip, so a filtered map does not look unfiltered.
+      expect(find.descendant(of: chip, matching: find.text('Filters')), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Samal').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      if (find.text('All Filters').evaluate().isNotEmpty) {
+        await tester.tapAt(const Offset(195, 40)); // close the sheet
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(find.descendant(of: chip, matching: find.text('Filters · 1')), findsOneWidget);
+      expect(tester.widget<ActionChip>(chip).backgroundColor, LakbayColors.tealDeep);
     });
   });
 
