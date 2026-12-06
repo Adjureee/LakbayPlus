@@ -1026,8 +1026,11 @@ void main() {
       apiCatalog: LakbayApiCatalogService(baseUrlOverride: ''),
       locationService: LocationService(
         customFetcher: () async => const LocationResult(
-          granted: false,
-          statusMessage: 'Declined',
+          granted: true,
+          lat: 7.07,
+          lng: 125.61,
+          resolvedLabel: 'Davao City',
+          statusMessage: 'OK',
         ),
       ),
     );
@@ -1129,8 +1132,11 @@ void main() {
       ),
       locationService: LocationService(
         customFetcher: () async => const LocationResult(
-          granted: false,
-          statusMessage: 'Declined',
+          granted: true,
+          lat: 7.07,
+          lng: 125.61,
+          resolvedLabel: 'Davao City',
+          statusMessage: 'OK',
         ),
       ),
     );
@@ -1156,8 +1162,11 @@ void main() {
       ),
       locationService: LocationService(
         customFetcher: () async => const LocationResult(
-          granted: false,
-          statusMessage: 'Declined',
+          granted: true,
+          lat: 7.07,
+          lng: 125.61,
+          resolvedLabel: 'Davao City',
+          statusMessage: 'OK',
         ),
       ),
     );
@@ -1227,8 +1236,11 @@ void main() {
       ),
       locationService: LocationService(
         customFetcher: () async => const LocationResult(
-          granted: false,
-          statusMessage: 'Declined',
+          granted: true,
+          lat: 7.07,
+          lng: 125.61,
+          resolvedLabel: 'Davao City',
+          statusMessage: 'OK',
         ),
       ),
     );
@@ -1326,8 +1338,11 @@ void main() {
       ),
       locationService: LocationService(
         customFetcher: () async => const LocationResult(
-          granted: false,
-          statusMessage: 'Declined',
+          granted: true,
+          lat: 7.07,
+          lng: 125.61,
+          resolvedLabel: 'Davao City',
+          statusMessage: 'OK',
         ),
       ),
     );
@@ -1350,9 +1365,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('First, share your location'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Continue without location'));
+    await tester.ensureVisible(find.text('Allow location'));
     await tester.pump();
-    await tester.tap(find.text('Continue without location'));
+    await tester.tap(find.text('Allow location'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining("I'll plan it."), findsOneWidget);

@@ -152,11 +152,11 @@ class CommuteRoute {
     );
   }
 
-  /// "≈45 min", "at least 40 min" when some steps have no time, or null.
+  /// "≈45 min", "At least 40 min" when some steps have no time, or null.
   String? get timeLabel {
     if (totalMinutes <= 0) return null;
     final text = _duration(totalMinutes);
-    return minutesComplete ? '≈$text' : 'at least $text';
+    return minutesComplete ? '≈$text' : 'At least $text';
   }
 
   /// "₱130 per person", "₱130+ per person" when other fares are not listed,

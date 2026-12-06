@@ -240,22 +240,88 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
     );
   }
 
+  String _sourceHostLabel(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    final host = uri?.host.trim() ?? '';
+    if (host.isEmpty) return rawUrl.trim();
+    return host.startsWith('www.') ? host.substring(4) : host;
+  }
+
   Widget _directions(CommuteRoute route) {
     final theme = Theme.of(context);
+    final sourceUrl = route.sourceUrl;
+    final sourceHost =
+        sourceUrl != null ? _sourceHostLabel(sourceUrl) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Directions', style: theme.textTheme.titleMedium),
         if (route.startArea != null) Text('Starting from ${route.startArea}'),
+        if (_started)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Check off each ride as you go',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: LakbayColors.primaryDark,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         const SizedBox(height: 8),
         for (var i = 0; i < route.steps.length; i++)
           _stepTile(i, route.steps[i]),
-        if (route.sourceUrl != null)
+        if (sourceUrl != null && sourceHost != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Source: ${route.sourceUrl}',
-              style: theme.textTheme.bodySmall,
+            padding: const EdgeInsets.only(top: 6),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () async {
+                await Clipboard.setData(ClipboardData(text: sourceUrl));
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Source link copied: $sourceHost')),
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: LakbayColors.primarySoft,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: LakbayColors.cardBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.verified_outlined,
+                      size: 14,
+                      color: LakbayColors.primaryDark,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Verified source · $sourceHost',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: LakbayColors.tealDeep,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(
+                      Icons.copy_rounded,
+                      size: 13,
+                      color: LakbayColors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         if (_routes.isNotEmpty) ...[
@@ -269,8 +335,12 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
                     _started = !_started;
                     if (!_started) _done.clear();
                   }),
-                  icon: Icon(_started ? Icons.stop_rounded : Icons.navigation),
-                  label: Text(_started ? 'Stop' : 'Start'),
+                  icon: Icon(
+                    _started
+                        ? Icons.close_rounded
+                        : Icons.checklist_rounded,
+                  ),
+                  label: Text(_started ? 'End Checklist' : 'Follow Steps'),
                 ),
               ),
               const SizedBox(width: 12),

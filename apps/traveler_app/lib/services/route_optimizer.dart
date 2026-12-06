@@ -1509,6 +1509,16 @@ class RouteOptimizer {
   }) {
     final s = orderedStops.length;
     if (s == 0) return 1;
+    final budget = pace.hoursPerDay;
+    if (s == 1) {
+      final stop = orderedStops.first;
+      if (stop.normalizedStayType == 'multi_day' || stop.forcesDayEnd) {
+        return 2;
+      }
+      final totalHours =
+          originTransitHours + stop.visitHours + returnTransitHours;
+      return totalHours > budget + 1.0 ? 2 : 1;
+    }
 
     final forcedBoundaries = <int>[
       for (var i = 0; i < s - 1; i++)
@@ -1518,7 +1528,6 @@ class RouteOptimizer {
     final extraMultiDays = orderedStops
         .where((stop) => stop.normalizedStayType == 'multi_day')
         .length;
-    final budget = pace.hoursPerDay;
 
     var chosen = math.min(14, s);
     for (var d = minForOvernights; d <= math.min(14, s); d++) {

@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 Map<String, dynamic> _routeJson({
   bool complete = true,
   List<Map<String, dynamic>>? steps,
+  String? sourceUrl,
 }) => {
   'commute_route_id': 1,
   'start_area': 'Davao City',
@@ -22,6 +23,7 @@ Map<String, dynamic> _routeJson({
   'total_fare_per_person_php': '130.00',
   'fare_complete': complete,
   'transfers': 1,
+  'source_url': ?sourceUrl,
   'steps': steps ??
       [
         {
@@ -49,7 +51,7 @@ void main() {
       expect(full.summary, 'Jeepney → Tricycle');
 
       final partial = CommuteRoute.fromJson(_routeJson(complete: false));
-      expect(partial.timeLabel, 'at least 40 min');
+      expect(partial.timeLabel, 'At least 40 min');
       expect(partial.fareLabel, '₱130+ per person');
     });
 
@@ -111,7 +113,10 @@ void main() {
         client: MockClient((request) async {
           if (request.url.path.endsWith('/destinations/5/commute')) {
             return http.Response(
-              jsonEncode({'destination_id': 5, 'routes': [_routeJson()]}),
+              jsonEncode({
+                'destination_id': 5,
+                'routes': [_routeJson(sourceUrl: 'https://samalcity.gov.ph')],
+              }),
               200,
             );
           }
@@ -145,10 +150,14 @@ void main() {
     expect(find.text('₱130 per person'), findsOneWidget);
     expect(find.text('Ride a jeepney from Davao City to Toril'), findsOneWidget);
     expect(find.text('Pay the local community fee'), findsOneWidget);
+    expect(find.text('Verified source · samalcity.gov.ph'), findsOneWidget);
+    expect(find.text('Follow Steps'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('commute-start')));
     await tester.pump();
     expect(find.byType(Checkbox), findsNWidgets(3));
+    expect(find.text('End Checklist'), findsOneWidget);
+    expect(find.text('Check off each ride as you go'), findsOneWidget);
   });
 
   testWidgets('with no verified route it says so and invents none', (tester) async {

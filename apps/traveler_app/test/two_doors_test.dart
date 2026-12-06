@@ -38,7 +38,7 @@ void main() {
     expect(repo.activeNavIndex, 2);
     expect(
       repo.chatMessages.where((m) => m.isUser).map((m) => m.text),
-      contains('Plan a 3-day Island Hopping & Highlands trip to Samal.'),
+      contains('Plan a 1-day Island Hopping & Highlands trip to Samal.'),
     );
   });
 
@@ -65,7 +65,7 @@ void main() {
     expect(repo.activeNavIndex, 2);
     expect(
       repo.chatMessages.where((m) => m.isUser).map((m) => m.text),
-      contains('Plan a 3-day Beaches & Reefs trip to Mati.'),
+      contains('Plan a 2-day Beaches & Reefs trip to Mati.'),
     );
 
     // Re-open modal and verify manual Discover shortcut switches to tab 1.

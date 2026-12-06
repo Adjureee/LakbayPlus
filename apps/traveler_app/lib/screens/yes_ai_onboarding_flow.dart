@@ -241,7 +241,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
       return widget.repo.tripBuilderStops.map((s) => s.title).take(2).join(', ');
     }
     if (widget.repo.hasOrigin) {
-      final label = widget.repo.effectiveOriginLabel;
+      final label = widget.repo.originHeaderName;
       return label.toLowerCase().contains('davao region')
           ? 'From $label'
           : 'From $label • Davao Region';
@@ -356,7 +356,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
         Expanded(
           child: ListView.builder(
             controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             itemCount: 1 + messages.length + (isTyping ? 1 : 0),
             itemBuilder: (context, idx) {
               if (idx == 0) {
@@ -377,51 +377,61 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
         ),
         if (widget.repo.chatPickCount > 0) _buildOnboardingPicksBar(),
         Container(
-          margin: const EdgeInsets.fromLTRB(16, 6, 16, 14),
-          padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: LakbayColors.cardBorder),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 3),
+            color: LakbayColors.canvasBg,
+            border: Border(
+              top: BorderSide(
+                color: LakbayColors.cardBorder.withValues(alpha: 0.7),
               ),
-            ],
+            ),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _inputController,
-                  onSubmitted: _sendOnboardingMessage,
-                  decoration: const InputDecoration(
-                    hintText: "Tell me where you'd like to travel",
-                    hintStyle: TextStyle(
-                      color: LakbayColors.textSecondary,
-                      fontSize: 14.5,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: LakbayColors.cardBorder),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _inputController,
+                    onSubmitted: _sendOnboardingMessage,
+                    decoration: const InputDecoration(
+                      hintText: "Tell me where you'd like to travel",
+                      hintStyle: TextStyle(
+                        color: LakbayColors.textSecondary,
+                        fontSize: 14.5,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
                     ),
-                    border: InputBorder.none,
-                    isDense: true,
                   ),
                 ),
-              ),
-              Material(
-                color: LakbayColors.primaryLight,
-                shape: const CircleBorder(),
-                child: IconButton(
-                  onPressed: () =>
-                      _sendOnboardingMessage(_inputController.text),
-                  icon: const Icon(
-                    Icons.arrow_upward_rounded,
-                    color: LakbayColors.primaryDark,
-                    size: 20,
+                Material(
+                  color: LakbayColors.primaryLight,
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    onPressed: () =>
+                        _sendOnboardingMessage(_inputController.text),
+                    icon: const Icon(
+                      Icons.arrow_upward_rounded,
+                      color: LakbayColors.primaryDark,
+                      size: 20,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -435,7 +445,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
     final budgetPhp = widget.repo.planningWholeTripBudgetPhp;
     final picksCount = widget.repo.chatPickCount;
     final originText = widget.repo.hasOrigin
-        ? 'From ${widget.repo.effectiveOriginLabel}'
+        ? 'From ${widget.repo.originHeaderName}'
         : 'Set starting place';
 
     return Padding(
@@ -456,24 +466,33 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
               onTap: _openOriginPicker,
               borderRadius: BorderRadius.circular(10),
               child: MinTapHeight(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.my_location_rounded,
-                      size: 14,
-                      color: LakbayColors.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      originText,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: LakbayColors.tealDeep,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width - 68,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.my_location_rounded,
+                        size: 14,
+                        color: LakbayColors.primary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          originText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -496,7 +515,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
     if (hasConversation) return const SizedBox(height: 4);
 
     final origin = widget.repo.hasOrigin
-        ? ' from ${widget.repo.effectiveOriginLabel}'
+        ? ' from ${widget.repo.originHeaderName}'
         : '';
     final categories = widget.repo.categoryFacets.take(6).toList();
     final starters = [
@@ -576,17 +595,18 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
           ),
         ),
         const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.only(left: 38),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: 38, right: 4),
+          child: Row(
             children: [
-              for (final opt in starters)
+              for (var i = 0; i < starters.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
                 _SuggestionPill(
-                  label: opt,
-                  onTap: () => _sendOnboardingMessage(opt),
+                  label: starters[i],
+                  onTap: () => _sendOnboardingMessage(starters[i]),
                 ),
+              ],
             ],
           ),
         ),
@@ -1479,10 +1499,26 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
     );
   }
 
-  // Stage 2: "First plan, done." Timeline
+  // Stage 2: Mutually exclusive Loading / Error / "First plan, done." states
   Widget _buildFirstPlanDoneStage(BuildContext context) {
     final isReady = _planningPercent >= 100 && _generatedTrip != null;
     final routeSummary = _stageDestinationSummary();
+
+    final String headingTitle;
+    final String headingSubtitle;
+    if (_planFailed) {
+      headingTitle = "Couldn't build your plan yet";
+      headingSubtitle =
+          'We ran into a snag drafting your route. Nothing was saved yet.';
+    } else if (isReady) {
+      headingTitle = 'First plan, done.';
+      headingSubtitle = _generatedTrip!.isCatalogFallback
+          ? "Prepared from Lakbay's catalog — review & save it."
+          : 'Review it, then save it to your trips.';
+    } else {
+      headingTitle = 'Building your first plan';
+      headingSubtitle = 'Matching places and travel times for your route.';
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -1495,9 +1531,10 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
           child: IntrinsicHeight(
             child: Column(
               children: [
-                const Text(
-                  'First plan, done.',
-                  style: TextStyle(
+                Text(
+                  headingTitle,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
                     fontFamily: 'FigGrotesk',
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
@@ -1506,189 +1543,245 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  isReady && _generatedTrip!.isCatalogFallback
-                      ? "Prepared from Lakbay's catalog — review & save it."
-                      : 'Review it, then save it to your trips.',
+                  headingSubtitle,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 14.5,
                     color: LakbayColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 22),
-                if (!isReady && !_planFailed)
-                  FirstPlanLoadingView(
-                    progressPercent: _planningPercent,
-                    routeSummary: routeSummary,
-                  )
-                else
+                if (_planFailed) ...[
                   Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: LakbayColors.cardBorder),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: const BoxDecoration(
-                              color: LakbayColors.primaryLight,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: const Text(
-                              'L✦',
-                              style: TextStyle(
-                                fontFamily: 'FigGrotesk',
-                                fontWeight: FontWeight.w800,
-                                fontSize: 17,
-                                color: LakbayColors.primaryDark,
-                              ),
-                            ),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: LakbayColors.cardBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: LakbayColors.cocoaOrange
+                                .withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  isReady
-                                      ? (_generatedTrip!.isCatalogFallback
-                                          ? 'Catalog itinerary ready!'
-                                          : 'Lakbay+ itinerary ready!')
-                                      : _planFailed
-                                          ? "Couldn't plan your trip"
-                                          : 'Lakbay+ is planning...',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15.5,
-                                    color: LakbayColors.tealDeep,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  routeSummary,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    color: LakbayColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      const _TimelineRow(
-                        icon: Icons.check_rounded,
-                        filled: true,
-                        title: 'You',
-                        subtitle: 'Shared your trip preferences',
-                      ),
-                      const _TimelineRow(
-                        icon: Icons.check_rounded,
-                        filled: true,
-                        title: 'Lakbay+✦',
-                        subtitle: 'Matched catalog places & logistics',
-                      ),
-                      _TimelineRow(
-                        icon: Icons.auto_awesome,
-                        filled: isReady,
-                        title: 'Save to your account',
-                        subtitle: 'Keep & edit this itinerary anytime',
-                      ),
-                      _TimelineRow(
-                        icon: Icons.location_on_outlined,
-                        filled: isReady,
-                        isLast: true,
-                        title: _generatedTrip?.title ?? routeSummary,
-                        subtitle: isReady ? 'Ready to view!' : 'Almost ready',
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.bolt_rounded,
-                            size: 16,
-                            color: LakbayColors.textSecondary,
-                          ),
-                          const SizedBox(width: 4),
-                          const Text(
-                            'Planning progress',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: LakbayColors.textSecondary,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '$_planningPercent%',
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: LakbayColors.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: _planningPercent / 100,
-                          minHeight: 7,
-                          backgroundColor: LakbayColors.canvasBg,
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            LakbayColors.primary,
+                          child: const Icon(
+                            Icons.cloud_off_rounded,
+                            color: LakbayColors.cocoaOrange,
+                            size: 26,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Spacer(),
-                if (_planFailed) ...[
-                  const Text(
-                    "I couldn't reach Lakbay right now to draft your trip. Check your connection and try again.",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: LakbayColors.textSecondary,
+                        const SizedBox(height: 14),
+                        Text(
+                          routeSummary,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'FigGrotesk',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: LakbayColors.tealDeep,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          "I couldn't finish drafting your route right now. Check your connection, try again, or adjust your trip prompt.",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            color: LakbayColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  const Spacer(),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: _enterStageThreeAndGenerate,
-                      child: const Text('Try again'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: LakbayColors.tealDeep,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(50),
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                      ),
+                      child: const Text(
+                        'Try again',
+                        style: TextStyle(
+                          fontFamily: 'FigGrotesk',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
-                ] else
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => setState(() {
+                        _planFailed = false;
+                        _stage = 0;
+                      }),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        foregroundColor: LakbayColors.tealDeep,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                      ),
+                      child: const Text(
+                        'Edit trip details',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      if (widget.repo.isSignedIn) {
+                        widget.repo.completeOnboarding();
+                      } else {
+                        widget.repo.continueAsGuest();
+                      }
+                    },
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    child: const Text(
+                      'Explore on my own',
+                      style: TextStyle(
+                        color: LakbayColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ] else if (!isReady) ...[
+                  FirstPlanLoadingView(
+                    progressPercent: _planningPercent,
+                    routeSummary: routeSummary,
+                  ),
+                  const Spacer(),
+                ] else ...[
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: LakbayColors.cardBorder),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: const BoxDecoration(
+                                color: LakbayColors.primaryLight,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'L✦',
+                                style: TextStyle(
+                                  fontFamily: 'FigGrotesk',
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17,
+                                  color: LakbayColors.primaryDark,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _generatedTrip!.isCatalogFallback
+                                        ? 'Catalog itinerary ready!'
+                                        : 'Lakbay+ itinerary ready!',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15.5,
+                                      color: LakbayColors.tealDeep,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    routeSummary,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: LakbayColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        const _TimelineRow(
+                          icon: Icons.check_rounded,
+                          filled: true,
+                          title: 'You',
+                          subtitle: 'Shared your trip preferences',
+                        ),
+                        const _TimelineRow(
+                          icon: Icons.check_rounded,
+                          filled: true,
+                          title: 'Lakbay+✦',
+                          subtitle: 'Matched catalog places & logistics',
+                        ),
+                        const _TimelineRow(
+                          icon: Icons.auto_awesome,
+                          filled: true,
+                          title: 'Save to your account',
+                          subtitle: 'Keep & edit this itinerary anytime',
+                        ),
+                        _TimelineRow(
+                          icon: Icons.location_on_outlined,
+                          filled: true,
+                          isLast: true,
+                          title: _generatedTrip?.title ?? routeSummary,
+                          subtitle: 'Ready to view!',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Spacer(),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: isReady ? _openGeneratedTrip : null,
+                      onPressed: _openGeneratedTrip,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: LakbayColors.primaryLight,
-                        foregroundColor: LakbayColors.tealDeep,
+                        backgroundColor: LakbayColors.tealDeep,
+                        foregroundColor: Colors.white,
                         elevation: 0,
+                        minimumSize: const Size.fromHeight(50),
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(30),
@@ -1706,7 +1799,6 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                       ),
                     ),
                   ),
-                if (isReady && !_planFailed)
                   TextButton(
                     key: const ValueKey('first-plan-view'),
                     onPressed: _previewGeneratedTrip,
@@ -1715,6 +1807,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                     ),
                     child: const Text('View the plan first'),
                   ),
+                ],
               ],
             ),
           ),

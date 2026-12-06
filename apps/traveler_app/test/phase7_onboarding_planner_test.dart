@@ -502,4 +502,49 @@ void main() {
       expect(find.text('Eden Catalog Escape'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Failed onboarding draft shows honest error recovery and never "First plan, done." or "76%"',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final failClient = MockClient(
+        (_) async => http.Response('{"detail":"unavailable"}', 503),
+      );
+      final repo = TravelRepository(
+        apiCatalog: LakbayApiCatalogService(
+          baseUrlOverride: 'https://api.lakbay.test/api/v1',
+          client: failClient,
+        ),
+      );
+      await tester.runAsync(() => repo.initialize());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: YesAiOnboardingFlow(repo: repo, onBackToDecision: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Advance Stage 0 -> Stage 1 -> Stage 2 without any pre-built chat trip.
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rate Lakbay+✦'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 550)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("Couldn't build your plan yet"), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Edit trip details'), findsOneWidget);
+      expect(find.text('Explore on my own'), findsOneWidget);
+      expect(find.text('First plan, done.'), findsNothing);
+      expect(find.text('76%'), findsNothing);
+    },
+  );
 }

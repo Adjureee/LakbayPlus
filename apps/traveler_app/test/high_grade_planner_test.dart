@@ -326,4 +326,87 @@ void main() {
     expect(find.textContaining('Ranked locally from verified catalog data'), findsOneWidget);
     expect(find.textContaining('Match '), findsWidgets);
   });
+
+  testWidgets('Top 5 sheet auto-loads on open and updates immediately on FilterChip tap', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/destinations')) {
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 1,
+              'name': 'Samal Beach Resort',
+              'category': 'beach',
+              'latitude': 7.07,
+              'longitude': 125.70,
+              'district': 'Samal Island',
+            },
+            {
+              'id': 2,
+              'name': 'Mount Apo Highland',
+              'category': 'mountain',
+              'latitude': 6.98,
+              'longitude': 125.27,
+              'district': 'Davao del Sur',
+            },
+          ]),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/destinations/facets')) {
+        return http.Response(
+          jsonEncode({
+            'groups': [
+              {
+                'key': 'beaches',
+                'label': 'Beaches',
+                'tags': ['beach'],
+                'subtypes': [],
+              },
+              {
+                'key': 'nature',
+                'label': 'Nature',
+                'tags': ['falls'],
+                'subtypes': [],
+              },
+            ],
+            'categories': [],
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final repo = TravelRepository(
+      apiCatalog: LakbayApiCatalogService(
+        baseUrlOverride: 'https://api.lakbay.test/api/v1',
+        client: client,
+      ),
+    );
+    await tester.runAsync(() async {
+      await repo.initialize();
+      await repo.refreshPreferenceGroups();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ExploreScreen(repo: repo),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('Top 5 for you'));
+    await tester.pumpAndSettle();
+
+    // Results already populate on open without pressing 'Show my Top 5'.
+    expect(find.textContaining('Ranked locally from verified catalog data'), findsOneWidget);
+    expect(find.textContaining('Match '), findsWidgets);
+
+    // Toggling a category FilterChip updates immediately without pressing 'Show my Top 5'.
+    await tester.tap(find.widgetWithText(FilterChip, 'Beaches'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Match '), findsWidgets);
+  });
 }

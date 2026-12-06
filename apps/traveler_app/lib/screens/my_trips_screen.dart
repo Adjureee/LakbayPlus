@@ -42,9 +42,44 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     super.dispose();
   }
 
+  int _suggestDaysForDestination(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return 1;
+    if (widget.repo.hasUserLocation) {
+      double? nearestKm;
+      var hasOvernight = false;
+      for (final place in widget.repo.allTrips) {
+        final haystack =
+            '${place.title} ${place.regionName} ${place.municipalityLabel}'
+                .toLowerCase();
+        if (!haystack.contains(q)) continue;
+        final d = widget.repo.distanceKmFromUser(place.lat, place.lng);
+        if (nearestKm == null || d < nearestKm) nearestKm = d;
+        if (place.normalizedStayDurationType == 'overnight' ||
+            place.normalizedStayDurationType == 'multi_day') {
+          hasOvernight = true;
+        }
+      }
+      if (hasOvernight || (nearestKm != null && nearestKm >= 105)) {
+        return 2;
+      }
+    }
+    const farTokens = [
+      'mati',
+      'dahican',
+      'aliwagwag',
+      'cateel',
+      'sarangani',
+      'governor generoso',
+    ];
+    if (farTokens.any(q.contains)) return 2;
+    return 1;
+  }
+
   void _showCreateTripDialog() {
     final destController = TextEditingController();
-    int days = 3;
+    int days = 1;
+    bool daysManuallyEdited = false;
     String vibe = 'Island Hopping & Highlands';
     const quickDestinations = [
       'Samal',
@@ -122,7 +157,11 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                           children: [
                             TextField(
                               controller: destController,
-                              onChanged: (_) => setSheetState(() {}),
+                              onChanged: (value) => setSheetState(() {
+                                if (!daysManuallyEdited) {
+                                  days = _suggestDaysForDestination(value);
+                                }
+                              }),
                               decoration: InputDecoration(
                                 labelText: 'Where in the Davao Region?',
                                 hintText: 'e.g. Samal Island, Mati, or Mt. Apo',
@@ -155,6 +194,10 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                             TextSelection.collapsed(
                                           offset: place.length,
                                         );
+                                        if (!daysManuallyEdited) {
+                                          days =
+                                              _suggestDaysForDestination(place);
+                                        }
                                       });
                                     },
                                   );
@@ -195,8 +238,11 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                 ),
                                 const Spacer(),
                                 IconButton(
-                                  onPressed: days > 2
-                                      ? () => setSheetState(() => days--)
+                                  onPressed: days > 1
+                                      ? () => setSheetState(() {
+                                            days--;
+                                            daysManuallyEdited = true;
+                                          })
                                       : null,
                                   icon: const Icon(Icons.remove_circle_outline),
                                 ),
@@ -209,7 +255,10 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                 ),
                                 IconButton(
                                   onPressed: days < 14
-                                      ? () => setSheetState(() => days++)
+                                      ? () => setSheetState(() {
+                                            days++;
+                                            daysManuallyEdited = true;
+                                          })
                                       : null,
                                   icon: const Icon(Icons.add_circle_outline),
                                 ),

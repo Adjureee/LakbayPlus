@@ -514,5 +514,51 @@ void main() {
       expect(allIds.length, 5);
       expect(allIds.toSet().length, 5);
     });
+
+    test('computeSuggestedDays scales 1 day nearby vs 2 days overnight/far single stop', () {
+      final optimizer = RouteOptimizer(seaNetwork: SeaNetwork.davaoStarter());
+      const nearbyStop = RouteStopInput(
+        id: 'near_1',
+        name: 'Eden Park',
+        lat: 7.02,
+        lng: 125.43,
+        stayDurationType: 'half_day',
+      );
+      const overnightStop = RouteStopInput(
+        id: 'night_1',
+        name: 'Beach Resort',
+        lat: 7.07,
+        lng: 125.70,
+        stayDurationType: 'overnight',
+      );
+
+      expect(
+        optimizer.computeSuggestedDays(
+          orderedStops: const [nearbyStop],
+          legTransitHours: const [],
+          originTransitHours: 0.75,
+          returnTransitHours: 0.75,
+        ),
+        1,
+      );
+      expect(
+        optimizer.computeSuggestedDays(
+          orderedStops: const [overnightStop],
+          legTransitHours: const [],
+          originTransitHours: 0.5,
+          returnTransitHours: 0.5,
+        ),
+        2,
+      );
+      expect(
+        optimizer.computeSuggestedDays(
+          orderedStops: const [nearbyStop],
+          legTransitHours: const [],
+          originTransitHours: 4.0,
+          returnTransitHours: 4.0,
+        ),
+        2,
+      );
+    });
   });
 }

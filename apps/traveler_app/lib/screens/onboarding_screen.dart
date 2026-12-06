@@ -29,9 +29,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool _locationBlocked = false;
   bool _locationServiceDisabled = false;
   String? _locationFeedback;
-  bool _requestingNotifications = false;
-  bool _notificationsGranted = false;
-  String? _notificationsFeedback;
   ExploreTrip? _activeHeroPlace;
   int _activeHeroIndex = 0;
   late final AnimationController _pulseController;
@@ -160,28 +157,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _locationServiceDisabled = result.isServiceDisabled;
         _locationFeedback = blocked
             ? '${result.statusMessage} Open app settings to allow access, or choose your starting place below.'
-            : '${result.statusMessage} Choose a starting place below, or continue without location.';
+            : '${result.statusMessage} Choose a starting place below, or tap Skip above.';
       });
     }
-  }
-
-  Future<void> _handleEnableNotifications() async {
-    if (_requestingNotifications) return;
-    setState(() {
-      _requestingNotifications = true;
-      _notificationsFeedback = null;
-    });
-    final token = await widget.repo.pushService.fetchToken();
-    if (!mounted) return;
-    final granted = token != null && token.isNotEmpty;
-    widget.repo.setNotificationsEnabled(granted);
-    setState(() {
-      _requestingNotifications = false;
-      _notificationsGranted = granted;
-      _notificationsFeedback = granted
-          ? 'Alerts enabled for invites & budget updates.'
-          : 'Notifications stay off — you can enable them anytime in Settings.';
-    });
   }
 
   void _showSignInSheet() {
@@ -828,7 +806,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               _requestingLocation
                                   ? 'Requesting permission…'
                                   : (widget.repo.hasOrigin
-                                      ? widget.repo.effectiveOriginLabel
+                                      ? widget.repo.originHeaderName
                                       : 'Starting place not set'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -894,105 +872,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: LakbayColors.cardBorder),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: _notificationsGranted
-                        ? LakbayColors.successGreen.withValues(alpha: 0.12)
-                        : LakbayColors.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    _notificationsGranted
-                        ? Icons.notifications_active_rounded
-                        : Icons.notifications_outlined,
-                    size: 20,
-                    color: _notificationsGranted
-                        ? LakbayColors.successGreen
-                        : LakbayColors.primary,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Trip alerts & invites',
-                        style: TextStyle(
-                          fontFamily: 'FigGrotesk',
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: LakbayColors.tealDeep,
-                        ),
-                      ),
-                      Text(
-                        _notificationsFeedback ??
-                            'Get notified about group invites and budget reminders.',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: LakbayColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (_notificationsGranted)
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    color: LakbayColors.successGreen,
-                    size: 22,
-                  )
-                else
-                  TextButton(
-                    onPressed: _requestingNotifications
-                        ? null
-                        : _handleEnableNotifications,
-                    style: TextButton.styleFrom(
-                      foregroundColor: LakbayColors.primary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                    ),
-                    child: _requestingNotifications
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text(
-                            'Enable',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               onPressed:
                   _requestingLocation ? null : _handleShareLocationAndContinue,
               style: ElevatedButton.styleFrom(
-                backgroundColor: LakbayColors.primaryLight,
-                foregroundColor: LakbayColors.tealDeep,
+                backgroundColor: LakbayColors.tealDeep,
+                foregroundColor: Colors.white,
                 elevation: 0,
                 minimumSize: const Size.fromHeight(50),
                 padding: const EdgeInsets.symmetric(vertical: 16),
@@ -1006,7 +894,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
-                        color: LakbayColors.tealDeep,
+                        color: Colors.white,
                       ),
                     )
                   : Text(
@@ -1028,7 +916,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 openLocationMenu: _locationServiceDisabled,
               ),
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
+                minimumSize: const Size.fromHeight(48),
                 foregroundColor: LakbayColors.tealDeep,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
@@ -1041,7 +929,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               ),
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () async {
               if (!widget.repo.hasUserLocation) {
@@ -1053,35 +941,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               }
             },
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(44),
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: LakbayColors.tealDeep,
+              side: const BorderSide(color: LakbayColors.cardBorder),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
               ),
             ),
             icon: const Icon(Icons.search_rounded, size: 18),
             label: const Text(
-              "Not now, I'll choose a starting place",
+              'Choose a starting place',
               style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 4),
-          TextButton(
-            onPressed: () {
-              if (!widget.repo.hasUserLocation) {
-                widget.repo.setLocationSharingEnabled(false);
-              }
-              _completeLocationStep();
-            },
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-            ),
-            child: const Text(
-              'Continue without location',
-              style: TextStyle(
-                color: LakbayColors.textSecondary,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
             ),
           ),
         ],
@@ -1236,7 +1106,7 @@ class _DavaoRadarMapPainter extends CustomPainter {
 
     // Destination region landmarks
     final labels = [
-      ('REGION XI', Offset(size.width * 0.18, size.height * 0.42)),
+      ('DAVAO REGION', Offset(size.width * 0.22, size.height * 0.42)),
       ('PACIFIC COAST', Offset(size.width * 0.72, size.height * 0.24)),
       ('SAMAL', Offset(size.width * 0.76, size.height * 0.36)),
       ('DAVAO GULF', Offset(size.width * 0.70, size.height * 0.78)),

@@ -233,7 +233,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Allow location'), findsOneWidget);
-    expect(find.text("Not now, I'll choose a starting place"), findsOneWidget);
+    expect(find.text('Choose a starting place'), findsOneWidget);
+    expect(find.text('Trip alerts & invites'), findsNothing);
+    expect(find.text('Continue without location'), findsNothing);
 
     await tester.ensureVisible(find.text('Allow location'));
     await tester.tap(find.text('Allow location'));

@@ -55,16 +55,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
   ];
 
   List<int> _serverTop5DestIds = const [];
+  String? _serverTop5Signature;
+  int _serverTop5Seq = 0;
   bool _loadingTop5 = false;
 
+  String _currentTop5Signature() {
+    final vibes = widget.repo.selectedVibes.toList()..sort();
+    final lat = widget.repo.originLat?.toStringAsFixed(3) ?? 'none';
+    final lng = widget.repo.originLng?.toStringAsFixed(3) ?? 'none';
+    return '${vibes.join(',')}|$lat,$lng|${widget.repo.preferredTravelMode}';
+  }
+
   Future<void> _ensureServerTop5Loaded() async {
-    if (_loadingTop5 ||
+    final sig = _currentTop5Signature();
+    if (_serverTop5Signature != sig) {
+      _serverTop5DestIds = const [];
+      _serverTop5Signature = sig;
+    }
+    if ((_loadingTop5 && _serverTop5Signature == sig) ||
         _serverTop5DestIds.isNotEmpty ||
         !widget.repo.isSignedIn ||
         widget.repo.authSession == null ||
         !widget.repo.apiCatalog.isConfigured) {
       return;
     }
+    final seq = ++_serverTop5Seq;
     _loadingTop5 = true;
     try {
       final res = await widget.repo.apiCatalog.fetchTopPlaces(
@@ -75,16 +90,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
         travelMode: widget.repo.preferredTravelMode,
         limit: 5,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _serverTop5Seq || sig != _currentTop5Signature()) {
+        return;
+      }
       if (res != null && res.items.isNotEmpty) {
         setState(() {
+          _serverTop5Signature = sig;
           _serverTop5DestIds = [
             for (final item in res.items) item.destinationId,
           ];
         });
       }
     } finally {
-      _loadingTop5 = false;
+      if (seq == _serverTop5Seq) {
+        _loadingTop5 = false;
+      }
     }
   }
 
@@ -543,8 +563,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   List<ExploreTrip> _filteredMapTrips() {
     if (_selectedFilter == 'Top 5 for you') {
+      final currentSig = _currentTop5Signature();
+      final hasFreshServer =
+          _serverTop5DestIds.isNotEmpty && _serverTop5Signature == currentSig;
       List<ExploreTrip> top5;
-      if (_serverTop5DestIds.isNotEmpty) {
+      if (hasFreshServer) {
         final byApiId = {
           for (final t in widget.repo.allTrips)
             if (t.apiDestinationId != null) t.apiDestinationId!: t,
@@ -606,6 +629,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     return ListenableBuilder(
       listenable: widget.repo,
       builder: (context, _) {
+        final top5Sig = _currentTop5Signature();
+        if (_selectedFilter == 'Top 5 for you' &&
+            _serverTop5Signature != top5Sig) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_ensureServerTop5Loaded());
+          });
+        }
         final isMobileViewport = MediaQuery.sizeOf(context).width < 960;
         final isMobileMap = _isMapView && isMobileViewport;
         final fullScreenMap =
@@ -2656,6 +2686,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     // Start from the traveler's saved preferences; nothing is pre-selected.
     final selected = <String>{...repo.selectedVibes};
     final budgetCtrl = TextEditingController();
+    Timer? budgetDebounce;
+    int requestSeq = 0;
+    bool initialized = false;
     bool loading = false;
     String? message;
     TopPlacesResult? result;
@@ -2671,6 +2704,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         return StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             Future<void> runMatch() async {
+              final seq = ++requestSeq;
               if (!repo.isSignedIn ||
                   repo.authSession == null ||
                   !repo.apiCatalog.isConfigured) {
@@ -2679,7 +2713,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   budgetPhp: double.tryParse(budgetCtrl.text.trim()),
                   limit: 5,
                 );
-                if (!sheetCtx.mounted) return;
+                if (!sheetCtx.mounted || seq != requestSeq) return;
                 setSheetState(() {
                   loading = false;
                   result = TopPlacesResult(
@@ -2694,7 +2728,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               }
               setSheetState(() {
                 loading = true;
-                message = null;
+                if (result == null) message = null;
               });
               final budgetVal = double.tryParse(budgetCtrl.text.trim());
               final live = await repo.apiCatalog.fetchTopPlaces(
@@ -2706,14 +2740,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 originLat: repo.originLat,
                 originLng: repo.originLng,
               );
+              if (seq != requestSeq) return;
               if (live != null && live.items.isNotEmpty && mounted) {
                 setState(() {
+                  _serverTop5Signature = _currentTop5Signature();
                   _serverTop5DestIds = [
                     for (final item in live.items) item.destinationId,
                   ];
                 });
               }
-              if (!sheetCtx.mounted) return;
+              if (!sheetCtx.mounted || seq != requestSeq) return;
               if (live == null) {
                 final fallback = repo.computeGuestTop5Places(
                   interests: selected,
@@ -2736,6 +2772,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 result = live;
                 message = null;
                 loading = false;
+              });
+            }
+
+            if (!initialized) {
+              initialized = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (sheetCtx.mounted) unawaited(runMatch());
               });
             }
 
@@ -2784,16 +2827,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           FilterChip(
                             label: Text(group.label),
                             selected: selected.contains(group.key),
-                            onSelected: (sel) => setSheetState(() {
-                              if (sel) {
-                                selected.add(group.key);
-                              } else {
-                                selected.remove(group.key);
-                                selected.removeAll(
-                                  group.subtypes.map((s) => s.key),
-                                );
-                              }
-                            }),
+                            onSelected: (sel) {
+                              setSheetState(() {
+                                if (sel) {
+                                  selected.add(group.key);
+                                } else {
+                                  selected.remove(group.key);
+                                  selected.removeAll(
+                                    group.subtypes.map((s) => s.key),
+                                  );
+                                }
+                              });
+                              unawaited(runMatch());
+                            },
                           ),
                       ],
                     ),
@@ -2810,13 +2856,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 label: Text(sub.label),
                                 visualDensity: VisualDensity.standard,
                                 selected: selected.contains(sub.key),
-                                onSelected: (sel) => setSheetState(() {
-                                  if (sel) {
-                                    selected.add(sub.key);
-                                  } else {
-                                    selected.remove(sub.key);
-                                  }
-                                }),
+                                onSelected: (sel) {
+                                  setSheetState(() {
+                                    if (sel) {
+                                      selected.add(sub.key);
+                                    } else {
+                                      selected.remove(sub.key);
+                                    }
+                                  });
+                                  unawaited(runMatch());
+                                },
                               ),
                           ],
                         ),
@@ -2829,6 +2878,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         child: TextField(
                           controller: budgetCtrl,
                           keyboardType: TextInputType.number,
+                          onChanged: (_) {
+                            budgetDebounce?.cancel();
+                            budgetDebounce = Timer(
+                              const Duration(milliseconds: 350),
+                              () {
+                                if (sheetCtx.mounted) unawaited(runMatch());
+                              },
+                            );
+                          },
                           decoration: InputDecoration(
                             labelText: 'Budget (₱, optional)',
                             border: OutlineInputBorder(
@@ -2850,7 +2908,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  if (loading)
+                  if (loading && result != null)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  if (loading && result == null)
                     const Center(
                       child: Padding(
                         padding: EdgeInsets.all(20),
@@ -2931,7 +2994,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      budgetDebounce?.cancel();
+    });
   }
 }
 
