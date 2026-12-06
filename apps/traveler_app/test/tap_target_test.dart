@@ -57,8 +57,8 @@ void main() {
     return expectBigEnough(
       t,
       (r) => ExploreScreen(repo: r),
-      ignoring: (reason) =>
-          reason.contains('Chip') || reason.contains('FilterChip'),
+      // No exemption for chips: the map's filter strip is 48 px tall so they keep
+      // their full tap target.
       beforeCheck: (tester, repo) async {
         await tester.tap(find.byKey(const ValueKey('view-toggle-map')));
         await tester.pump(const Duration(milliseconds: 500));

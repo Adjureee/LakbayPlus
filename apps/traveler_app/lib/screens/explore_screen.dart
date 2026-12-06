@@ -1430,6 +1430,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       searchController: _searchController,
       onSearchChanged: (q) => setState(() => _searchQuery = q.trim()),
       onSwitchToList: () => _setMapView(false),
+      onOpenFilters: _openAllFiltersSheet,
     );
   }
 

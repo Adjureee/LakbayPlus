@@ -794,7 +794,7 @@ void main() {
       expect(find.textContaining('List ('), findsOneWidget);
       expect(find.byTooltip('Map Layers'), findsOneWidget);
       expect(find.byTooltip('Fit Route Stops'), findsOneWidget);
-      expect(find.byTooltip('Zoom In'), findsNothing);
+      expect(find.byTooltip('Zoom In'), findsOneWidget);
       expect(find.byKey(ValueKey('map-card-heart-${places.first.id}')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('map-filter-top5')));

@@ -1093,8 +1093,6 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                     bottom: widget.controlsBottomOffset,
                     child: Builder(
                       builder: (context) {
-                        final isDesktopRail =
-                            MediaQuery.sizeOf(context).width >= 768;
                         final layersActive = widget.repo.showLiveTraffic ||
                             widget.repo.activeMapStyle !=
                                 MapboxStylePreset.outdoors ||
@@ -1166,11 +1164,24 @@ class LakbayMapboxMapState extends State<LakbayMapboxMap>
                                 } else if (lat != null && lng != null) {
                                   flyTo(lat, lng, zoom: math.max(_zoom, 10.6));
                                 } else {
-                                  fitBounds();
+                                  // No position yet: say so rather than silently doing
+                                  // what "Fit Route Stops" below already does.
+                                  ScaffoldMessenger.maybeOf(context)
+                                    ?..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          "Your location isn't available yet. "
+                                          'Turn on location access to center the map on you.',
+                                        ),
+                                      ),
+                                    );
                                 }
                               },
                             ),
-                            if (isDesktopRail) ...[
+                            // Zoom buttons on every screen size: pinch is a two-finger
+                            // gesture, and some travelers cannot use it.
+                            ...[
                               const SizedBox(height: 8),
                               Container(
                                 decoration: BoxDecoration(

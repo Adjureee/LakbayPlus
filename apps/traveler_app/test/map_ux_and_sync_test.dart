@@ -642,12 +642,12 @@ void main() {
         final unobstructedFraction = (sheetRect.top - dayChipsRect.bottom) / 844.0;
         expect(unobstructedFraction, greaterThanOrEqualTo(0.65));
 
-        // Calm 3-button right rail on mobile touch screens (no + / - zoom clutter).
+        // Right rail on phones: layers, locate, zoom (pinch needs two fingers) and fit.
         expect(find.byTooltip('Map Layers'), findsOneWidget);
         expect(find.byTooltip('Center on My Location'), findsOneWidget);
         expect(find.byTooltip('Fit Route Stops'), findsOneWidget);
-        expect(find.byTooltip('Zoom In'), findsNothing);
-        expect(find.byTooltip('Zoom Out'), findsNothing);
+        expect(find.byTooltip('Zoom In'), findsOneWidget);
+        expect(find.byTooltip('Zoom Out'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -678,7 +678,7 @@ void main() {
         expect(find.textContaining('List ('), findsOneWidget);
         expect(find.byKey(const ValueKey('discover-map-fullscreen-btn')), findsOneWidget);
         expect(find.byTooltip('Map Layers'), findsOneWidget);
-        expect(find.byTooltip('Zoom In'), findsNothing);
+        expect(find.byTooltip('Zoom In'), findsOneWidget);
 
         // Verify >= 65% unobstructed map canvas between filter strip and bottom carousel.
         final filterTop5Rect =

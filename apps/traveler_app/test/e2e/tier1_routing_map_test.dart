@@ -504,7 +504,7 @@ void main() {
     );
 
     testWidgets(
-      'F3.4: mobile rail (Map Layers, Locate, Fit Route Stops) meets >=48dp and drops zoom clutter',
+      'F3.4: mobile rail (Map Layers, Locate, Zoom, Fit Route Stops) meets >=48dp, and Locate says when there is no location',
       (tester) async {
         setTestViewport(tester, phoneViewport390x844);
         final router = E2eMockRouter();
@@ -518,11 +518,12 @@ void main() {
         );
         await pumpBounded(tester);
 
-        expect(find.byTooltip('Zoom In'), findsNothing);
-        expect(find.byTooltip('Zoom Out'), findsNothing);
+        // Zoom stays on phones: pinch is a two-finger gesture not everyone can make.
         for (final tooltip in const [
           'Map Layers',
           'Center on My Location',
+          'Zoom In',
+          'Zoom Out',
           'Fit Route Stops',
         ]) {
           final btn = find.byTooltip(tooltip);
@@ -539,6 +540,13 @@ void main() {
             reason: '$tooltip height ${rect.height} < 48dp',
           );
         }
+
+        expect(repo.userLat, isNull);
+        await tester.tap(find.byKey(const ValueKey('map-locate-btn')));
+        // The map listens for double taps, so a single tap resolves after the
+        // double-tap window.
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining("Your location isn't available yet"), findsOneWidget);
       },
     );
 

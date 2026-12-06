@@ -80,6 +80,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Top 5 for you'), findsOneWidget);
     });
+
+    testWidgets('the phone map keeps a Filters chip that opens All Filters', (tester) async {
+      phone(tester, const Size(390, 844));
+      final r = await repo(tester);
+      await tester.pumpWidget(MaterialApp(home: ExploreScreen(repo: r)));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.byKey(const ValueKey('view-toggle-map')));
+      await tester.pump(const Duration(milliseconds: 500));
+      final chip = find.byKey(const ValueKey('map-filters-chip'));
+      expect(chip, findsOneWidget);
+      expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
+
+      await tester.tap(chip);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('All Filters'), findsOneWidget);
+    });
   });
 
   group('map pins and controls', () {
@@ -168,7 +186,9 @@ void main() {
       expect(find.byKey(const ValueKey('pin-dot-a')), findsNothing);
       expect(find.byTooltip('Map Layers'), findsOneWidget);
       expect(find.byTooltip('Fit Route Stops'), findsOneWidget);
-      expect(find.byTooltip('Zoom In'), findsNothing);
+      // The full rail keeps zoom on phones too (pinch needs two fingers).
+      expect(find.byTooltip('Zoom In'), findsOneWidget);
+      expect(find.byTooltip('Zoom Out'), findsOneWidget);
     });
   });
 }

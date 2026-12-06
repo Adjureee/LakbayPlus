@@ -30,6 +30,8 @@ class ExploreMapSplitView extends StatefulWidget {
   final TextEditingController? searchController;
   final ValueChanged<String>? onSearchChanged;
   final VoidCallback? onSwitchToList;
+  /// Opens the screen's All Filters sheet; shown as a chip on the phone map.
+  final VoidCallback? onOpenFilters;
 
   const ExploreMapSplitView({
     super.key,
@@ -48,6 +50,7 @@ class ExploreMapSplitView extends StatefulWidget {
     this.searchController,
     this.onSearchChanged,
     this.onSwitchToList,
+    this.onOpenFilters,
   });
 
   @override
@@ -547,7 +550,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
               child: buildMap(
                 controlsTopOffset: widget.isFullScreen
                     ? safeTop + 12
-                    : safeTop + 112,
+                    : safeTop + 124,
                 controlsBottomOffset:
                     showCarousel ? safeBottom + 174 : safeBottom + 24,
               ),
@@ -563,7 +566,11 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                 top: safeTop + 68,
                 left: 0,
                 right: 0,
-                child: _buildFilterStrip(places.length, showListChip: false),
+                child: _buildFilterStrip(
+                  places.length,
+                  showListChip: false,
+                  showFiltersChip: true,
+                ),
               ),
             ] else if (widget.onToggleFullScreen != null)
               Positioned(
@@ -736,7 +743,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
             if (ctrl.text.isNotEmpty)
               IconButton(
                 tooltip: 'Clear search',
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: () {
                   ctrl.clear();
                   if (widget.onSearchChanged != null) {
@@ -766,7 +773,7 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                   }
                 },
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -816,13 +823,41 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
     );
   }
 
-  Widget _buildFilterStrip(int placeCount, {bool showListChip = true}) {
+  Widget _buildFilterStrip(
+    int placeCount, {
+    bool showListChip = true,
+    bool showFiltersChip = false,
+  }) {
+    // 48 px tall so every chip keeps its full padded tap target.
     return SizedBox(
-      height: 38,
+      height: 48,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         children: [
+          if (showFiltersChip && widget.onOpenFilters != null) ...[
+            ActionChip(
+              key: const ValueKey('map-filters-chip'),
+              visualDensity: VisualDensity.standard,
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
+              side: const BorderSide(color: LakbayColors.cardBorder),
+              avatar: const Icon(
+                Icons.tune_rounded,
+                size: 15,
+                color: LakbayColors.tealDeep,
+              ),
+              label: const Text(
+                'Filters',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: LakbayColors.tealDeep,
+                ),
+              ),
+              onPressed: widget.onOpenFilters,
+            ),
+            const SizedBox(width: 8),
+          ],
           if (showListChip) ...[
             ActionChip(
               key: const ValueKey('discover-map-list-toggle'),
