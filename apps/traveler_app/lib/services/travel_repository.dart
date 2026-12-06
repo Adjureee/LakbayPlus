@@ -420,35 +420,59 @@ class TravelRepository extends ChangeNotifier {
   /// Ranks up to [limit] catalog places locally using Simple Additive Weighting
   /// over real catalog metadata (selected vibes, budget fit, and proximity) so
   /// guests and offline travelers still get transparent Top 5 recommendations.
+  /// The words of the traveler's interests ("beaches", "food_markets"), each
+  /// with its singular form, because place tags are singular ("Beach",
+  /// "Museum"): "beaches" alone never matched a beach.
+  static Map<String, Set<String>> _interestTokens(Iterable<String> interests) {
+    String singular(String w) {
+      if (w.endsWith('ies') && w.length > 4) return '${w.substring(0, w.length - 3)}y';
+      if (RegExp(r'(ch|sh|ss|x)es$').hasMatch(w)) return w.substring(0, w.length - 2);
+      if (w.endsWith('s') && !w.endsWith('ss')) return w.substring(0, w.length - 1);
+      return w;
+    }
+
+    return {
+      for (final tok in interests
+          .map((v) => v.trim().toLowerCase())
+          .expand((v) => v.split(RegExp(r'[\s_,/&]+')))
+          .where((tok) => tok.length >= 3))
+        tok: {tok, singular(tok)},
+    };
+  }
+
+  /// The interest words [p] matches, by its tag, activities, description,
+  /// name or town.
+  static List<String> _matchedInterests(
+    ExploreTrip p,
+    Map<String, Set<String>> tokens,
+  ) {
+    if (tokens.isEmpty) return const [];
+    final hay = [
+      p.tag ?? '',
+      p.activities ?? '',
+      p.description ?? '',
+      p.title,
+      p.municipalityLabel,
+    ].join(' ').toLowerCase();
+    return [
+      for (final entry in tokens.entries)
+        if (entry.value.any(hay.contains)) entry.key,
+    ];
+  }
+
   List<TopPlaceRecommendation> computeGuestTop5Places({
     Set<String>? interests,
     double? budgetPhp,
     int limit = 5,
   }) {
     if (_allTrips.isEmpty || limit <= 0) return const [];
-    final activeVibes = (interests ?? selectedVibes)
-        .map((v) => v.trim().toLowerCase())
-        .where((v) => v.isNotEmpty)
-        .expand((v) => v.split(RegExp(r'[\s_,/&]+')))
-        .where((tok) => tok.length >= 3)
-        .toSet();
+    final activeVibes = _interestTokens(interests ?? selectedVibes);
     final baseLat = hasOrigin ? originLat! : MapboxService.davaoCenterLat;
     final baseLng = hasOrigin ? originLng! : MapboxService.davaoCenterLng;
 
     final scored = <({ExploreTrip place, double score, List<String> reasons, int tier})>[];
     for (final p in _allTrips) {
-      final hay = [
-        p.tag ?? '',
-        p.activities ?? '',
-        p.description ?? '',
-        p.title,
-        p.municipalityLabel,
-      ].join(' ').toLowerCase();
-
-      final matchedVibes = <String>[];
-      for (final tok in activeVibes) {
-        if (hay.contains(tok)) matchedVibes.add(tok);
-      }
+      final matchedVibes = _matchedInterests(p, activeVibes);
 
       final distKm = MapboxService.haversineKm(baseLat, baseLng, p.lat, p.lng);
       final proximityNorm = (1.0 - (distKm / 120.0)).clamp(0.0, 1.0);
@@ -7003,9 +7027,17 @@ class TravelRepository extends ChangeNotifier {
     bool near(ExploreTrip p) =>
         anchor == null ||
         MapboxService.haversineKm(anchor.lat, anchor.lng, p.lat, p.lng) <= 60;
+    // Places that match the traveler's interests come first (nearest first
+    // among them); others only when there are not enough matches. Nearness
+    // alone used to win, so a Beaches trip got the museums in town.
+    final tokens = _interestTokens(interests);
+    bool matches(ExploreTrip p) =>
+        tokens.isEmpty || _matchedInterests(p, tokens).isNotEmpty;
     final ordered = [
-      ...candidates.where(near),
-      ...candidates.where((p) => !near(p)),
+      ...candidates.where((p) => matches(p) && near(p)),
+      ...candidates.where((p) => matches(p) && !near(p)),
+      ...candidates.where((p) => !matches(p) && near(p)),
+      ...candidates.where((p) => !matches(p) && !near(p)),
     ];
     final added = <ExploreTrip>[];
     for (final place in ordered) {

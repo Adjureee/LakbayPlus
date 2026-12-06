@@ -226,6 +226,34 @@ void main() {
       expect(text, contains('and 6 more'));
     });
 
+    test('a Beaches trip is filled with beaches before nearby places of another kind', () async {
+      // Museums sit near the pick; the beaches are far. Interest "beaches" must
+      // still match places tagged "beach" and come first.
+      final catalog = [
+        for (final p in _catalog)
+          {
+            ...p,
+            'category': switch (p['destination_id'] as int) {
+              77 => 'waterfall',
+              1 || 2 || 3 || 4 => 'museum',
+              _ => 'beach',
+            },
+          },
+      ];
+      final server = _Server(catalog: catalog);
+      final repo = await _repoWithOnePick(server);
+      repo.toggleVibe('beaches');
+
+      await repo.planWithPicks();
+
+      final sent = server.calls.lastWhere((c) => c.path == '/planning/timeline').body;
+      final ids = ((sent['state'] as Map)['destination_ids'] as List).cast<int>();
+      expect(ids.first, 77);
+      expect(ids.sublist(1, 8), unorderedEquals([5, 6, 7, 8, 9, 10, 11]),
+          reason: 'all seven beaches before any museum');
+      expect(ids, hasLength(9), reason: 'one museum only once the beaches ran out');
+    });
+
     test('a trip with a place for every day is left as the traveler picked it', () async {
       final server = _Server(catalog: _catalog);
       final repo = await _repoWithOnePick(server);
