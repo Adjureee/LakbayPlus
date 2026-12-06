@@ -293,12 +293,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     ),
                   ),
                   Expanded(
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeTop: true,
-                      child: FadeThroughIndexedStack(
-                        index: selectedIndex,
-                        children: pages,
+                    // The body's own context: it carries the bottom nav's
+                    // height in its padding, which pages use to stay above it.
+                    child: Builder(
+                      builder: (bodyContext) => MediaQuery.removePadding(
+                        context: bodyContext,
+                        removeTop: true,
+                        child: FadeThroughIndexedStack(
+                          index: selectedIndex,
+                          children: pages,
+                        ),
                       ),
                     ),
                   ),

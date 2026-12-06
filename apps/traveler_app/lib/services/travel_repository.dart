@@ -35,6 +35,7 @@ class TravelRepository extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _catalogRetryTimer?.cancel();
     _liveSubscription?.cancel();
     _notificationTimer?.cancel();
     // A removal still waiting to be undone is made final, not lost.
@@ -1503,6 +1504,28 @@ class TravelRepository extends ChangeNotifier {
     }
   }
 
+  Timer? _catalogRetryTimer;
+  int _catalogRetryCount = 0;
+
+  /// While the catalog cannot load, tries again by itself: 5 s, 10 s, 20 s,
+  /// 40 s, then every minute. A sleeping server can take a minute to wake and
+  /// its first request times out without marking it unreachable, so nothing
+  /// else would clear the offline banner until the traveler tapped it.
+  void _scheduleCatalogRetry(bool offlineNow) {
+    _catalogRetryTimer?.cancel();
+    _catalogRetryTimer = null;
+    if (!offlineNow || _disposed) {
+      _catalogRetryCount = 0;
+      return;
+    }
+    final seconds = math.min(60, 5 << math.min(_catalogRetryCount, 4));
+    _catalogRetryCount++;
+    _catalogRetryTimer = Timer(Duration(seconds: seconds), () {
+      _catalogRetryTimer = null;
+      if (!_disposed) unawaited(refreshFromApi());
+    });
+  }
+
   /// Syncs live active destinations from `/api/v1/destinations`: upserts active
   /// records, updates details/images/prices, and removes deactivated `api_*` items.
   Future<void> refreshFromApi() async {
@@ -1514,6 +1537,7 @@ class TravelRepository extends ChangeNotifier {
       _isOfflineCatalog = offlineNow;
       changed = true;
     }
+    _scheduleCatalogRetry(offlineNow);
 
     final remoteIds = remoteTrips.map((t) => t.id).toSet();
     final staleApiIds = _allTrips

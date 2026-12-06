@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lakbay_travel/core/lakbay_motion.dart';
 import 'package:lakbay_travel/main.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
@@ -370,11 +371,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(MainNavigationShell), findsOneWidget);
       expect(find.textContaining('You are offline'), findsNothing);
+      double pagesBottomPadding() => MediaQuery.paddingOf(
+            tester.element(find.byType(FadeThroughIndexedStack)),
+          ).bottom;
+      final onlineBottom = pagesBottomPadding();
+      expect(onlineBottom, greaterThan(0), reason: 'pages are told the nav height');
 
       online = false;
       await tester.runAsync(() => repo.apiCatalog.fetchAllActiveDestinations());
       await tester.pump();
       expect(find.textContaining('You are offline'), findsOneWidget);
+      // The banner must not drop the nav's height, or map controls slide under it.
+      expect(pagesBottomPadding(), onlineBottom);
       // Tapping it retries, so it is a full-size target.
       expect(tester.getSize(find.ancestor(of: find.textContaining('You are offline'), matching: find.byType(InkWell)).first).height, greaterThanOrEqualTo(48));
 
@@ -385,6 +393,57 @@ void main() {
       });
       await tester.pump();
       expect(find.textContaining('You are offline'), findsNothing);
+    });
+
+    testWidgets('the banner clears by itself once a waking server answers, with no tap', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      // A sleeping server answers 503 (or times out) until it has started.
+      var awake = false;
+      var catalogCalls = 0;
+      final repo = repoWith(MockClient((request) async {
+        if (request.url.path == '/api/v1/destinations') {
+          catalogCalls++;
+          if (!awake) return http.Response('starting', 503);
+          return http.Response(
+            jsonEncode([
+              {
+                'destination_id': 1,
+                'name': 'Davao Spot',
+                'district': 'Davao City',
+                'category': 'Nature',
+                'lat': 7.07,
+                'lng': 125.61,
+                'description': 'A place',
+                'estimated_cost': 1200,
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response('[]', 200);
+      }));
+      addTearDown(repo.dispose);
+
+      await repo.refreshFromApi();
+      expect(repo.isOffline, isTrue);
+
+      // Still asleep at the first retry: it keeps trying, waiting longer.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(catalogCalls, 2);
+      expect(repo.isOffline, isTrue);
+
+      awake = true;
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(catalogCalls, 3);
+      expect(repo.isOffline, isFalse);
+
+      // Once loaded, it stops retrying.
+      await tester.pump(const Duration(minutes: 3));
+      expect(catalogCalls, 3);
     });
   });
 }
