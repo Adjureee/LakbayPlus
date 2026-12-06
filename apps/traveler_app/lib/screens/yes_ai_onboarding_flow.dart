@@ -34,7 +34,6 @@ class YesAiOnboardingFlow extends StatefulWidget {
 class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
   // 0 = Interactive AI trip planner, 1 = "Good so far?", 2 = "First plan, done."
   int _stage = 0;
-  int _planningPercent = 76;
   ItineraryTrip? _selectedOnboardingTrip;
   ItineraryTrip? _generatedTrip;
   bool _planFailed = false;
@@ -111,46 +110,29 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
   }
 
   Future<void> _enterStageThreeAndGenerate() async {
+    // No made-up percentages: the loading view shows its steps as in progress
+    // until the plan arrives or fails.
     setState(() {
       _stage = 2;
-      _planningPercent = 76;
       _planFailed = false;
       _generatedTrip = null;
     });
 
     final alreadyBuilt = _selectedOnboardingTrip;
     if (alreadyBuilt != null) {
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      final trip = alreadyBuilt.avgTemp.trim().isEmpty
+          ? await widget.repo.loadLiveDetailsForTrip(alreadyBuilt)
+          : alreadyBuilt;
       if (!mounted) return;
-      setState(() => _planningPercent = 94);
-      if (alreadyBuilt.avgTemp.trim().isEmpty) {
-        final enriched = await widget.repo.loadLiveDetailsForTrip(alreadyBuilt);
-        if (!mounted) return;
-        setState(() {
-          _generatedTrip = enriched;
-          _planningPercent = 100;
-        });
-        return;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      if (!mounted) return;
-      setState(() {
-        _generatedTrip = alreadyBuilt;
-        _planningPercent = 100;
-      });
+      setState(() => _generatedTrip = trip);
       return;
     }
 
-    final tripFuture = widget.repo.buildOnboardingItinerary();
-    await Future<void>.delayed(const Duration(milliseconds: 450));
-    if (mounted) setState(() => _planningPercent = 88);
-
-    final trip = await tripFuture;
+    final trip = await widget.repo.buildOnboardingItinerary();
     if (!mounted) return;
     setState(() {
       _generatedTrip = trip;
       _planFailed = trip == null;
-      _planningPercent = trip == null ? 76 : 100;
     });
   }
 
@@ -1481,8 +1463,9 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                         borderRadius: BorderRadius.circular(30),
                       ),
                     ),
+                    // It builds the first plan; nothing is rated here.
                     child: const Text(
-                      'Rate Lakbay+✦',
+                      'Build my first plan',
                       style: TextStyle(
                         fontFamily: 'FigGrotesk',
                         fontSize: 16,
@@ -1501,7 +1484,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
 
   // Stage 2: Mutually exclusive Loading / Error / "First plan, done." states
   Widget _buildFirstPlanDoneStage(BuildContext context) {
-    final isReady = _planningPercent >= 100 && _generatedTrip != null;
+    final isReady = _generatedTrip != null;
     final routeSummary = _stageDestinationSummary();
 
     final String headingTitle;
@@ -1669,10 +1652,7 @@ class _YesAiOnboardingFlowState extends State<YesAiOnboardingFlow> {
                     ),
                   ),
                 ] else if (!isReady) ...[
-                  FirstPlanLoadingView(
-                    progressPercent: _planningPercent,
-                    routeSummary: routeSummary,
-                  ),
+                  FirstPlanLoadingView(routeSummary: routeSummary),
                   const Spacer(),
                 ] else ...[
                   Container(

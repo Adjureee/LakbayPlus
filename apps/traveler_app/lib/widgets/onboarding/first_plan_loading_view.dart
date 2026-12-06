@@ -9,13 +9,14 @@ import '../../theme/lakbay_theme.dart';
 /// traveler's first Davao Region itinerary. Uses canonical Teal, Cocoa Orange,
 /// and White/Mist tones with honest real-stage progress indicators and full
 /// `MediaQuery.disableAnimations` support.
+/// Shown while the first plan is built. The server reports no progress, so
+/// the steps are all shown as in progress: none is ticked off before the plan
+/// arrives (they used to be ticked from made-up percentages).
 class FirstPlanLoadingView extends StatefulWidget {
-  final int progressPercent;
   final String routeSummary;
 
   const FirstPlanLoadingView({
     super.key,
-    required this.progressPercent,
     required this.routeSummary,
   });
 
@@ -53,12 +54,6 @@ class _FirstPlanLoadingViewState extends State<FirstPlanLoadingView>
     super.dispose();
   }
 
-  int get _activeStage {
-    if (widget.progressPercent >= 72) return 2;
-    if (widget.progressPercent >= 36) return 1;
-    return 0;
-  }
-
   @override
   Widget build(BuildContext context) {
     const stages = [
@@ -66,8 +61,6 @@ class _FirstPlanLoadingViewState extends State<FirstPlanLoadingView>
       'Calculating routes & transit times',
       'Organizing your day-by-day plan',
     ];
-    final activeIdx = _activeStage;
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
@@ -108,8 +101,8 @@ class _FirstPlanLoadingViewState extends State<FirstPlanLoadingView>
                 for (var i = 0; i < stages.length; i++) ...[
                   _StageRow(
                     label: stages[i],
-                    isDone: i < activeIdx,
-                    isActive: i == activeIdx,
+                    isDone: false,
+                    isActive: true,
                     pulse: 0.5 + 0.5 * math.sin(_controller.value * math.pi * 2),
                   ),
                   if (i < stages.length - 1) const SizedBox(height: 10),

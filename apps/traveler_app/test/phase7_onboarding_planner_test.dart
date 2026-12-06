@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:lakbay_travel/screens/yes_ai_onboarding_flow.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/location_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
+import 'package:lakbay_travel/widgets/onboarding/first_plan_loading_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _jsonRes(Object body, [int statusCode = 200]) => http.Response(
@@ -241,7 +243,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Good so far?'), findsOneWidget);
 
-      await tester.tap(find.text('Rate Lakbay+✦'));
+      await tester.tap(find.text('Build my first plan'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('First plan, done.'), findsOneWidget);
@@ -511,9 +513,13 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final failClient = MockClient(
-        (_) async => http.Response('{"detail":"unavailable"}', 503),
-      );
+      // Once armed, requests wait for [release], so the loading view can be checked.
+      var armed = false;
+      final release = Completer<void>();
+      final failClient = MockClient((_) async {
+        if (armed) await release.future;
+        return http.Response('{"detail":"unavailable"}', 503);
+      });
       final repo = TravelRepository(
         apiCatalog: LakbayApiCatalogService(
           baseUrlOverride: 'https://api.lakbay.test/api/v1',
@@ -532,8 +538,19 @@ void main() {
       // Advance Stage 0 -> Stage 1 -> Stage 2 without any pre-built chat trip.
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Rate Lakbay+✦'));
+      // The button builds the plan: it does not ask for a rating.
+      expect(find.textContaining('Rate'), findsNothing);
+      armed = true;
+      await tester.tap(find.text('Build my first plan'));
       await tester.pump();
+      // While it builds, no step is ticked off before anything has finished.
+      final loading = find.byType(FirstPlanLoadingView);
+      expect(loading, findsOneWidget);
+      expect(
+        find.descendant(of: loading, matching: find.byIcon(Icons.check_rounded)),
+        findsNothing,
+      );
+      release.complete();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 550)),
       );
