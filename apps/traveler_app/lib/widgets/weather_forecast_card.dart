@@ -113,7 +113,21 @@ class WeatherForecastCard extends StatelessWidget {
               ),
             )
           else ...[
-            if (forecast!.current != null) _buildCurrentRow(forecast!.current!),
+            if (forecast!.isStale)
+              const Padding(
+                key: ValueKey('weather-stale-note'),
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Saved forecast: live weather is unavailable right now, so this may be out of date.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: LakbayColors.textSecondary,
+                  ),
+                ),
+              ),
+            // An old reading is not the weather now, so it is left out.
+            if (forecast!.current != null && !forecast!.isStale)
+              _buildCurrentRow(forecast!.current!),
             if (forecast!.days.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Divider(height: 1, color: LakbayColors.cardBorder),

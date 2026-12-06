@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -312,6 +313,8 @@ def test_open_meteo_429_falls_back_to_met_no(monkeypatch):
     assert fc.current is not None and fc.current.provider == "met-no"
     assert len(fc.days) == 2
     assert fc.days[1].condition.main == "Rain"
+    # MET Norway gives no rain probability; none is guessed from the symbol.
+    assert all(day.rain_chance_percent is None for day in fc.days)
     assert calls == ["api.open-meteo.com", "api.met.no"]
 
 
@@ -341,4 +344,63 @@ def test_stale_cache_served_when_free_providers_fail(monkeypatch):
     fail_all = True
     second = asyncio.run(service.forecast(lat=7.071, lng=125.611, days=2))
     assert second.provider == "met-no"
-    assert len(second.days) == 2
+    # Saved weather says it is saved, and keeps only days that have not passed.
+    assert first.is_stale is False
+    assert second.is_stale is True
+    assert second.current is not None and second.current.is_stale is True
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    assert [d.date for d in second.days] == [d.date for d in first.days if d.date >= today]
+
+
+def test_open_meteo_day_without_probability_has_no_rain_chance():
+    from app.features.weather.service import (
+        _open_meteo_current_response,
+        _open_meteo_forecast_response,
+    )
+
+    payload = {
+        "latitude": 7.07,
+        "longitude": 125.61,
+        "current": {"time": "2026-12-07T08:00", "temperature_2m": 30.0, "weather_code": 2},
+        "daily": {
+            "time": ["2026-12-07", "2026-12-08"],
+            "weather_code": [2, 61],
+            "temperature_2m_max": [32.0, 29.5],
+            "temperature_2m_min": [25.0, 24.0],
+            "precipitation_probability_max": [None, 40],
+        },
+    }
+    current = _open_meteo_current_response(payload, fallback_lat=7.07, fallback_lng=125.61)
+    fc = _open_meteo_forecast_response(
+        payload, fallback_lat=7.07, fallback_lng=125.61, days=2, current=current
+    )
+    assert fc.days[0].rain_chance_percent is None
+    assert fc.days[1].rain_chance_percent == 40
+
+
+def test_mark_stale_flags_both_parts_and_drops_past_days():
+    from datetime import date
+
+    from app.features.weather.schemas import (
+        CurrentWeatherResponse,
+        WeatherCondition,
+        WeatherForecastDay,
+        WeatherForecastResponse,
+    )
+    from app.features.weather.service import _mark_stale
+
+    cond = WeatherCondition(main="Clouds", description="partly cloudy")
+    current = CurrentWeatherResponse(lat=7.0, lng=125.6, condition=cond, advisory="ok")
+    fc = WeatherForecastResponse(
+        lat=7.0,
+        lng=125.6,
+        current=current,
+        days=[
+            WeatherForecastDay(date=date(2026, 12, d), condition=cond, advisory="ok")
+            for d in (5, 6, 7, 8)
+        ],
+    )
+    cur2, fc2 = _mark_stale(current, fc, today=date(2026, 12, 7))
+    assert cur2.is_stale and fc2.is_stale and fc2.current.is_stale
+    assert [d.date.day for d in fc2.days] == [7, 8]
+    assert current.is_stale is False  # the inputs are not changed

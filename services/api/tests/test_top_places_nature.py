@@ -155,7 +155,7 @@ def today():
     return _today()
 
 
-def fake_forecast(monkeypatch, rain_percent: int, *, fail: bool = False):
+def fake_forecast(monkeypatch, rain_percent: int | None, *, fail: bool = False):
     calls = []
 
     async def provider(self, lat, lng, days):
@@ -224,6 +224,18 @@ def test_a_weather_outage_does_not_break_the_recommendations(client, osrm, monke
 
     assert [item["name"] for item in body["items"]] == ["Falls"]
     assert "The weather forecast is unavailable right now, so weather is not scored." in body["warnings"]
+
+
+def test_a_forecast_without_rain_chances_is_neutral(client, osrm, monkeypatch) -> None:
+    # The MET Norway fallback gives no rain probability; that must not crash scoring
+    # or count as a dry day.
+    fake_forecast(monkeypatch, rain_percent=None)
+    place(client, admin_headers(client), "Falls", "Waterfall")
+
+    body = rank(client, preference_groups=["nature_attractions"], travel_start_date=str(today()))
+
+    assert [item["name"] for item in body["items"]] == ["Falls"]
+    assert factor(body["items"][0], "weather_season")["used_default"] is True
 
 
 # Filling the list ------------------------------------------------------------------------------------

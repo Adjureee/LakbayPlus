@@ -57,9 +57,14 @@ class WeatherForecastBundle {
   final WeatherCurrent? current;
   final List<WeatherDayForecast> days;
 
+  /// True when every live provider failed and the server sent the last weather
+  /// it saved for this place, so it may be out of date.
+  final bool isStale;
+
   const WeatherForecastBundle({
     this.current,
     this.days = const [],
+    this.isStale = false,
   });
 
   bool get isEmpty => current == null && days.isEmpty;

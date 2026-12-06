@@ -334,7 +334,8 @@ class RecommendationService:
             chances = [
                 day.rain_chance_percent
                 for day in getattr(forecast, "days", [])
-                if _within(day.date, start, end)
+                # A provider without a rain probability gives None: not scored.
+                if _within(day.date, start, end) and day.rain_chance_percent is not None
             ]
             if not chances:
                 continue

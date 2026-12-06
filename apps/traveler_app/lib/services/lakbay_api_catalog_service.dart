@@ -2555,6 +2555,9 @@ class LakbayApiCatalogService {
       if (res.statusCode != 200) return null;
       final decoded = jsonDecode(res.body);
       if (decoded is! Map<String, dynamic>) return null;
+      // A saved reading is not the weather now, and this short form has no room
+      // to say so: treat it as unavailable.
+      if (decoded['is_stale'] == true) return null;
       final temp = (decoded['temp_c'] as num?)?.round();
       final cond = decoded['condition'] as Map<String, dynamic>? ?? const {};
       final owCode = (cond['code'] as num?)?.toInt();
@@ -2677,7 +2680,11 @@ class LakbayApiCatalogService {
         }
       }
 
-      final bundle = WeatherForecastBundle(current: current, days: forecastDays);
+      final bundle = WeatherForecastBundle(
+        current: current,
+        days: forecastDays,
+        isStale: decoded['is_stale'] == true,
+      );
       return bundle.isEmpty ? null : bundle;
     } catch (_) {
       return null;

@@ -26,6 +26,9 @@ class CurrentWeatherResponse(BaseModel):
     rain_1h_mm: float | None = None
     condition: WeatherCondition
     advisory: str
+    # True when every provider failed and this is the last weather we saved for
+    # the place: it may be hours or days old, so the app must say so.
+    is_stale: bool = False
 
 
 class WeatherForecastDay(BaseModel):
@@ -33,7 +36,8 @@ class WeatherForecastDay(BaseModel):
     temp_min_c: float | None = None
     temp_max_c: float | None = None
     temp_avg_c: float | None = None
-    rain_chance_percent: int = Field(ge=0, le=100)
+    # None when the provider gives no rain probability; never estimated.
+    rain_chance_percent: int | None = Field(default=None, ge=0, le=100)
     condition: WeatherCondition
     advisory: str
 
@@ -45,3 +49,4 @@ class WeatherForecastResponse(BaseModel):
     lng: float
     days: list[WeatherForecastDay]
     current: CurrentWeatherResponse | None = None
+    is_stale: bool = False

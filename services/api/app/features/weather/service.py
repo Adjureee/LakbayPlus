@@ -126,7 +126,7 @@ class WeatherService:
                         days=days,
                         current=current,
                     )
-                    return current, fc
+                    return _mark_stale(current, fc)
                 stale_met = _stale_weather_cache.get(met_key)
                 if stale_met is not None:
                     current = _met_no_current_response(stale_met, fallback_lat=lat, fallback_lng=lng)
@@ -137,7 +137,7 @@ class WeatherService:
                         days=days,
                         current=current,
                     )
-                    return current, fc
+                    return _mark_stale(current, fc)
                 raise om_exc
 
     async def destination_weather(
@@ -690,7 +690,7 @@ def _open_meteo_forecast_response(
             else (temp_max or temp_min)
         )
         raw_prob = _int_or_none(rain_probs[idx]) if idx < len(rain_probs) else None
-        rain_chance = max(0, min(100, raw_prob if raw_prob is not None else 0))
+        rain_chance = max(0, min(100, raw_prob)) if raw_prob is not None else None
         forecast_days.append(
             WeatherForecastDay(
                 date=forecast_date,
@@ -711,6 +711,25 @@ def _open_meteo_forecast_response(
         days=forecast_days,
         current=current,
     )
+
+
+def _mark_stale(
+    current: CurrentWeatherResponse,
+    fc: WeatherForecastResponse,
+    *,
+    today: date | None = None,
+) -> tuple[CurrentWeatherResponse, WeatherForecastResponse]:
+    """Flag saved weather as stale and drop forecast days that have passed."""
+    local_today = today or datetime.now(_MANILA_TZ).date()
+    current = current.model_copy(update={"is_stale": True})
+    fc = fc.model_copy(
+        update={
+            "is_stale": True,
+            "current": current,
+            "days": [day for day in fc.days if day.date >= local_today],
+        }
+    )
+    return current, fc
 
 
 def _met_no_symbol_condition(symbol_code: str | None) -> WeatherCondition:
@@ -813,7 +832,6 @@ def _met_no_forecast_response(
 
     grouped_temps: dict[date, list[float]] = defaultdict(list)
     grouped_conditions: dict[date, list[WeatherCondition]] = defaultdict(list)
-    grouped_rain: dict[date, list[float]] = defaultdict(list)
 
     for entry in timeseries:
         if not isinstance(entry, dict):
@@ -835,10 +853,8 @@ def _met_no_forecast_response(
         temp = _float_or_none(details.get("air_temperature"))
         if temp is not None:
             grouped_temps[local_date].append(temp)
-        symbol, rain_mm = _met_no_symbol_and_rain(data)
+        symbol, _ = _met_no_symbol_and_rain(data)
         grouped_conditions[local_date].append(_met_no_symbol_condition(symbol))
-        if rain_mm is not None:
-            grouped_rain[local_date].append(rain_mm)
 
     forecast_days: list[WeatherForecastDay] = []
     for forecast_date in sorted(grouped_conditions.keys())[:days]:
@@ -851,15 +867,9 @@ def _met_no_forecast_response(
         temp_min = round(min(temps), 1) if temps else None
         temp_max = round(max(temps), 1) if temps else None
         temp_avg = round(mean(temps), 1) if temps else None
-        max_rain = max(grouped_rain.get(forecast_date, [0.0]))
-        if "thunder" in dominant_main.lower() or max_rain >= 3.0:
-            rain_chance = 80
-        elif max_rain > 0.2 or "rain" in dominant_main.lower():
-            rain_chance = 60
-        elif "clouds" in dominant_main.lower():
-            rain_chance = 20
-        else:
-            rain_chance = 10
+        # MET Norway's compact forecast has rain amounts but no probability, so no
+        # rain chance is given rather than one guessed from the weather symbol.
+        rain_chance = None
 
         forecast_days.append(
             WeatherForecastDay(
