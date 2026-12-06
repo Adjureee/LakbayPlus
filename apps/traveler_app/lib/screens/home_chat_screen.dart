@@ -568,15 +568,41 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
     ];
   }
 
+  String _resolveDynamicHeroPlace(BackdropItem backdrop) {
+    final origin = AiChatChipHelper.cleanPlaceLabel(widget.repo.originShortName);
+    final lower = origin.toLowerCase();
+    if (origin.isNotEmpty &&
+        lower != 'pinned location' &&
+        lower != 'current location') {
+      return origin;
+    }
+    final counts = <String, int>{};
+    final display = <String, String>{};
+    for (final place in widget.repo.allTrips) {
+      final raw = AiChatChipHelper.cleanPlaceLabel(place.municipalityLabel);
+      if (raw.isEmpty || raw.toLowerCase() == 'davao region') continue;
+      final key = raw.toLowerCase();
+      counts[key] = (counts[key] ?? 0) + 1;
+      display.putIfAbsent(key, () => raw);
+    }
+    if (counts.isNotEmpty) {
+      final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      return display[best.key]!;
+    }
+    final fallback = AiChatChipHelper.cleanPlaceLabel(backdrop.place);
+    return fallback.isNotEmpty ? fallback : backdrop.place;
+  }
+
   Widget _buildHeroLanding(BuildContext context, BackdropItem backdrop) {
     final firstName = widget.repo.profile.firstName;
+    final heroPlace = _resolveDynamicHeroPlace(backdrop);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 110),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           // One calm headline; the composer below is the main thing on screen.
           Text(
             '${firstName.trim().isEmpty ? 'Hi there' : 'Hi ${firstName.trim()}'},\nwhere to next?',
@@ -589,7 +615,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
 
           // Rounded Prompt Card with `+` and `Plan it ->`
           Container(
@@ -597,11 +623,12 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.96),
               borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.72)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
                 ),
               ],
             ),
@@ -615,8 +642,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
                   onSubmitted:
                       widget.repo.isAiTyping ? null : (_) => _handleSend(),
                   decoration: const InputDecoration(
-                    hintText:
-                        'Where to in Davao Region? Tell Lakbay+ your dates, budget and style...',
+                    hintText: 'Ask for places, a 2-day plan, or a budget...',
                     hintStyle: TextStyle(
                       color: LakbayColors.textSecondary,
                       fontSize: 15,
@@ -750,110 +776,34 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
-          // Quick Suggestion Pills
+          // Frosted quick actions grounded in live origin / catalog.
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 10,
+            runSpacing: 10,
             children: [
               _HeroChip(
-                label: 'Things to do in ${backdrop.place}',
+                icon: Icons.auto_awesome_rounded,
+                label: 'Surprise me',
                 onTap: () => _handleSend(
-                  'Show me places to visit around ${backdrop.place}',
+                  widget.repo.originDisplayName.isNotEmpty &&
+                          widget.repo.originDisplayName != 'Pinned location'
+                      ? 'Surprise me with places to visit near ${widget.repo.originDisplayName}'
+                      : 'Surprise me with places to visit in the Davao Region',
                 ),
               ),
               _HeroChip(
-                label: 'Surprise me',
+                icon: Icons.explore_outlined,
+                label: 'Things to do in $heroPlace',
                 onTap: () => _handleSend(
-                  widget.repo.hasOrigin
-                      ? 'Surprise me with places to visit near ${widget.repo.effectiveOriginLabel}'
-                      : 'Surprise me with places to visit in the Davao Region',
+                  'Show me places to visit around $heroPlace',
                 ),
               ),
             ],
           ),
-          // Smart, context-aware starter trip briefs (horizontal scrollable strip)
-          const SizedBox(height: 14),
-          Builder(
-            builder: (_) {
-              final starterBriefs = AiChatChipHelper.buildStarterBriefs(
-                catalogCities: widget.repo.allTrips
-                    .map((e) => e.municipalityLabel)
-                    .toSet()
-                    .toList(),
-                preferredVibes: widget.repo.selectedVibes.toList(),
-                strictBudget: widget.repo.strictBudgetFilter,
-              );
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (int idx = 0; idx < starterBriefs.length; idx++) ...[
-                      if (idx > 0) const SizedBox(width: 10),
-                      Builder(
-                        builder: (_) {
-                          final brief = starterBriefs[idx];
-                          return InkWell(
-                            onTap: widget.repo.isAiTyping
-                                ? null
-                                : () => _handleSend(brief.prompt),
-                            borderRadius: BorderRadius.circular(18),
-                            child: Container(
-                              width: 210,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    LakbayColors.tealDeep.withValues(alpha: 0.72),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.24),
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    brief.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontFamily: 'FigGrotesk',
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    brief.subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.82),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            },
-          ),
           if (widget.repo.categoryFacets.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             _buildBrowseCategoriesStrip(context),
           ],
           if (widget.repo.originRegionNote != null) ...[
@@ -1946,17 +1896,17 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 2),
-          child: const Text(
+          child: Text(
             'Browse by category',
             style: TextStyle(
-              color: Colors.white,
-              fontSize: 12,
+              color: Colors.white.withValues(alpha: 0.92),
+              fontSize: 12.5,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.2,
             ),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         SizedBox(
           height: 48,
           child: ListView.separated(
@@ -1966,19 +1916,33 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final cat = categories[index];
+              const labelStyle = TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              );
               return ActionChip(
                 visualDensity: VisualDensity.standard,
                 materialTapTargetSize: MaterialTapTargetSize.padded,
-                backgroundColor: Colors.white.withValues(alpha: 0.92),
-                side: const BorderSide(color: Color(0x330B3C49)),
-                label: Text(
-                  cat.label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: LakbayColors.tealDeep,
-                  ),
-                ),
+                shape: const StadiumBorder(),
+                backgroundColor: LakbayColors.tealDeep.withValues(alpha: 0.72),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
+                label: cat.count > 0
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(cat.label, style: labelStyle),
+                          Text(
+                            ' · ${cat.count}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.68),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(cat.label, style: labelStyle),
                 onPressed: () => widget.repo.browseCategoryInChat(cat),
               );
             },
@@ -3668,32 +3632,49 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
 
 class _HeroChip extends StatelessWidget {
   final String label;
+  final IconData? icon;
   final VoidCallback onTap;
 
-  const _HeroChip({required this.label, required this.onTap});
+  const _HeroChip({required this.label, this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.94),
-      borderRadius: BorderRadius.circular(24),
+      color: LakbayColors.tealDeep.withValues(alpha: 0.74),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: MinTapHeight(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: LakbayColors.tealDeep,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          child: MinTapHeight(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.92)),
+                  const SizedBox(width: 7),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    );
   }
 }

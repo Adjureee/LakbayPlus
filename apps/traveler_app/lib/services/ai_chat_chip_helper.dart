@@ -54,41 +54,71 @@ class AiChatChipHelper {
     return '$month ${date.day}, ${date.year}';
   }
 
-  /// Generates 3 calm, context-aware starter briefs grounded in live catalog cities & user vibes.
+  static String cleanPlaceLabel(String raw) =>
+      raw.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+
+  /// Generates up to 3 starter briefs dynamically from live catalog cities & user vibes.
   static List<AiStarterBrief> buildStarterBriefs({
     required List<String> catalogCities,
     required List<String> preferredVibes,
     bool strictBudget = false,
   }) {
-    final lowerCities = catalogCities.map((c) => c.toLowerCase()).toList();
-    final hasSamal = lowerCities.any((c) => c.contains('samal'));
-    final hasMati = lowerCities.any((c) => c.contains('mati'));
-    final budgetSuffix = strictBudget ? ' under ₱2,500' : '';
-    final vibeLead =
-        preferredVibes.isNotEmpty ? preferredVibes.first.toLowerCase() : 'nature';
+    final cities = <String>[];
+    final seenCities = <String>{};
+    for (final raw in catalogCities) {
+      final cleaned = cleanPlaceLabel(raw);
+      if (cleaned.isEmpty) continue;
+      if (seenCities.add(cleaned.toLowerCase())) {
+        cities.add(cleaned);
+      }
+    }
 
-    return [
-      AiStarterBrief(
-        title: hasSamal ? 'Samal Island Escape' : 'Davao Coastal Escape',
-        subtitle: '2 days · Beaches & ferries',
-        prompt: hasSamal
-            ? 'Plan a 2-day Samal Island beach trip for 2 travelers$budgetSuffix'
-            : 'Plan a 2-day coastal trip in Davao Region for 2 travelers$budgetSuffix',
-      ),
-      AiStarterBrief(
-        title: 'Highlands & $vibeLead',
-        subtitle: 'Day trip · Cool mountain air',
-        prompt:
-            'Plan a relaxed 1-day $vibeLead trip near Davao City$budgetSuffix',
-      ),
-      AiStarterBrief(
-        title: hasMati ? 'Mati Surf & Coast' : 'Davao City Highlights',
-        subtitle: hasMati ? 'Weekend · Beaches & viewpoints' : '2 days · Food & culture',
-        prompt: hasMati
-            ? 'Plan a weekend Mati trip with beaches and viewpoints$budgetSuffix'
-            : 'Plan a 2-day Davao City food and culture itinerary$budgetSuffix',
-      ),
-    ];
+    final vibes = <String>[];
+    final seenVibes = <String>{};
+    for (final raw in preferredVibes) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) continue;
+      if (seenVibes.add(trimmed.toLowerCase())) {
+        vibes.add(trimmed);
+      }
+    }
+
+    if (cities.isEmpty && vibes.isEmpty) return const [];
+
+    final budgetClause = strictBudget ? ' within my budget' : '';
+    final briefs = <AiStarterBrief>[];
+
+    if (cities.isNotEmpty) {
+      for (var i = 0; i < cities.length && briefs.length < 3; i++) {
+        final city = cities[i];
+        final vibe = vibes.isNotEmpty ? vibes[i % vibes.length] : null;
+        final vibeLower = vibe?.toLowerCase();
+        final days = i == 0 ? 2 : 1;
+        final dayLabel = days == 1 ? 'Day trip' : '$days days';
+        briefs.add(
+          AiStarterBrief(
+            title: vibe != null ? '$city $vibe' : 'Explore $city',
+            subtitle: vibe != null ? '$dayLabel · $vibe' : '$dayLabel · Top picks',
+            prompt: vibeLower != null
+                ? 'Plan a $days-day $vibeLower trip in $city$budgetClause'
+                : 'Plan a $days-day trip in $city$budgetClause',
+          ),
+        );
+      }
+      return briefs;
+    }
+
+    for (var i = 0; i < vibes.length && briefs.length < 3; i++) {
+      final vibe = vibes[i];
+      briefs.add(
+        AiStarterBrief(
+          title: '$vibe getaway',
+          subtitle: '1 day · Tailored to your style',
+          prompt: 'Plan a 1-day ${vibe.toLowerCase()} trip$budgetClause',
+        ),
+      );
+    }
+    return briefs;
   }
 
   /// Resolves the Saturday of the current week (or [today] if already Sat/Sun),

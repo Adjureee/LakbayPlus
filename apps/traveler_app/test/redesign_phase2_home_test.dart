@@ -96,4 +96,17 @@ void main() {
     expect(find.textContaining('where to next?'), findsOneWidget);
     expect(find.textContaining('Hi ,'), findsNothing);
   });
+
+  testWidgets('idle hero omits hardcoded starter cards and cleans parenthetical place labels', (
+    tester,
+  ) async {
+    final repo = await _repo(tester);
+    await _pump(tester, repo);
+
+    expect(find.text('Davao Coastal Escape'), findsNothing);
+    expect(find.text('Samal Island Escape'), findsNothing);
+    expect(find.text('Highlands & nature'), findsNothing);
+    expect(find.text('Mati Surf & Coast'), findsNothing);
+    expect(find.textContaining('(IGaCoS)'), findsNothing);
+  });
 }

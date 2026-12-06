@@ -50,15 +50,26 @@ void main() {
     expect(pub.likeCount, 4);
   });
 
-  test('AiChatChipHelper.buildStarterBriefs returns 3 Davao Region briefs', () {
+  test('AiChatChipHelper.buildStarterBriefs builds briefs dynamically from passed cities and vibes', () {
     final briefs = AiChatChipHelper.buildStarterBriefs(
-      catalogCities: const ['Davao City', 'Samal Island', 'Mati'],
-      preferredVibes: const ['Nature'],
+      catalogCities: const ['Tagum', 'Panabo (Davao del Norte)', 'Digos'],
+      preferredVibes: const ['Waterfalls'],
       strictBudget: true,
     );
     expect(briefs, hasLength(3));
-    expect(briefs.first.title, contains('Samal'));
-    expect(briefs.first.prompt, contains('₱2,500'));
+    expect(briefs.first.title, 'Tagum Waterfalls');
+    expect(briefs.first.prompt, contains('within my budget'));
+    expect(briefs[1].title, contains('Panabo'));
+    expect(briefs[1].title, isNot(contains('(Davao del Norte)')));
+    for (final b in briefs) {
+      expect(b.title, isNot(contains('Samal')));
+      expect(b.title, isNot(contains('Mati')));
+      expect(b.prompt, isNot(contains('₱2,500')));
+    }
+    expect(
+      AiChatChipHelper.buildStarterBriefs(catalogCities: const [], preferredVibes: const []),
+      isEmpty,
+    );
   });
 
   testWidgets('RouteTrailController uses calm car animation duration (>= 6s)', (tester) async {
