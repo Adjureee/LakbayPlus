@@ -150,7 +150,12 @@ void main() {
     expect(find.text('₱130 per person'), findsOneWidget);
     expect(find.text('Ride a jeepney from Davao City to Toril'), findsOneWidget);
     expect(find.text('Pay the local community fee'), findsOneWidget);
-    expect(find.text('Verified source · samalcity.gov.ph'), findsOneWidget);
+    // The link is where the route's details came from; it is not called "verified".
+    expect(find.text('Source · samalcity.gov.ph'), findsOneWidget);
+    expect(find.textContaining('Verified'), findsNothing);
+    final sourceChip = find.byKey(const ValueKey('commute-source-chip'));
+    expect(tester.getSize(sourceChip).height, greaterThanOrEqualTo(48));
+    expect(find.byTooltip('Copy source link'), findsOneWidget);
     expect(find.text('Follow Steps'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('commute-start')));

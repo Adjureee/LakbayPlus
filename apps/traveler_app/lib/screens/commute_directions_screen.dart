@@ -272,54 +272,67 @@ class _CommuteDirectionsScreenState extends State<CommuteDirectionsScreen> {
         for (var i = 0; i < route.steps.length; i++)
           _stepTile(i, route.steps[i]),
         if (sourceUrl != null && sourceHost != null)
+          // An admin checked the route; the link is only where its details came
+          // from, so it is labelled a source, not "verified".
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: () async {
-                await Clipboard.setData(ClipboardData(text: sourceUrl));
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Source link copied: $sourceHost')),
-                );
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: LakbayColors.primarySoft,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: LakbayColors.cardBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.verified_outlined,
-                      size: 14,
-                      color: LakbayColors.primaryDark,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        'Verified source · $sourceHost',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: LakbayColors.tealDeep,
-                          fontWeight: FontWeight.w600,
-                        ),
+            child: Tooltip(
+              message: 'Copy source link',
+              child: InkWell(
+                key: const ValueKey('commute-source-chip'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: () async {
+                  await Clipboard.setData(ClipboardData(text: sourceUrl));
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Source link copied: $sourceHost')),
+                  );
+                },
+                // The pill stays small; the tappable area around it is 48 px tall.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: LakbayColors.primarySoft,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: LakbayColors.cardBorder),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.link_rounded,
+                            size: 14,
+                            color: LakbayColors.primaryDark,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Source · $sourceHost',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: LakbayColors.tealDeep,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.copy_rounded,
+                            size: 13,
+                            color: LakbayColors.textSecondary,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.copy_rounded,
-                      size: 13,
-                      color: LakbayColors.textSecondary,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
