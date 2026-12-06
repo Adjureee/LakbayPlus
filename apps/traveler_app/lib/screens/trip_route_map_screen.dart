@@ -2801,15 +2801,16 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
     List<GeoPoint> waypoints,
     List<NearbyPlace> nearby,
   ) {
-    final routeLine = RouteSummaryText.line(
+    // The mode pill already names the mode, so use the chip form (no mode name), but
+    // always keep its qualifier: an estimate or straight line must say so.
+    final routeChip = RouteSummaryText.chip(
       route: _backendRoute,
       stops: waypoints,
       origin: widget.repo.routeOrigin,
       mode: _travelMode,
     );
-    // Strip trailing mode label if present so meta stays crisp alongside the mode pill.
-    final cleanRouteLine = routeLine
-        ?.replaceFirst(RegExp(r'\s*[•·]\s*(?:Private car|Public transit|Walking|Cycling).*$'), '');
+    final cleanRouteLine =
+        routeChip == null ? null : '${routeChip.value} • ${routeChip.qualifier}';
     final meta = [
       '${waypoints.length} ${waypoints.length == 1 ? 'stop' : 'stops'}',
       if (cleanRouteLine != null && cleanRouteLine.isNotEmpty)

@@ -393,6 +393,41 @@ void main() {
         expect(mapWidget.routeSegments.any((s) => !s.isEstimated), isTrue);
       },
     );
+
+    testWidgets(
+      'F2.6: the phone map header still says "estimate" for an estimated route',
+      (tester) async {
+        setTestViewport(tester, phoneViewport390x844);
+        final router = E2eMockRouter(
+          onPostRoutesPreview: (req) async => http.Response(
+            jsonEncode({
+              ...buildMockRouteJson(destinationIds: const [1, 14, 2, 3, 4]),
+              'is_estimated': true,
+            }),
+            200,
+          ),
+        );
+        await seedTravelerState(signedIn: true);
+        final repo = createE2eRepository(router: router);
+        await tester.runAsync(() => repo.initialize());
+        final trip = buildFiveDayDavaoSamalTrip();
+
+        await tester.pumpWidget(
+          wrapE2eApp(TripRouteMapScreen(trip: trip, repo: repo)),
+        );
+        await pumpBounded(tester);
+
+        // The header line ("N stops · 46 km • 1 h 22 min • estimate") must keep its
+        // qualifier; only the mode name is left to the mode pill.
+        final header = find.byWidgetPredicate(
+          (w) =>
+              w is Text &&
+              (w.data ?? '').contains('stops · 46 km') &&
+              (w.data ?? '').endsWith('• estimate'),
+        );
+        expect(header, findsOneWidget);
+      },
+    );
   });
 
   group('Tier 1 — F3 (R3): Compressed Map Screen UI/UX Overhaul', () {
