@@ -1,6 +1,12 @@
-// The narrowest phones we support (360 px) with the text size turned up (1.3x): the
-// forms, sheets and lists the audit flagged for fixed widths lay out without overflow.
+// The narrowest phones we support (360 px) with the text size at its largest common
+// setting (2x): the forms, sheets and lists the audit flagged for fixed sizes lay out
+// without overflow. The app's own fonts are loaded, because the test font draws every
+// letter a full em wide and makes rows look far wider than they are on a phone. Inter
+// stands in for the phone's default font (Roboto), which it is slightly wider than.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
@@ -12,24 +18,26 @@ import 'package:lakbay_travel/widgets/planner/catalog_stop_picker_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/stop_editor_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _textScale = 1.3;
+const _textScale = 2.0;
 
-/// The text size in use; a test can turn it up part way through.
-final _scale = ValueNotifier<double>(_textScale);
+Future<void> _loadFont(String family, List<String> files) async {
+  final loader = FontLoader(family);
+  for (final f in files) {
+    loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$f').readAsBytesSync())));
+  }
+  await loader.load();
+}
 
 Future<void> _pump(WidgetTester tester, Widget home) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 640);
   addTearDown(tester.view.reset);
-  _scale.value = _textScale;
   await tester.pumpWidget(MaterialApp(
+    theme: ThemeData(fontFamily: 'Roboto'),
     home: home,
-    builder: (context, child) => ValueListenableBuilder<double>(
-      valueListenable: _scale,
-      builder: (context, scale, _) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
-        child: child!,
-      ),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(_textScale)),
+      child: child!,
     ),
   ));
   await tester.pump(const Duration(milliseconds: 400));
@@ -55,6 +63,10 @@ const _stop = ItineraryStop(
 );
 
 void main() {
+  setUpAll(() async {
+    await _loadFont('FigGrotesk', ['FigGrotesk-Regular.ttf', 'FigGrotesk-Medium.ttf', 'FigGrotesk-SemiBold.ttf', 'FigGrotesk-Bold.ttf']);
+    await _loadFont('Roboto', ['Inter-Regular.ttf', 'Inter-Bold.ttf']);
+  });
   setUp(() {
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
@@ -149,10 +161,8 @@ void main() {
     // The last step, where the traveler shares a starting location.
     expect(find.byKey(const ValueKey('step_5')), findsOneWidget);
 
-    // It has the most on it: at the largest common text size it scrolls rather than
-    // pushing its buttons off screen, and its picture keeps a usable size.
-    _scale.value = 1.6;
-    await tester.pump(const Duration(milliseconds: 400));
+    // It has the most on it: it scrolls rather than pushing its buttons off screen,
+    // and its picture keeps a usable size.
     final choose = find.text('Choose a starting place');
     await tester.ensureVisible(choose);
     await tester.pump();

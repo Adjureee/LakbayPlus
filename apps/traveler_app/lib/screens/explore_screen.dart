@@ -1532,7 +1532,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 214,
+            // About 70 px of each card is text; it grows with the phone's text size so
+            // the card's bottom row is not cut off when the text is turned up.
+            height: 214 + MediaQuery.textScalerOf(context).scale(70) - 70,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               scrollDirection: Axis.horizontal,
