@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/travel_models.dart';
 import '../../theme/lakbay_theme.dart';
 import '../../core/day_labels.dart';
+import '../../services/route_optimizer.dart';
 
 /// Comparable, scannable AI itinerary option cards + full day-by-day comparison
 /// bottom sheet so travelers can evaluate pace, budget fit, stop counts, and
@@ -142,7 +143,7 @@ class _AiOptionComparisonSheetState extends State<AiOptionComparisonSheet> {
                         ),
                         _MetricPill(
                           icon: Icons.speed_rounded,
-                          label: 'Pace: ${trip.pace}',
+                          label: '${TripPace.fromKey(trip.pace).label} pace',
                         ),
                         _MetricPill(
                           icon: Icons.payments_outlined,

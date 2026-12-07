@@ -75,13 +75,14 @@ void main() {
     );
 
     expect(find.text('Relaxed Samal'), findsOneWidget);
-    expect(find.textContaining('Pace: relaxed'), findsOneWidget);
+    expect(find.text('Relaxed pace'), findsOneWidget);
+    expect(find.textContaining('Pace: '), findsNothing);
 
     await tester.tap(find.textContaining('Option 2'));
     await tester.pumpAndSettle();
 
     expect(find.text('Packed Highlands'), findsOneWidget);
-    expect(find.textContaining('Pace: packed'), findsOneWidget);
+    expect(find.text('Packed pace'), findsOneWidget);
 
     await tester.tap(find.text('Use Option 2'));
     await tester.pumpAndSettle();

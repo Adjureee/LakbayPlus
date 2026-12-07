@@ -94,4 +94,31 @@ void main() {
     expect(picked?.title, 'Eden Nature Park');
     expect(picked?.time, '06:00 PM');
   });
+
+  testWidgets('the custom pin form says where the pin starts', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => CatalogStopPickerSheet.show(
+            context,
+            catalog: const [],
+            dayNumber: 2,
+            defaultLat: 7.07,
+            defaultLng: 125.61,
+            startTime: '09:00 AM',
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Tab).last);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('custom-pin-location-note'))).data,
+      contains("Day 2's area"),
+    );
+  });
 }

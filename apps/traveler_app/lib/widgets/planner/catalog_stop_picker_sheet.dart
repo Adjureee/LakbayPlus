@@ -403,6 +403,13 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
             ),
           ),
           const SizedBox(height: 10),
+          Text(
+            "The pin starts in Day ${widget.dayNumber}'s area. Change the numbers only if you "
+            'know the exact map coordinates.',
+            key: const ValueKey('custom-pin-location-note'),
+            style: const TextStyle(fontSize: 12.5, color: LakbayColors.textSecondary),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
