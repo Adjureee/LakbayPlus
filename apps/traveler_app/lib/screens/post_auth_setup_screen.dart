@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/route_optimizer.dart' show TripPace;
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import '../widgets/brand/lakbay_compass_mark.dart';
@@ -8,7 +9,7 @@ import '../widgets/onboarding_preferences.dart';
 /// Step-by-step post-Google Sign-In setup flow:
 /// 1) Location permission (with manual-origin fallback)
 /// 2) Notifications permission (with graceful skip)
-/// 3) Traveler preferences (pace, budget tier, travel mode, catalog interests)
+/// 3) Traveler preferences (pace, travel mode, catalog interests)
 ///
 /// Ensures new Google accounts personalize Explore, Top Davao Picks, and AI
 /// itineraries before landing on the main dashboard.
@@ -30,8 +31,29 @@ class _PostAuthSetupScreenState extends State<PostAuthSetupScreen> {
   int _step = 0; // 0: location, 1: notifications, 2: preferences
   bool _locBusy = false;
   String? _locFeedback;
-  String _selectedPace = 'balanced';
-  String _selectedBudgetTier = 'Mid-range';
+  bool _notifBusy = false;
+  String? _notifFeedback;
+
+  /// Asks the phone for permission and moves on only when it is given; a
+  /// refusal is explained, and "Skip for now" stays available.
+  Future<void> _enableNotifications() async {
+    if (_notifBusy) return;
+    setState(() {
+      _notifBusy = true;
+      _notifFeedback = null;
+    });
+    final granted = await widget.repo.requestDeviceNotificationPermission();
+    if (!mounted) return;
+    setState(() {
+      _notifBusy = false;
+      if (granted) {
+        _step = 2;
+      } else {
+        _notifFeedback =
+            'Notifications are not allowed on this device. You can turn them on later in Settings.';
+      }
+    });
+  }
 
   Future<void> _requestLocation() async {
     setState(() {
@@ -249,14 +271,22 @@ class _PostAuthSetupScreenState extends State<PostAuthSetupScreen> {
             style: FilledButton.styleFrom(
               backgroundColor: LakbayColors.primary,
             ),
-            onPressed: () {
-              widget.repo.setNotificationsEnabled(true);
-              setState(() => _step = 2);
-            },
+            onPressed: _notifBusy ? null : _enableNotifications,
             icon: const Icon(Icons.notifications_outlined),
             label: const Text('Enable notifications'),
           ),
         ),
+        if (_notifFeedback != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _notifFeedback!,
+            key: const ValueKey('post-auth-notif-feedback'),
+            style: const TextStyle(
+              fontSize: 13,
+              color: LakbayColors.textSecondary,
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
@@ -307,32 +337,16 @@ class _PostAuthSetupScreenState extends State<PostAuthSetupScreen> {
         Wrap(
           spacing: 8,
           children: [
-            for (final p in const ['relaxed', 'balanced', 'packed'])
+            // Saved as the planner's default pace, used when a plan sets none.
+            for (final p in TripPace.values)
               ChoiceChip(
-                label: Text(p[0].toUpperCase() + p.substring(1)),
-                selected: _selectedPace == p,
-                onSelected: (_) => setState(() => _selectedPace = p),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          'Budget comfort tier',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-            color: LakbayColors.tealDeep,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final tier in const ['Budget', 'Mid-range', 'Comfort'])
-              ChoiceChip(
-                label: Text(tier),
-                selected: _selectedBudgetTier == tier,
-                onSelected: (_) => setState(() => _selectedBudgetTier = tier),
+                key: ValueKey('post-auth-pace-${p.key}'),
+                label: Text(p.label),
+                selected: widget.repo.builderPace == p,
+                onSelected: (_) {
+                  widget.repo.setBuilderPace(p);
+                  setState(() {});
+                },
               ),
           ],
         ),
