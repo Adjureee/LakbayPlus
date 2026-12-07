@@ -309,57 +309,56 @@ class _FriendsScreenState extends State<FriendsScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final f = friends[i];
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
+        return ListTile(
+          key: ValueKey('friend-row-${f.userId}'),
+          tileColor: Colors.white,
+          // The row draws its own card, so its tap ripple shows on it.
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: LakbayColors.cardBorder),
+            side: const BorderSide(color: LakbayColors.cardBorder),
           ),
-          child: ListTile(
-            key: ValueKey('friend-row-${f.userId}'),
-            onTap: () => showTravelerProfileModal(
-              context,
-              repo: widget.repo,
-              userId: f.userId,
+          onTap: () => showTravelerProfileModal(
+            context,
+            repo: widget.repo,
+            userId: f.userId,
+          ),
+          leading: UserAvatar(
+            imageUrl: f.avatarUrl ?? '',
+            initials: f.initials,
+            size: 46,
+          ),
+          title: Text(
+            f.fullName,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: LakbayColors.tealDeep,
             ),
-            leading: UserAvatar(
-              imageUrl: f.avatarUrl ?? '',
-              initials: f.initials,
-              size: 46,
-            ),
-            title: Text(
-              f.fullName,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: LakbayColors.tealDeep,
-              ),
-            ),
-            subtitle: Text(
-              [
-                if ((f.username ?? '').isNotEmpty) '@${f.username}',
-                if (f.mutualFriendsCount > 0)
-                  '${f.mutualFriendsCount} mutual',
-                if (f.sharedTripsCount > 0) '${f.sharedTripsCount} shared trips',
-              ].join(' • '),
-              style: const TextStyle(fontSize: 12.5),
-            ),
-            trailing: PopupMenuButton<String>(
-              onSelected: (v) async {
-                if (v == 'view') {
-                  showTravelerProfileModal(
-                    context,
-                    repo: widget.repo,
-                    userId: f.userId,
-                  );
-                } else if (v == 'unfriend') {
-                  await widget.repo.unfriendTraveler(f.userId);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'view', child: Text('View profile')),
-                PopupMenuItem(value: 'unfriend', child: Text('Unfriend')),
-              ],
-            ),
+          ),
+          subtitle: Text(
+            [
+              if ((f.username ?? '').isNotEmpty) '@${f.username}',
+              if (f.mutualFriendsCount > 0)
+                '${f.mutualFriendsCount} mutual',
+              if (f.sharedTripsCount > 0) '${f.sharedTripsCount} shared trips',
+            ].join(' • '),
+            style: const TextStyle(fontSize: 12.5),
+          ),
+          trailing: PopupMenuButton<String>(
+            onSelected: (v) async {
+              if (v == 'view') {
+                showTravelerProfileModal(
+                  context,
+                  repo: widget.repo,
+                  userId: f.userId,
+                );
+              } else if (v == 'unfriend') {
+                await widget.repo.unfriendTraveler(f.userId);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'view', child: Text('View profile')),
+              PopupMenuItem(value: 'unfriend', child: Text('Unfriend')),
+            ],
           ),
         );
       },
@@ -505,14 +504,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
             ),
           ),
           for (final req in outgoing)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: LakbayColors.cardBorder),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
               child: ListTile(
+                tileColor: Colors.white,
+                // The row draws its own card, so its tap ripple shows on it.
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: LakbayColors.cardBorder),
+                ),
                 onTap: () => showTravelerProfileModal(
                   context,
                   repo: widget.repo,
@@ -595,40 +595,39 @@ class _FriendsScreenState extends State<FriendsScreen> {
               label: const Text('Add'),
             );
         }
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
+        return ListTile(
+          tileColor: Colors.white,
+          // The row draws its own card, so its tap ripple shows on it.
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: LakbayColors.cardBorder),
+            side: const BorderSide(color: LakbayColors.cardBorder),
           ),
-          child: ListTile(
-            onTap: () => showTravelerProfileModal(
-              context,
-              repo: widget.repo,
-              userId: u.userId,
-            ),
-            leading: UserAvatar(
-              imageUrl: u.avatarUrl ?? '',
-              initials: u.initials,
-              size: 44,
-            ),
-            title: Text(
-              u.fullName,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: LakbayColors.tealDeep,
-              ),
-            ),
-            subtitle: Text(
-              [
-                '@${u.username}',
-                if (u.mutualFriendsCount > 0) '${u.mutualFriendsCount} mutual',
-                if ((u.location ?? '').isNotEmpty) u.location!,
-              ].join(' • '),
-              style: const TextStyle(fontSize: 12),
-            ),
-            trailing: trailing,
+          onTap: () => showTravelerProfileModal(
+            context,
+            repo: widget.repo,
+            userId: u.userId,
           ),
+          leading: UserAvatar(
+            imageUrl: u.avatarUrl ?? '',
+            initials: u.initials,
+            size: 44,
+          ),
+          title: Text(
+            u.fullName,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: LakbayColors.tealDeep,
+            ),
+          ),
+          subtitle: Text(
+            [
+              '@${u.username}',
+              if (u.mutualFriendsCount > 0) '${u.mutualFriendsCount} mutual',
+              if ((u.location ?? '').isNotEmpty) u.location!,
+            ].join(' • '),
+            style: const TextStyle(fontSize: 12),
+          ),
+          trailing: trailing,
         );
       },
     );

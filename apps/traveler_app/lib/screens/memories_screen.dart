@@ -917,18 +917,24 @@ class _MemoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
-            onTap: () => _openMemoryLightbox(
-              context,
-              memory: memory,
-              decodedBytes: decodedBytes,
-              hasLocalFile: hasLocalFile,
-              webBlobUrl: webBlobUrl,
-            ),
-            child: SizedBox(
-              height: 210,
-              width: double.infinity,
-              child: imageWidget,
+          Semantics(
+            button: true,
+            label: (memory.caption ?? '').isNotEmpty
+                ? 'Open photo: ${memory.caption}'
+                : 'Open photo',
+            child: GestureDetector(
+              onTap: () => _openMemoryLightbox(
+                context,
+                memory: memory,
+                decodedBytes: decodedBytes,
+                hasLocalFile: hasLocalFile,
+                webBlobUrl: webBlobUrl,
+              ),
+              child: SizedBox(
+                height: 210,
+                width: double.infinity,
+                child: imageWidget,
+              ),
             ),
           ),
           if (memory.isOutbox)
@@ -1008,81 +1014,95 @@ class _MemoryCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Text(
-                      memory.uploadedByFullName,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF6B7780),
+                    Expanded(
+                      child: Text(
+                        memory.uploadedByFullName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF6B7780),
+                        ),
                       ),
                     ),
-                    const Spacer(),
                     if (onTogglePublic != null)
                       InkWell(
                         onTap: onTogglePublic,
                         borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: memory.isPublic
-                                ? LakbayColors.successGreen.withValues(alpha: 0.12)
-                                : LakbayColors.canvasBg,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: memory.isPublic
-                                  ? LakbayColors.successGreen.withValues(alpha: 0.35)
-                                  : LakbayColors.cardBorder,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                memory.isPublic
-                                    ? Icons.public_rounded
-                                    : Icons.lock_outline_rounded,
-                                size: 13,
-                                color: memory.isPublic
-                                    ? LakbayColors.successGreen
-                                    : LakbayColors.textSecondary,
+                        // The pill stays small; the area a finger can hit is 48 px tall.
+                        child: SizedBox(
+                          height: 48,
+                          child: Align(
+                            widthFactor: 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
                               ),
-                              const SizedBox(width: 4),
-                              Text(
-                                memory.isPublic ? 'Public' : 'Private',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
+                              decoration: BoxDecoration(
+                                color: memory.isPublic
+                                    ? LakbayColors.successGreen.withValues(alpha: 0.12)
+                                    : LakbayColors.canvasBg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
                                   color: memory.isPublic
-                                      ? LakbayColors.successGreen
-                                      : LakbayColors.textSecondary,
+                                      ? LakbayColors.successGreen.withValues(alpha: 0.35)
+                                      : LakbayColors.cardBorder,
                                 ),
                               ),
-                            ],
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    memory.isPublic
+                                        ? Icons.public_rounded
+                                        : Icons.lock_outline_rounded,
+                                    size: 13,
+                                    color: memory.isPublic
+                                        ? LakbayColors.successGreen
+                                        : LakbayColors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    memory.isPublic ? 'Public' : 'Private',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: memory.isPublic
+                                          ? LakbayColors.successGreen
+                                          : LakbayColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     const SizedBox(width: 4),
-                    InkWell(
-                      onTap: onLike,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.favorite_outline,
-                              size: 18,
-                              color: LakbayColors.primary,
-                            ),
-                            const SizedBox(width: 4),
-                            Text('${memory.likeCount}'),
-                          ],
+                    // Named for screen readers, which would otherwise hear only the count.
+                    Tooltip(
+                      message: 'Like',
+                      child: InkWell(
+                        onTap: onLike,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.favorite_outline,
+                                size: 18,
+                                color: LakbayColors.primary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text('${memory.likeCount}'),
+                            ],
+                          ),
                         ),
                       ),
                     ),

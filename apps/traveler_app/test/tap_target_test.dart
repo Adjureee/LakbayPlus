@@ -1,8 +1,12 @@
 // Every tappable control on the main screens is at least 48 x 48 logical pixels, so a
 // thumb can hit it. Android's own guideline does the measuring.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lakbay_travel/screens/auth_screen.dart';
 import 'package:lakbay_travel/screens/explore_screen.dart';
 import 'package:lakbay_travel/screens/friends_screen.dart';
@@ -15,6 +19,7 @@ import 'package:lakbay_travel/screens/profile_screen.dart';
 import 'package:lakbay_travel/screens/settings_screen.dart';
 import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/screens/trip_route_map_screen.dart';
+import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
 import 'package:lakbay_travel/widgets/notifications_sheet.dart';
 import 'package:lakbay_travel/widgets/trip_management_sheets.dart';
@@ -27,6 +32,9 @@ void main() {
 
   /// [width] is wider than a phone for screens whose long labels overflow in the
   /// test font, which is wider than the real one. Sizes are measured the same way.
+  /// With [api], the traveler is signed in with one synced trip and every GET of a
+  /// path in [api] answers with its value, so screens that are empty when signed out
+  /// have rows to check.
   Future<void> expectBigEnough(
     WidgetTester tester,
     Widget Function(TravelRepository repo) build, {
@@ -34,11 +42,37 @@ void main() {
     Future<void> Function(WidgetTester tester, TravelRepository repo)? beforeCheck,
     bool Function(String reason)? ignoring,
     int atLeast = 1,
+    Map<String, Object>? api,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 800);
     addTearDown(tester.view.reset);
-    final repo = TravelRepository();
+    final TravelRepository repo;
+    if (api == null) {
+      repo = TravelRepository();
+    } else {
+      SharedPreferences.setMockInitialValues({
+        'lakbay_traveler_state_v1': jsonEncode({
+          'hasCompletedOnboarding': true,
+          'savedTrips': [buildFiveDayDavaoSamalTrip(backendTripId: 77).toJson()],
+          'authSession': {
+            'accessToken': 'tok',
+            'refreshToken': 'ref',
+            'userId': 1,
+            'email': 'ana@lakbay.test',
+            'fullName': 'Ana Reyes',
+          },
+        }),
+      });
+      final client = MockClient((request) async {
+        final body = request.method == 'GET' ? api[request.url.path.replaceFirst('/api/v1', '')] : null;
+        return http.Response(jsonEncode(body ?? const []), 200);
+      });
+      repo = TravelRepository(
+        apiCatalog: LakbayApiCatalogService(baseUrlOverride: 'https://api.lakbay.test/api/v1', client: client),
+      );
+      await tester.runAsync(() => repo.initialize());
+    }
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(MaterialApp(home: build(repo)));
     await tester.pump();
@@ -100,8 +134,17 @@ void main() {
     );
   });
   testWidgets('friends', (t) => expectBigEnough(t, (r) => FriendsScreen(repo: r)));
+  testWidgets('friends with a friend', (t) {
+    return expectBigEnough(t, (r) => FriendsScreen(repo: r), api: _social, atLeast: 6);
+  });
+  testWidgets('friend requests', (t) {
+    return expectBigEnough(t, (r) => FriendsScreen(repo: r, initialTab: 1), api: _social, atLeast: 6);
+  });
   testWidgets('profile', (t) => expectBigEnough(t, (r) => ProfileScreen(repo: r)));
   testWidgets('memories', (t) => expectBigEnough(t, (r) => MemoriesScreen(repo: r)));
+  testWidgets('memories with a photo', (t) {
+    return expectBigEnough(t, (r) => MemoriesScreen(repo: r), api: _social, atLeast: 4);
+  });
   testWidgets('onboarding', (t) => expectBigEnough(t, (r) => OnboardingScreen(repo: r)));
   testWidgets('password reset', (t) => expectBigEnough(t, (r) => PasswordResetScreen(api: r.apiCatalog)));
   testWidgets('settings', (t) => expectBigEnough(t, (r) => SettingsScreen(repo: r, showDiagnosticsOverride: false), width: 700));
@@ -219,3 +262,41 @@ void main() {
     );
   });
 }
+
+const _person = {
+  'full_name': 'Bea Santos',
+  'username': 'beasantos',
+  'avatar_url': null,
+  'cover_url': null,
+  'headline': 'Reef explorer',
+  'location': 'Samal Island',
+};
+
+/// What a signed-in traveler with a friend, a request each way and one trip photo sees.
+const Map<String, Object> _social = {
+  '/friends': [
+    {'friendship_id': 11, 'user_id': 202, ..._person, 'mutual_friends_count': 2, 'shared_trips_count': 1},
+  ],
+  '/friends/requests': [
+    {
+      'friendship_id': 21,
+      'direction': 'incoming',
+      'other_user': {..._person, 'user_id': 203},
+      'mutual_friends_count': 1,
+      'created_at': '2026-12-01T09:00:00Z',
+    },
+  ],
+  '/trips/77/memories': [
+    {
+      'trip_memory_id': 888,
+      'trip_id': 77,
+      'uploaded_by_full_name': 'Ana Reyes',
+      'image_url': '',
+      'caption': 'Beach morning',
+      'location_tag': 'Samal Island',
+      'like_count': 2,
+      'comment_count': 0,
+      'created_at': '2026-12-01T09:00:00Z',
+    },
+  ],
+};
