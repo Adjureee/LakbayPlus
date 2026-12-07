@@ -10,7 +10,9 @@ class StopEditorSheet extends StatefulWidget {
   final double phpPerUsd;
   final int currentDayIndex;
   final int totalDays;
-  final ValueChanged<int>? onMoveToDay;
+  /// Moves the stop to another day; gets the stop with the edits made so far,
+  /// so typing a change and then picking a day keeps the change.
+  final void Function(int dayIndex, ItineraryStop editedStop)? onMoveToDay;
 
   const StopEditorSheet({
     super.key,
@@ -27,7 +29,7 @@ class StopEditorSheet extends StatefulWidget {
     double phpPerUsd = 57.0,
     required int currentDayIndex,
     required int totalDays,
-    ValueChanged<int>? onMoveToDay,
+    void Function(int dayIndex, ItineraryStop editedStop)? onMoveToDay,
   }) {
     return showModalBottomSheet<ItineraryStop>(
       context: context,
@@ -111,9 +113,14 @@ class _StopEditorSheetState extends State<StopEditorSheet> {
   void _save() {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) return;
+    Navigator.of(context).pop(_edited(title));
+  }
+
+  /// The stop as the fields describe it now.
+  ItineraryStop _edited(String title) {
     final duration = int.tryParse(_durationCtrl.text.trim());
     final costPhp = double.tryParse(_costPhpCtrl.text.trim()) ?? 0.0;
-    final updated = widget.stop.copyWith(
+    return widget.stop.copyWith(
       title: title,
       time: _timeCtrl.text.trim().isNotEmpty
           ? _timeCtrl.text.trim()
@@ -128,7 +135,6 @@ class _StopEditorSheetState extends State<StopEditorSheet> {
       localTip: _tipCtrl.text.trim(),
       isPinned: _isPinned,
     );
-    Navigator.of(context).pop(updated);
   }
 
   @override
@@ -296,8 +302,12 @@ class _StopEditorSheetState extends State<StopEditorSheet> {
                               size: 16),
                           label: Text('Day ${i + 1}'),
                           onPressed: () {
+                            final title = _titleCtrl.text.trim();
+                            final edited = _edited(
+                              title.isEmpty ? widget.stop.title : title,
+                            );
                             Navigator.of(context).pop();
-                            widget.onMoveToDay!(i);
+                            widget.onMoveToDay!(i, edited);
                           },
                         ),
                   ],

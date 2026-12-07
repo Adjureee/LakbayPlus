@@ -290,10 +290,11 @@ class _TripDetailScreenState extends State<TripDetailScreen>
       stop: stop,
       currentDayIndex: dayIndex,
       totalDays: _activeTrip.days.length,
-      onMoveToDay: (targetDayIdx) => _moveStopToDay(
+      onMoveToDay: (targetDayIdx, editedStop) => _moveStopToDay(
         fromDayIndex: dayIndex,
         stopIndex: stopIndex,
         toDayIndex: targetDayIdx,
+        editedStop: editedStop,
       ),
     );
     if (updated == null || !mounted) return;
@@ -311,11 +312,21 @@ class _TripDetailScreenState extends State<TripDetailScreen>
     required int fromDayIndex,
     required int stopIndex,
     required int toDayIndex,
+    ItineraryStop? editedStop,
   }) {
     final previous = _activeTrip;
-    final stopTitle = previous.days[fromDayIndex].stops[stopIndex].title;
+    // Edits made in the sheet before picking a day go with the stop, in the same undo.
+    final edited = editedStop == null
+        ? previous
+        : TripItineraryController.updateStop(
+            previous,
+            dayIndex: fromDayIndex,
+            stopIndex: stopIndex,
+            updatedStop: editedStop,
+          );
+    final stopTitle = edited.days[fromDayIndex].stops[stopIndex].title;
     final nextTrip = TripItineraryController.moveStopToDay(
-      previous,
+      edited,
       fromDayIndex: fromDayIndex,
       stopIndex: stopIndex,
       toDayIndex: toDayIndex,
@@ -3246,13 +3257,16 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                                       color: LakbayColors.tealDeep,
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(
-                                      '${stop.isSeaCrossingFromPrev ? 'Boat + drive' : 'Drive'}: ~${stop.travelFromPrevMinutes} min'
-                                      '${stop.travelFromPrevKm != null ? ' (${stop.travelFromPrevKm!.toStringAsFixed(1)} km)' : ''}',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: LakbayColors.tealDeep,
+                                    // Wraps on a narrow phone instead of running past the edge.
+                                    Flexible(
+                                      child: Text(
+                                        '${stop.isSeaCrossingFromPrev ? 'Boat + drive' : 'Drive'}: ~${stop.travelFromPrevMinutes} min'
+                                        '${stop.travelFromPrevKm != null ? ' (${stop.travelFromPrevKm!.toStringAsFixed(1)} km)' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: LakbayColors.tealDeep,
+                                        ),
                                       ),
                                     ),
                                   ],
