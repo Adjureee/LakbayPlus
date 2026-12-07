@@ -6,6 +6,46 @@ import '../models/travel_models.dart';
 class TripItineraryController {
   const TripItineraryController._();
 
+  /// When a stop added to the end of [day] would start: after the last stop with a
+  /// readable time, its stay and 30 minutes to get there; 9:00 AM on an empty day.
+  /// Never later than 10:00 PM.
+  static String nextStopTime(ItineraryDay day) {
+    for (final stop in day.stops.reversed) {
+      final start = _clockMinutes(stop.time);
+      if (start == null) continue;
+      final next = start + (stop.durationMinutes ?? 90) + 30;
+      // Round up to the next quarter hour so the time reads like a plan.
+      final rounded = ((next + 14) ~/ 15) * 15;
+      return _clockLabel(rounded.clamp(0, 22 * 60));
+    }
+    return _clockLabel(9 * 60);
+  }
+
+  /// Minutes after midnight for "08:30 AM", "8:30 pm" or "14:00"; null otherwise.
+  static int? _clockMinutes(String label) {
+    final match = RegExp(r'^\s*(\d{1,2}):(\d{2})\s*([AaPp][Mm])?\s*$').firstMatch(label);
+    if (match == null) return null;
+    var hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+    final period = match.group(3)?.toUpperCase();
+    if (minute > 59) return null;
+    if (period == null) {
+      if (hour > 23) return null;
+    } else {
+      if (hour < 1 || hour > 12) return null;
+      hour = hour % 12 + (period == 'PM' ? 12 : 0);
+    }
+    return hour * 60 + minute;
+  }
+
+  static String _clockLabel(int minutes) {
+    final h24 = minutes ~/ 60;
+    final m = minutes % 60;
+    final h12 = h24 % 12 == 0 ? 12 : h24 % 12;
+    final period = h24 >= 12 ? 'PM' : 'AM';
+    return '${h12.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')} $period';
+  }
+
   static ItineraryTrip addStop(
     ItineraryTrip trip, {
     required int dayIndex,

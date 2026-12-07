@@ -12,6 +12,9 @@ class CatalogStopPickerSheet extends StatefulWidget {
   final double defaultLng;
   final double phpPerUsd;
 
+  /// When the new stop starts: it is added after the day's last stop.
+  final String startTime;
+
   const CatalogStopPickerSheet({
     super.key,
     required this.catalog,
@@ -19,6 +22,7 @@ class CatalogStopPickerSheet extends StatefulWidget {
     required this.defaultLat,
     required this.defaultLng,
     this.phpPerUsd = 57.0,
+    required this.startTime,
   });
 
   static Future<ItineraryStop?> show(
@@ -28,6 +32,7 @@ class CatalogStopPickerSheet extends StatefulWidget {
     required double defaultLat,
     required double defaultLng,
     double phpPerUsd = 57.0,
+    required String startTime,
   }) {
     return showModalBottomSheet<ItineraryStop>(
       context: context,
@@ -42,6 +47,7 @@ class CatalogStopPickerSheet extends StatefulWidget {
         defaultLat: defaultLat,
         defaultLng: defaultLng,
         phpPerUsd: phpPerUsd,
+        startTime: startTime,
       ),
     );
   }
@@ -55,7 +61,7 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
   late final TabController _tabController;
   final _searchCtrl = TextEditingController();
   final _customTitleCtrl = TextEditingController();
-  final _customTimeCtrl = TextEditingController(text: '02:00 PM');
+  late final _customTimeCtrl = TextEditingController(text: widget.startTime);
   final _customDurationCtrl = TextEditingController(text: '90');
   final _customCostPhpCtrl = TextEditingController(text: '0');
   final _customDescCtrl = TextEditingController();
@@ -123,7 +129,7 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
     final feePhp = _parseEntranceFeePhp(place.entranceFee);
     final desc = (place.description ?? '').trim();
     final stop = ItineraryStop(
-      time: '10:00 AM',
+      time: widget.startTime,
       title: place.title,
       description: desc.isNotEmpty ? desc : place.municipalityLabel,
       category: _normalizeCategory(place.tag ?? ''),
@@ -163,7 +169,7 @@ class _CatalogStopPickerSheetState extends State<CatalogStopPickerSheet>
       ItineraryStop(
         time: _customTimeCtrl.text.trim().isNotEmpty
             ? _customTimeCtrl.text.trim()
-            : '02:00 PM',
+            : widget.startTime,
         title: title,
         description: _customDescCtrl.text.trim().isNotEmpty
             ? _customDescCtrl.text.trim()

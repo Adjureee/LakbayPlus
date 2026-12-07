@@ -267,6 +267,7 @@ class _TripDetailScreenState extends State<TripDetailScreen>
       dayNumber: day.dayNumber,
       defaultLat: day.lat,
       defaultLng: day.lng,
+      startTime: TripItineraryController.nextStopTime(day),
     );
     if (stop == null || !mounted) return;
     final previous = _activeTrip;

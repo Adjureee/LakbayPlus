@@ -310,7 +310,9 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
 
     final feePhp = _extractFee(place.entranceFee) ?? 0;
     final stop = ItineraryStop(
-      time: '10:30 AM',
+      time: targetDayIndex < targetTrip.days.length
+          ? TripItineraryController.nextStopTime(targetTrip.days[targetDayIndex])
+          : '09:00 AM',
       title: place.title,
       description: (place.description ?? '').trim().isNotEmpty
           ? place.description!.trim()

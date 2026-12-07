@@ -605,6 +605,7 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
       dayNumber: day.dayNumber,
       defaultLat: day.lat,
       defaultLng: day.lng,
+      startTime: TripItineraryController.nextStopTime(day),
     );
     if (stop == null || !mounted) return;
     final previous = _activeTrip;
