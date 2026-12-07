@@ -22,7 +22,13 @@ import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/screens/trip_route_map_screen.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
+import 'package:lakbay_travel/widgets/explore/destination_overview_sheet.dart';
+import 'package:lakbay_travel/widgets/map/map_layers_sheet.dart';
 import 'package:lakbay_travel/widgets/notifications_sheet.dart';
+import 'package:lakbay_travel/widgets/origin_picker_sheet.dart';
+import 'package:lakbay_travel/widgets/planner/catalog_stop_picker_sheet.dart';
+import 'package:lakbay_travel/widgets/planner/stop_editor_sheet.dart';
+import 'package:lakbay_travel/widgets/planner/trip_preflight_sheet.dart';
 import 'package:lakbay_travel/widgets/trip_management_sheets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -248,6 +254,119 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('open')));
         await tester.pump(const Duration(milliseconds: 500));
       },
+    );
+  });
+
+  /// Opens the sheet [open] shows from a button, then checks it.
+  Future<void> expectSheetBigEnough(
+    WidgetTester tester,
+    Future<void> Function(BuildContext context, TravelRepository repo) open, {
+    required int atLeast,
+    Future<void> Function(WidgetTester tester)? then,
+  }) {
+    return expectBigEnough(
+      tester,
+      (r) => Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              key: const ValueKey('open'),
+              onPressed: () => open(context, r),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      atLeast: atLeast,
+      // Initialized, so the bundled places are there to pick from.
+      state: const {},
+      beforeCheck: (tester, repo) async {
+        await tester.tap(find.byKey(const ValueKey('open')));
+        await tester.pump(const Duration(milliseconds: 500));
+        await then?.call(tester);
+      },
+    );
+  }
+
+  testWidgets('stop editor', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, _) => StopEditorSheet.show(
+        context,
+        stop: buildFiveDayDavaoSamalTrip(backendTripId: null).days.first.stops.first,
+        currentDayIndex: 0,
+        totalDays: 3,
+        onMoveToDay: (_, _) {},
+      ),
+      atLeast: 15,
+    );
+  });
+  testWidgets('catalog place picker', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => CatalogStopPickerSheet.show(
+        context,
+        catalog: repo.allTrips.take(5).toList(),
+        dayNumber: 1,
+        defaultLat: 7.07,
+        defaultLng: 125.61,
+        startTime: '09:00 AM',
+      ),
+      atLeast: 10,
+    );
+  });
+  testWidgets('custom pin form', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, _) => CatalogStopPickerSheet.show(
+        context,
+        catalog: const [],
+        dayNumber: 1,
+        defaultLat: 7.07,
+        defaultLng: 125.61,
+        startTime: '09:00 AM',
+      ),
+      atLeast: 4,
+      then: (tester) async {
+        await tester.tap(find.byType(Tab).last);
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+  });
+  testWidgets('trip preflight sheet', (t) {
+    return expectSheetBigEnough(t, (context, repo) => showTripPreflightSheet(context, repo: repo), atLeast: 10);
+  });
+  testWidgets('starting place picker', (t) {
+    return expectSheetBigEnough(t, (context, repo) => showOriginPickerSheet(context, repo), atLeast: 5);
+  });
+  testWidgets('map layers sheet', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => showMapLayersSheet(
+        context,
+        repo: repo,
+        showTrafficToggle: true,
+        onTrafficChanged: (_) {},
+        showStays: true,
+        onToggleStays: (_) {},
+        nearbyCount: 4,
+        showNearby: true,
+        onToggleNearby: (_) {},
+      ),
+      atLeast: 8,
+    );
+  });
+  testWidgets('place overview sheet', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => showDestinationOverviewSheet(
+        context,
+        place: repo.allTrips.first,
+        repo: repo,
+        onAddToTrip: () {},
+        onPlanWithAi: () {},
+      ),
+      atLeast: 4,
     );
   });
 
