@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/explore_screen.dart';
 import 'package:lakbay_travel/screens/onboarding_screen.dart';
+import 'package:lakbay_travel/screens/yes_ai_onboarding_flow.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
 import 'package:lakbay_travel/widgets/planner/catalog_stop_picker_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/stop_editor_sheet.dart';
@@ -92,6 +93,26 @@ void main() {
     await tester.runAsync(() => repo.initialize());
     await _pump(tester, ExploreScreen(repo: repo));
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('discover map with its place cards', (tester) async {
+    final repo = TravelRepository();
+    await tester.runAsync(() => repo.initialize());
+    await _pump(tester, ExploreScreen(repo: repo));
+    await tester.tap(find.byKey(const ValueKey('view-toggle-map')));
+    await tester.pump(const Duration(milliseconds: 600));
+  });
+
+  testWidgets('onboarding with a trip coming up: the planner and the rating step', (
+    tester,
+  ) async {
+    final repo = TravelRepository();
+    await tester.runAsync(() => repo.initialize());
+    await _pump(tester, YesAiOnboardingFlow(repo: repo, onBackToDecision: () {}));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Skip'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Build my first plan'), findsWidgets);
   });
 
   testWidgets('onboarding, every step on the "just looking" path', (tester) async {
