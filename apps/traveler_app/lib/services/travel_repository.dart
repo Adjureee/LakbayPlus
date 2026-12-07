@@ -20,6 +20,7 @@ import 'location_service.dart';
 import 'notification_routing.dart';
 import 'push_notification_service.dart';
 import 'route_optimizer.dart';
+import '../core/error_text.dart';
 
 /// A trip taken off the list that can still be brought back.
 class _PendingTripRemoval {
@@ -3700,7 +3701,10 @@ class TravelRepository extends ChangeNotifier {
         imageBytes: imageBytes,
         caption: cleanCaption,
         locationTag: cleanTag,
-        errorMessage: 'Network error while uploading: $e',
+        errorMessage: userFacingError(
+          e,
+          fallback: 'Could not upload yet. It will retry when you are back online.',
+        ),
       );
     }
   }
@@ -3852,7 +3856,10 @@ class TravelRepository extends ChangeNotifier {
       if (curIdx >= 0) {
         _memories[curIdx] = item.copyWith(
           uploadStatus: 'failed',
-          uploadError: 'Retry failed: $e',
+          uploadError: userFacingError(
+            e,
+            fallback: 'Retry did not go through. Check your connection and try again.',
+          ),
         );
         _scheduleSaveState();
         notifyListeners();

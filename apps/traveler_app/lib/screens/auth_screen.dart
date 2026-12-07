@@ -5,6 +5,7 @@ import '../services/lakbay_api_catalog_service.dart';
 import '../services/travel_repository.dart';
 import 'password_reset_screen.dart';
 import '../theme/lakbay_theme.dart';
+import '../core/error_text.dart';
 
 /// Full-screen traveler authentication flow supporting Account Creation
 /// (`Create your account`) and Sign In (`Welcome back`), including Google Sign-In,
@@ -123,10 +124,12 @@ class _AuthScreenState extends State<AuthScreen> {
       _completeAuth();
     } catch (e) {
       if (!mounted) return;
-      final cleanError = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
       setState(() {
         _busy = false;
-        _error = cleanError;
+        _error = userFacingError(
+          e,
+          fallback: "Couldn't reach Lakbay+. Check your connection and try again.",
+        );
       });
     }
   }
@@ -167,7 +170,10 @@ class _AuthScreenState extends State<AuthScreen> {
       if (!mounted) return;
       setState(() {
         _googleBusy = false;
-        _error = e.toString();
+        _error = userFacingError(
+          e,
+          fallback: 'Google sign-in did not finish. Please try again.',
+        );
       });
     }
   }

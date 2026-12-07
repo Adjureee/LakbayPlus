@@ -8,6 +8,7 @@ import '../theme/lakbay_theme.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/social/traveler_profile_sheet.dart';
 import '../widgets/user_avatar.dart';
+import '../core/error_text.dart';
 
 class FriendsScreen extends StatefulWidget {
   final TravelRepository repo;
@@ -111,7 +112,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
       );
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              userFacingError(
+                e,
+                fallback: 'Could not send the friend request. Check your connection and try again.',
+              ),
+            ),
+          ),
+        );
       }
     }
   }

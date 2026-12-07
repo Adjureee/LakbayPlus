@@ -9,6 +9,7 @@ import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import 'planner/trip_preflight_sheet.dart';
+import '../core/error_text.dart';
 
 const _basisLabels = timelineBasisLabels;
 const _checkTitles = timelineCheckTitles;
@@ -1795,7 +1796,14 @@ Future<void> exportTimelinePdf(
     await PdfShare.share(bytes, 'lakbay-itinerary.pdf', '$title - Lakbay+ itinerary PDF');
   } catch (e) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not make the PDF on this phone: $e')),
+      SnackBar(
+        content: Text(
+          userFacingError(
+            e,
+            fallback: 'Could not make the PDF on this phone. Please try again.',
+          ),
+        ),
+      ),
     );
   }
 }

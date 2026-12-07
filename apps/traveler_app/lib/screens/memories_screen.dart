@@ -11,6 +11,7 @@ import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../theme/lakbay_theme.dart';
 import 'auth_screen.dart';
+import '../core/error_text.dart';
 
 /// Shared add-memory bottom sheet usable from the Memories tab, Trip detail,
 /// and post-trip prompts.
@@ -130,7 +131,10 @@ Future<void> showAddTripMemorySheet(
             } catch (e) {
               if (!sheetContext.mounted) return;
               setSheetState(() {
-                errorMessage = 'Could not read selected photo: $e';
+                errorMessage = userFacingError(
+                  e,
+                  fallback: 'Could not read that photo. Try another one.',
+                );
               });
             }
           }
@@ -397,7 +401,11 @@ Future<void> showAddTripMemorySheet(
                                   setSheetState(() {
                                     saving = false;
                                     uploadStatus = null;
-                                    errorMessage = e.toString();
+                                    errorMessage = userFacingError(
+                                      e,
+                                      fallback:
+                                          'Could not save this memory. Check your connection and try again.',
+                                    );
                                   });
                                 }
                               },
@@ -506,7 +514,14 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
+        SnackBar(
+          content: Text(
+            userFacingError(
+              e,
+              fallback: 'Could not upload this memory. Check your connection and try again.',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {

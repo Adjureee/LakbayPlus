@@ -129,7 +129,11 @@ class GoogleAuthService {
         'Google Sign-In prompt timed out or was dismissed. Please allow popups or use Email & Password.',
       );
     } catch (e) {
-      throw LakbayApiException('Google Sign-In failed: $e');
+      // The plugin's text is technical; it goes to the log, not the traveler.
+      debugPrint('Google Sign-In failed: $e');
+      throw const LakbayApiException(
+        'Google sign-in did not finish. Please try again, or use Email & Password.',
+      );
     }
   }
 }

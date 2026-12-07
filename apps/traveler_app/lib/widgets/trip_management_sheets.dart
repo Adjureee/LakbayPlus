@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/error_text.dart';
 import '../models/travel_models.dart';
 import '../services/travel_repository.dart';
 import '../services/pdf_share.dart';
@@ -274,7 +275,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
         });
       }
     } catch (e) {
-      setState(() => _statusMessage = e.toString());
+      setState(() => _statusMessage = userFacingError(e, fallback: 'Could not send the invitation. Check your connection and try again.'));
     }
   }
 
@@ -302,7 +303,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _statusMessage = e.toString());
+      if (mounted) setState(() => _statusMessage = userFacingError(e, fallback: 'Could not send the invitation. Check your connection and try again.'));
     }
   }
 
@@ -343,7 +344,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
             '${member.fullName} is now ${updated.role.toUpperCase()}.';
       });
     } catch (e) {
-      if (mounted) setState(() => _statusMessage = e.toString());
+      if (mounted) setState(() => _statusMessage = userFacingError(e, fallback: 'Could not change their role. Check your connection and try again.'));
     }
   }
 
@@ -437,7 +438,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
         });
       }
     } catch (e) {
-      setState(() => _statusMessage = e.toString());
+      setState(() => _statusMessage = userFacingError(e, fallback: 'Could not add the task. Check your connection and try again.'));
     }
   }
 
@@ -472,7 +473,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
         _statusMessage = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _statusMessage = e.toString());
+      if (mounted) setState(() => _statusMessage = userFacingError(e, fallback: 'Could not update the task. Check your connection and try again.'));
     }
   }
 
@@ -607,7 +608,7 @@ class _TripCollaborationSheetState extends State<_TripCollaborationSheet> {
         ];
       });
     } catch (e) {
-      if (mounted) setState(() => _statusMessage = e.toString());
+      if (mounted) setState(() => _statusMessage = userFacingError(e, fallback: 'Could not update the task. Check your connection and try again.'));
     }
   }
 
@@ -1502,7 +1503,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
       await widget.repo.refreshNotifications();
       await _load();
     } catch (e) {
-      setState(() => _bannerMsg = e.toString());
+      setState(() => _bannerMsg = userFacingError(e, fallback: 'Could not log the expense. Check your connection and try again.'));
     }
   }
 
@@ -1612,7 +1613,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
       );
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _bannerMsg = e.toString());
+      if (mounted) setState(() => _bannerMsg = userFacingError(e, fallback: 'Could not update the expense. Check your connection and try again.'));
     }
   }
 
@@ -1676,7 +1677,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
       await _sharePdf(bytes, 'lakbay-${_liveTrip.id}-itinerary.pdf');
     } catch (e) {
       if (mounted) {
-        setState(() => _bannerMsg = 'Could not make the PDF on this phone: $e');
+        setState(() => _bannerMsg = userFacingError(e, fallback: 'Could not make the PDF on this phone. Please try again.'));
       }
     } finally {
       if (mounted) setState(() => _exportingPdf = false);
@@ -1713,7 +1714,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
       }
       await _sharePdf(bytes, 'lakbay-trip-$tripId-report.pdf');
     } catch (e) {
-      if (mounted) setState(() => _bannerMsg = 'Could not export the report: $e');
+      if (mounted) setState(() => _bannerMsg = userFacingError(e, fallback: 'Could not export the report. Check your connection and try again.'));
     } finally {
       if (mounted) setState(() => _exportingPdf = false);
     }
@@ -2624,7 +2625,7 @@ class _TripReviewAndAssessmentSheetState
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Submission failed: $e')),
+        SnackBar(content: Text(userFacingError(e, fallback: 'Could not send your review. Check your connection and try again.'))),
       );
     }
   }
