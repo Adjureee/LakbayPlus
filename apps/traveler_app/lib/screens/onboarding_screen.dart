@@ -404,12 +404,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               color: LakbayColors.primaryLight,
                             ),
                             SizedBox(width: 5),
-                            Text(
-                              'Verified Davao catalog',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                            Flexible(
+                              child: Text(
+                                'Verified Davao catalog',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
@@ -423,12 +425,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               color: LakbayColors.primaryLight,
                             ),
                             SizedBox(width: 5),
-                            Text(
-                              'Road & ferry routes',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                            Flexible(
+                              child: Text(
+                                'Road & ferry routes',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
@@ -503,75 +507,86 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     return Padding(
       key: const ValueKey('step_1'),
       padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
-      child: Column(
-        children: [
-          const Text(
-            'Do you have a trip\ncoming up?',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'FigGrotesk',
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: LakbayColors.tealDeep,
-              height: 1.15,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            "Tell me where you're at and I'll skip the\nquestions you don't need.",
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14.5,
-              color: LakbayColors.textSecondary,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 28),
-          _DecisionOptionCard(
-            icon: Icons.beach_access_rounded,
-            title: 'Yes',
-            subtitle: "I'm ready to plan",
-            selected: _hasUpcomingTrip,
-            onTap: () {
-              setState(() => _hasUpcomingTrip = true);
-            },
-          ),
-          const SizedBox(height: 14),
-          _DecisionOptionCard(
-            icon: Icons.explore_outlined,
-            title: 'No',
-            subtitle: 'Just looking for now',
-            selected: !_hasUpcomingTrip,
-            onTap: () {
-              setState(() => _hasUpcomingTrip = false);
-            },
-          ),
-          const Spacer(),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _nextStep,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: LakbayColors.primaryLight,
-                foregroundColor: LakbayColors.tealDeep,
-                elevation: 0,
-                minimumSize: const Size.fromHeight(50),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
-                ),
+      // Scrolls when the text size is turned up on a short phone, so Continue is never
+      // pushed off screen; on a roomy screen the button still sits at the bottom.
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: IntrinsicHeight(
+              child: Column(
+                children: [
+                  const Text(
+                    'Do you have a trip\ncoming up?',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: LakbayColors.tealDeep,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    "Tell me where you're at and I'll skip the\nquestions you don't need.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      color: LakbayColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  _DecisionOptionCard(
+                    icon: Icons.beach_access_rounded,
+                    title: 'Yes',
+                    subtitle: "I'm ready to plan",
+                    selected: _hasUpcomingTrip,
+                    onTap: () {
+                      setState(() => _hasUpcomingTrip = true);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  _DecisionOptionCard(
+                    icon: Icons.explore_outlined,
+                    title: 'No',
+                    subtitle: 'Just looking for now',
+                    selected: !_hasUpcomingTrip,
+                    onTap: () {
+                      setState(() => _hasUpcomingTrip = false);
+                    },
+                  ),
+                  const Spacer(),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _nextStep,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: LakbayColors.primaryLight,
+                        foregroundColor: LakbayColors.tealDeep,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(50),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                      ),
+                      child: const Text(
+                        'Continue',
+                        style: TextStyle(
+                          fontFamily: 'FigGrotesk',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              child: const Text(
-                'Continue',
-                style: TextStyle(
-                  fontFamily: 'FigGrotesk',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
