@@ -748,228 +748,243 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     return Padding(
       key: const ValueKey('step_5'),
       padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
-      child: Column(
-        children: [
-          const Text(
-            'First, share your location',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'FigGrotesk',
-              fontSize: 27,
-              fontWeight: FontWeight.w800,
-              color: LakbayColors.tealDeep,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Your starting point helps Lakbay AI calculate travel time and route your stops.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              color: LakbayColors.textSecondary,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9F2EE),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: LakbayColors.cardBorder),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
+      // Scrolls when the text size is turned up on a short phone, so the buttons are
+      // never pushed off screen; on a roomy screen the picture fills the space.
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: IntrinsicHeight(
+              child: Column(
                 children: [
-                  CustomPaint(
-                    painter: _DavaoRadarMapPainter(),
+                  const Text(
+                    'First, share your location',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 27,
+                      fontWeight: FontWeight.w800,
+                      color: LakbayColors.tealDeep,
+                    ),
                   ),
-                  // Locating pill at top-left
-                  Positioned(
-                    top: 14,
-                    left: 14,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.08),
-                            blurRadius: 8,
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircleAvatar(
-                            radius: 4,
-                            backgroundColor: widget.repo.hasOrigin
-                                ? LakbayColors.tealDeep
-                                : LakbayColors.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 210),
-                            child: Text(
-                              _requestingLocation
-                                  ? 'Requesting permission…'
-                                  : (widget.repo.hasOrigin
-                                      ? widget.repo.originHeaderName
-                                      : 'Starting place not set'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: LakbayColors.tealDeep,
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Your starting point helps Lakbay AI calculate travel time and route your stops.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: LakbayColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Expanded(
+                    // Fills the spare room, but keeps a usable size when the page has to scroll.
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 180),
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE9F2EE),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: LakbayColors.cardBorder),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CustomPaint(
+                              painter: _DavaoRadarMapPainter(),
+                            ),
+                            // Locating pill at top-left
+                            Positioned(
+                              top: 14,
+                              left: 14,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.08),
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 4,
+                                      backgroundColor: widget.repo.hasOrigin
+                                          ? LakbayColors.tealDeep
+                                          : LakbayColors.primary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 210),
+                                      child: Text(
+                                        _requestingLocation
+                                            ? 'Requesting permission…'
+                                            : (widget.repo.hasOrigin
+                                                ? widget.repo.originHeaderName
+                                                : 'Starting place not set'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: LakbayColors.tealDeep,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                            // Pulsing Radar Rings + Center Pin
+                            AnimatedBuilder(
+                              animation: _pulseController,
+                              builder: (context, _) {
+                                final t = _pulseController.value;
+                                return Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    for (final phase in [0.0, 0.33, 0.66])
+                                      _buildRadarRing((t + phase) % 1.0),
+                                    Container(
+                                      width: 46,
+                                      height: 46,
+                                      decoration: BoxDecoration(
+                                        color: LakbayColors.primary,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.white, width: 3),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: LakbayColors.primary
+                                                .withValues(alpha: 0.35),
+                                            blurRadius: 12,
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.location_on_outlined,
+                                        color: Colors.white,
+                                        size: 24,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  // Pulsing Radar Rings + Center Pin
-                  AnimatedBuilder(
-                    animation: _pulseController,
-                    builder: (context, _) {
-                      final t = _pulseController.value;
-                      return Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          for (final phase in [0.0, 0.33, 0.66])
-                            _buildRadarRing((t + phase) % 1.0),
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: LakbayColors.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 3),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: LakbayColors.primary
-                                      .withValues(alpha: 0.35),
-                                  blurRadius: 12,
-                                ),
-                              ],
+                  if (_locationFeedback != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _locationFeedback!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: LakbayColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed:
+                          _requestingLocation ? null : _handleShareLocationAndContinue,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: LakbayColors.tealDeep,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(50),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                      ),
+                      child: _requestingLocation
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              _locationFeedback != null
+                                  ? 'Try location again'
+                                  : 'Allow location',
+                              style: const TextStyle(
+                                fontFamily: 'FigGrotesk',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                            child: const Icon(
-                              Icons.location_on_outlined,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                          ),
-                        ],
-                      );
+                    ),
+                  ),
+                  if (_locationBlocked) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => widget.repo.openLocationAppSettings(
+                        openLocationMenu: _locationServiceDisabled,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        foregroundColor: LakbayColors.tealDeep,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      icon: const Icon(Icons.settings_applications_outlined, size: 18),
+                      label: const Text(
+                        'Open app settings',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      if (!widget.repo.hasUserLocation) {
+                        widget.repo.setLocationSharingEnabled(false);
+                      }
+                      final picked = await showOriginPickerSheet(context, widget.repo);
+                      if (picked == true && mounted) {
+                        _completeLocationStep();
+                      }
                     },
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      foregroundColor: LakbayColors.tealDeep,
+                      side: const BorderSide(color: LakbayColors.cardBorder),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                    ),
+                    icon: const Icon(Icons.search_rounded, size: 18),
+                    label: const Text(
+                      'Choose a starting place',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
             ),
           ),
-          if (_locationFeedback != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _locationFeedback!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: LakbayColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed:
-                  _requestingLocation ? null : _handleShareLocationAndContinue,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: LakbayColors.tealDeep,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                minimumSize: const Size.fromHeight(50),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
-                ),
-              ),
-              child: _requestingLocation
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(
-                      _locationFeedback != null
-                          ? 'Try location again'
-                          : 'Allow location',
-                      style: const TextStyle(
-                        fontFamily: 'FigGrotesk',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-            ),
-          ),
-          if (_locationBlocked) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => widget.repo.openLocationAppSettings(
-                openLocationMenu: _locationServiceDisabled,
-              ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: LakbayColors.tealDeep,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-              ),
-              icon: const Icon(Icons.settings_applications_outlined, size: 18),
-              label: const Text(
-                'Open app settings',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: () async {
-              if (!widget.repo.hasUserLocation) {
-                widget.repo.setLocationSharingEnabled(false);
-              }
-              final picked = await showOriginPickerSheet(context, widget.repo);
-              if (picked == true && mounted) {
-                _completeLocationStep();
-              }
-            },
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              foregroundColor: LakbayColors.tealDeep,
-              side: const BorderSide(color: LakbayColors.cardBorder),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-            ),
-            icon: const Icon(Icons.search_rounded, size: 18),
-            label: const Text(
-              'Choose a starting place',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

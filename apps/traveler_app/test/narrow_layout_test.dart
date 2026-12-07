@@ -14,15 +14,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _textScale = 1.3;
 
+/// The text size in use; a test can turn it up part way through.
+final _scale = ValueNotifier<double>(_textScale);
+
 Future<void> _pump(WidgetTester tester, Widget home) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 640);
   addTearDown(tester.view.reset);
+  _scale.value = _textScale;
   await tester.pumpWidget(MaterialApp(
     home: home,
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(_textScale)),
-      child: child!,
+    builder: (context, child) => ValueListenableBuilder<double>(
+      valueListenable: _scale,
+      builder: (context, scale, _) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
     ),
   ));
   await tester.pump(const Duration(milliseconds: 400));
@@ -141,5 +148,19 @@ void main() {
     }
     // The last step, where the traveler shares a starting location.
     expect(find.byKey(const ValueKey('step_5')), findsOneWidget);
+
+    // It has the most on it: at the largest common text size it scrolls rather than
+    // pushing its buttons off screen, and its picture keeps a usable size.
+    _scale.value = 1.6;
+    await tester.pump(const Duration(milliseconds: 400));
+    final choose = find.text('Choose a starting place');
+    await tester.ensureVisible(choose);
+    await tester.pump();
+    expect(tester.getBottomLeft(choose).dy, lessThanOrEqualTo(640));
+    final picture = find.descendant(
+      of: find.byKey(const ValueKey('step_5')),
+      matching: find.byType(CustomPaint),
+    );
+    expect(tester.getSize(picture.first).height, greaterThanOrEqualTo(150));
   });
 }
