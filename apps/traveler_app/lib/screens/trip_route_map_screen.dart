@@ -3137,26 +3137,31 @@ class _TripRouteMapScreenState extends State<TripRouteMapScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (!_sheetController.isAttached) return;
-                final target = isExpanded ? sheetPeek : 0.42;
-                _sheetController.animateTo(
-                  target,
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Center(
-                  child: Container(
-                    width: 40,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      color: LakbayColors.cardBorder,
-                      borderRadius: BorderRadius.circular(4),
+            // Named for screen readers, which otherwise hear an unlabelled button.
+            Semantics(
+              button: true,
+              label: isExpanded ? 'Show less of the stop list' : 'Show more of the stop list',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (!_sheetController.isAttached) return;
+                  final target = isExpanded ? sheetPeek : 0.42;
+                  _sheetController.animateTo(
+                    target,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Center(
+                    child: Container(
+                      width: 40,
+                      height: 4.5,
+                      decoration: BoxDecoration(
+                        color: LakbayColors.cardBorder,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
                     ),
                   ),
                 ),

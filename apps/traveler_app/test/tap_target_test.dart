@@ -1,6 +1,7 @@
 // Every tappable control on the main screens is at least 48 x 48 logical pixels, so a
 // thumb can hit it. Android's own guideline does the measuring.
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lakbay_travel/screens/auth_screen.dart';
 import 'package:lakbay_travel/screens/explore_screen.dart';
@@ -32,6 +33,7 @@ void main() {
     double width = 360,
     Future<void> Function(WidgetTester tester, TravelRepository repo)? beforeCheck,
     bool Function(String reason)? ignoring,
+    int atLeast = 1,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 800);
@@ -42,13 +44,42 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await beforeCheck?.call(tester, repo);
+    // A sheet or route is left out of the accessibility tree while it animates in, so
+    // let it settle before measuring, or the check sees nothing.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    // Every control a finger can reach is one a screen reader can name, and the check
+    // measured what it set out to (a check that finds nothing would always pass).
+    var tappable = 0;
+    final unnamed = <String>[];
+    void visit(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      if (data.hasAction(SemanticsAction.tap) && !node.isInvisible) {
+        tappable++;
+        if (data.label.trim().isEmpty && data.tooltip.trim().isEmpty && data.value.trim().isEmpty) {
+          unnamed.add('unnamed control at ${node.rect}');
+        }
+      }
+      // A merged node is read out as one; its parts are not separate stops.
+      if (node.mergeAllDescendantsIntoThisNode) return;
+      node.visitChildren((child) {
+        visit(child);
+        return true;
+      });
+    }
+
+    visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+    expect(tappable, greaterThanOrEqualTo(atLeast), reason: 'the check measured too little');
 
     final result = await androidTapTargetGuideline.evaluate(tester);
     final problems = (result.reason ?? '')
         .split('\n')
         .where((l) => l.contains('expected tap target size'))
         .where((l) => ignoring == null || !ignoring(l))
-        .toList();
+        .toList()
+      ..addAll(unnamed);
     handle.dispose();
     expect(problems, isEmpty, reason: problems.join('\n'));
   }
@@ -61,6 +92,7 @@ void main() {
       (r) => ExploreScreen(repo: r),
       // No exemption for chips: the map's filter strip is 48 px tall so they keep
       // their full tap target.
+      atLeast: 10,
       beforeCheck: (tester, repo) async {
         await tester.tap(find.byKey(const ValueKey('view-toggle-map')));
         await tester.pump(const Duration(milliseconds: 500));
@@ -157,6 +189,7 @@ void main() {
           ),
         ),
       ),
+      atLeast: 8,
       beforeCheck: (tester, repo) async {
         await tester.tap(find.byKey(const ValueKey('open')));
         await tester.pump(const Duration(milliseconds: 500));
@@ -178,6 +211,7 @@ void main() {
           ),
         ),
       ),
+      atLeast: 6,
       beforeCheck: (tester, repo) async {
         await tester.tap(find.byKey(const ValueKey('open')));
         await tester.pump(const Duration(milliseconds: 500));

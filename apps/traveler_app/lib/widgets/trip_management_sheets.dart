@@ -1998,6 +1998,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
                     Expanded(
                       child: _CounterTile(
                         label: 'Adults',
+                        person: 'an adult',
                         value: _adults,
                         onMinus: _adults > 1
                             ? () {
@@ -2015,6 +2016,7 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
                     Expanded(
                       child: _CounterTile(
                         label: 'Kids 50%',
+                        person: 'a child',
                         value: _children,
                         onMinus: _children > 0
                             ? () {
@@ -2488,12 +2490,16 @@ class _TripBudgetAndPdfSheetState extends State<_TripBudgetAndPdfSheet> {
 
 class _CounterTile extends StatelessWidget {
   final String label;
+
+  /// Who the buttons add or remove, for their spoken names ("Add a child").
+  final String person;
   final int value;
   final VoidCallback? onMinus;
   final VoidCallback onPlus;
 
   const _CounterTile({
     required this.label,
+    required this.person,
     required this.value,
     required this.onMinus,
     required this.onPlus,
@@ -2518,6 +2524,7 @@ class _CounterTile extends StatelessWidget {
             ),
           ),
           IconButton(
+            tooltip: 'Remove $person',
             onPressed: onMinus,
             icon: const Icon(Icons.remove_circle_outline, size: 18),
             padding: EdgeInsets.zero,
@@ -2531,6 +2538,7 @@ class _CounterTile extends StatelessWidget {
             ),
           ),
           IconButton(
+            tooltip: 'Add $person',
             onPressed: onPlus,
             icon: const Icon(Icons.add_circle_outline, size: 18),
             padding: EdgeInsets.zero,

@@ -743,7 +743,8 @@ class _ExploreMapSplitViewState extends State<ExploreMapSplitView> {
                   focusedBorder: InputBorder.none,
                   filled: false,
                   isDense: true,
-                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                  // Fills the pill's height, so a tap anywhere on it focuses the field.
+                  contentPadding: EdgeInsets.symmetric(vertical: 14),
                 ),
               ),
             ),

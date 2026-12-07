@@ -143,7 +143,11 @@ void main() {
           .copyWith(backendDestinationIds: [7]);
       repo.saveTripToMyTrips(stale);
       repo.saveTripToMyTrips(stale); // a double tap while the first is in flight
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      // Wait for the cloud id rather than a fixed time: under a full parallel test run
+      // the save can take longer than a fixed wait allows.
+      for (var waited = 0; waited < 3000 && repo.savedTrips.single.backendTripId == null; waited += 10) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       expect(posts, 1);
       expect(repo.savedTrips.single.backendTripId, 901);
 
