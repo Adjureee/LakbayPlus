@@ -19,6 +19,8 @@ import 'package:lakbay_travel/widgets/notifications_sheet.dart';
 import 'package:lakbay_travel/widgets/trip_management_sheets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'e2e/e2e_harness.dart' show buildFiveDayDavaoSamalTrip;
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -84,15 +86,43 @@ void main() {
   });
 
   testWidgets('trip detail and its day-by-day tab', (t) {
+    // A trip with days and stops, so the tab has its day headers and cards to measure.
     return expectBigEnough(
       t,
-      (r) => TripDetailScreen(
-        trip: r.generateCustomTrip(destination: 'Eden Nature Park', daysCount: 2, vibe: 'Nature'),
-        repo: r,
-      ),
+      (r) => TripDetailScreen(trip: buildFiveDayDavaoSamalTrip(backendTripId: null), repo: r),
       beforeCheck: (tester, repo) async {
+        // The tab bar sits below the cover photo, so scroll to it first or the tap misses.
+        await tester.ensureVisible(find.text('Day by day'));
+        await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.text('Day by day'));
-        await tester.pump(const Duration(milliseconds: 500));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        expect(find.text('Add stop'), findsWidgets);
+      },
+    );
+  });
+
+  testWidgets('an opened stop card on the day-by-day tab', (t) {
+    // Pin, Edit and Remove only appear once a stop's details are open.
+    return expectBigEnough(
+      t,
+      (r) => TripDetailScreen(trip: buildFiveDayDavaoSamalTrip(backendTripId: null), repo: r),
+      beforeCheck: (tester, repo) async {
+        await tester.ensureVisible(find.text('Day by day'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Day by day'));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Show details').first,
+            )
+            .onPressed!();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.ensureVisible(find.byTooltip('Edit stop').first);
+        await tester.pump(const Duration(milliseconds: 300));
       },
     );
   });

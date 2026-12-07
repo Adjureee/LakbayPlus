@@ -1137,7 +1137,14 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                   Positioned.fill(
                     child: LayoutBuilder(
                       builder: (ctx, constraints) {
-                        final showPill = constraints.maxHeight >
+                        // The cover keeps its full height and slides under the toolbar
+                        // as the page scrolls (parallax), so read how much of it is still
+                        // showing rather than its size.
+                        final visibleHeight = ctx
+                                .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()
+                                ?.currentExtent ??
+                            constraints.maxHeight;
+                        final showPill = visibleHeight >
                             MediaQuery.paddingOf(ctx).top + kToolbarHeight + 110;
                         return Align(
                           alignment: Alignment.topRight,
@@ -1146,14 +1153,19 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                               top: MediaQuery.paddingOf(ctx).top + kToolbarHeight + 6,
                               right: 16,
                             ),
-                            child: IgnorePointer(
-                              ignoring: !showPill,
-                              child: AnimatedOpacity(
-                                opacity: showPill ? 1 : 0,
-                                duration: const Duration(milliseconds: 160),
-                                child: TripHeroModePill(
-                                  onPhotos: _openTripPhotos,
-                                  onFullScreen: _openFullRouteMap,
+                            // Hidden from screen readers too while faded out, so
+                            // TalkBack cannot land on buttons nobody can see.
+                            child: ExcludeSemantics(
+                              excluding: !showPill,
+                              child: IgnorePointer(
+                                ignoring: !showPill,
+                                child: AnimatedOpacity(
+                                  opacity: showPill ? 1 : 0,
+                                  duration: const Duration(milliseconds: 160),
+                                  child: TripHeroModePill(
+                                    onPhotos: _openTripPhotos,
+                                    onFullScreen: _openFullRouteMap,
+                                  ),
                                 ),
                               ),
                             ),
@@ -2933,7 +2945,6 @@ class _TripDetailScreenState extends State<TripDetailScreen>
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.standard,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(Icons.add_rounded, size: 16),
                 label: const Text(
