@@ -24,6 +24,39 @@ import 'trip_detail_screen.dart';
 import 'trip_route_map_screen.dart';
 import '../widgets/min_tap_height.dart';
 
+/// The chat history's sections, by the calendar day each chat was last used
+/// (Today, Yesterday, Previous 7 days, Older), in that order and keeping the
+/// given order within each. Empty sections are left out.
+List<({String label, List<ChatSession> sessions})> groupChatSessionsByDay(
+  List<ChatSession> sessions,
+  DateTime now,
+) {
+  final today = DateTime(now.year, now.month, now.day);
+  int daysAgo(DateTime t) {
+    final day = DateTime(t.year, t.month, t.day);
+    // Rounded hours, so a daylight-saving day of 23 or 25 hours still counts as one.
+    return (today.difference(day).inHours / 24).round();
+  }
+
+  String labelFor(ChatSession s) {
+    final ago = daysAgo(s.lastActiveAt);
+    if (ago <= 0) return 'Today';
+    if (ago == 1) return 'Yesterday';
+    if (ago <= 7) return 'Previous 7 days';
+    return 'Older';
+  }
+
+  const order = ['Today', 'Yesterday', 'Previous 7 days', 'Older'];
+  final byLabel = <String, List<ChatSession>>{};
+  for (final s in sessions) {
+    (byLabel[labelFor(s)] ??= []).add(s);
+  }
+  return [
+    for (final label in order)
+      if (byLabel[label] != null) (label: label, sessions: byLabel[label]!),
+  ];
+}
+
 class HomeChatScreen extends StatefulWidget {
   final TravelRepository repo;
 
@@ -1091,9 +1124,7 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
       return s.title.toLowerCase().contains(query);
     }).toList();
 
-    final today = sessions.where((s) => s.groupLabel == 'Today').toList();
-    final yesterday =
-        sessions.where((s) => s.groupLabel != 'Today').toList();
+    final groups = groupChatSessionsByDay(sessions, DateTime.now());
 
     return Drawer(
       backgroundColor: LakbayColors.canvasBg,
@@ -1161,34 +1192,20 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
-                  if (today.isNotEmpty) ...[
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(10, 6, 10, 6),
+                  for (var g = 0; g < groups.length; g++) ...[
+                    if (g > 0) const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
                       child: Text(
-                        'Today',
-                        style: TextStyle(
+                        groups[g].label,
+                        style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: LakbayColors.textSecondary,
                         ),
                       ),
                     ),
-                    for (final s in today) _buildDrawerSessionTile(context, s),
-                  ],
-                  if (yesterday.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(10, 6, 10, 6),
-                      child: Text(
-                        'Yesterday',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: LakbayColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    for (final s in yesterday)
+                    for (final s in groups[g].sessions)
                       _buildDrawerSessionTile(context, s),
                   ],
                 ],

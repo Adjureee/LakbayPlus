@@ -2115,10 +2115,16 @@ class UserProfile {
 class ChatSession {
   final String id;
   final String title;
-  final String groupLabel; // 'Today', 'Yesterday'
+  /// Stored for older saves; always 'Today' when written, so it says nothing
+  /// about when the chat was used. The history groups by [lastActiveAt].
+  final String groupLabel;
   final bool isTrip;
   final DateTime createdAt;
   final List<ChatMessage> messages;
+
+  /// When the chat was last used: its newest message, or when it was made.
+  DateTime get lastActiveAt =>
+      messages.isEmpty ? createdAt : messages.last.timestamp;
 
   const ChatSession({
     required this.id,

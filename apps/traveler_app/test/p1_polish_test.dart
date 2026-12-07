@@ -55,6 +55,36 @@ void main() {
     expect(_summary(42).savingsHeadline, 'Route optimized: 42 km total');
   });
 
+  test('chat history groups chats by the day they were last used', () {
+    final now = DateTime(2026, 12, 7, 9, 30);
+    ChatSession chat(String id, DateTime created, {DateTime? lastMessage}) => ChatSession(
+          id: id,
+          title: id,
+          groupLabel: 'Today', // what every chat was saved with
+          isTrip: false,
+          createdAt: created,
+          messages: [
+            if (lastMessage != null)
+              ChatMessage(id: '$id-m', isUser: true, text: 'hi', timestamp: lastMessage),
+          ],
+        );
+    final groups = groupChatSessionsByDay([
+      chat('old but used this morning', DateTime(2026, 11, 1), lastMessage: DateTime(2026, 12, 7, 8)),
+      chat('late last night', DateTime(2026, 12, 6, 23, 50)),
+      chat('three days ago', DateTime(2026, 12, 4, 12)),
+      chat('a month ago', DateTime(2026, 11, 5)),
+      chat('just now', DateTime(2026, 12, 7, 9, 29)),
+    ], now);
+
+    expect([for (final g in groups) g.label],
+        ['Today', 'Yesterday', 'Previous 7 days', 'Older']);
+    expect([for (final s in groups[0].sessions) s.id],
+        ['old but used this morning', 'just now']);
+    expect([for (final s in groups[1].sessions) s.id], ['late last night']);
+    expect([for (final s in groups[2].sessions) s.id], ['three days ago']);
+    expect([for (final s in groups[3].sessions) s.id], ['a month ago']);
+  });
+
   test('the order headline gives no second distance total and names its basis', () {
     const straightLine = RoutePlanOptimizationSummary(
       orderMethod: 'two_opt',
