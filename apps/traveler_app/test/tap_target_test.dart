@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/auth_screen.dart';
 import 'package:lakbay_travel/screens/explore_screen.dart';
 import 'package:lakbay_travel/screens/friends_screen.dart';
@@ -34,7 +35,7 @@ void main() {
   /// test font, which is wider than the real one. Sizes are measured the same way.
   /// With [api], the traveler is signed in with one synced trip and every GET of a
   /// path in [api] answers with its value, so screens that are empty when signed out
-  /// have rows to check.
+  /// have rows to check. [state] adds saved app state, such as a chat to reopen.
   Future<void> expectBigEnough(
     WidgetTester tester,
     Widget Function(TravelRepository repo) build, {
@@ -43,33 +44,40 @@ void main() {
     bool Function(String reason)? ignoring,
     int atLeast = 1,
     Map<String, Object>? api,
+    Map<String, Object>? state,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 800);
     addTearDown(tester.view.reset);
     final TravelRepository repo;
-    if (api == null) {
+    if (api == null && state == null) {
       repo = TravelRepository();
     } else {
       SharedPreferences.setMockInitialValues({
         'lakbay_traveler_state_v1': jsonEncode({
           'hasCompletedOnboarding': true,
-          'savedTrips': [buildFiveDayDavaoSamalTrip(backendTripId: 77).toJson()],
-          'authSession': {
-            'accessToken': 'tok',
-            'refreshToken': 'ref',
-            'userId': 1,
-            'email': 'ana@lakbay.test',
-            'fullName': 'Ana Reyes',
+          if (api != null) ...{
+            'savedTrips': [buildFiveDayDavaoSamalTrip(backendTripId: 77).toJson()],
+            'authSession': {
+              'accessToken': 'tok',
+              'refreshToken': 'ref',
+              'userId': 1,
+              'email': 'ana@lakbay.test',
+              'fullName': 'Ana Reyes',
+            },
           },
+          ...?state,
         }),
       });
       final client = MockClient((request) async {
-        final body = request.method == 'GET' ? api[request.url.path.replaceFirst('/api/v1', '')] : null;
+        final body = request.method == 'GET' ? (api ?? const {})[request.url.path.replaceFirst('/api/v1', '')] : null;
         return http.Response(jsonEncode(body ?? const []), 200);
       });
       repo = TravelRepository(
-        apiCatalog: LakbayApiCatalogService(baseUrlOverride: 'https://api.lakbay.test/api/v1', client: client),
+        apiCatalog: LakbayApiCatalogService(
+          baseUrlOverride: api == null ? '' : 'https://api.lakbay.test/api/v1',
+          client: client,
+        ),
       );
       await tester.runAsync(() => repo.initialize());
     }
@@ -119,6 +127,9 @@ void main() {
   }
 
   testWidgets('home chat landing', (t) => expectBigEnough(t, (r) => HomeChatScreen(repo: r)));
+  testWidgets('a chat with places, reply chips and a planned trip', (t) {
+    return expectBigEnough(t, (r) => HomeChatScreen(repo: r), state: _chat(), atLeast: 10);
+  });
   testWidgets('discover', (t) => expectBigEnough(t, (r) => ExploreScreen(repo: r)));
   testWidgets('discover map controls', (t) {
     return expectBigEnough(
@@ -300,3 +311,50 @@ const Map<String, Object> _social = {
     },
   ],
 };
+
+/// A saved chat: the traveler asked, a reply suggested a place, and the latest reply
+/// planned a trip and offers answers to tap.
+Map<String, Object> _chat() {
+  final at = DateTime(2026, 12, 1, 9);
+  final place = TopPlaceRecommendation.fromJson({
+    'rank': 1,
+    'destination_id': 5,
+    'name': 'Hagimit Falls',
+    'district': 'Island Garden City of Samal',
+    'category': 'waterfall',
+    'score': 0.9,
+    'reasons': ['Matches nature.'],
+    'travel_minutes': 34,
+  });
+  final session = ChatSession(
+    id: 'c1',
+    title: 'Samal weekend',
+    groupLabel: 'Today',
+    isTrip: true,
+    createdAt: at,
+    messages: [
+      ChatMessage(id: 'a', isUser: true, text: 'Nature spots in Samal for 2 days', timestamp: at),
+      ChatMessage(
+        id: 'b',
+        isUser: false,
+        text: 'Here is a good start in Samal:',
+        timestamp: at,
+        recommendedPlaces: [place],
+      ),
+      ChatMessage(id: 'c', isUser: true, text: 'Plan it', timestamp: at),
+      ChatMessage(
+        id: 'd',
+        isUser: false,
+        text: 'Here is your trip.',
+        timestamp: at,
+        attachedTrip: buildFiveDayDavaoSamalTrip(backendTripId: null),
+        // Only the latest reply offers answers to tap.
+        suggestedReplies: const ['Add a beach', 'Make it 3 days'],
+      ),
+    ],
+  );
+  return {
+    'chatSessions': [session.toJson()],
+    'activeChatId': 'c1',
+  };
+}
