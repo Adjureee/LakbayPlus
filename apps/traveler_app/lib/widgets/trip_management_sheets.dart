@@ -2913,6 +2913,8 @@ class _StarRow extends StatelessWidget {
             visualDensity: VisualDensity.standard,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            // Spoken as "Usefulness: 4 of 5 stars", so each star says what it rates.
+            tooltip: '$label: $i of 5 stars',
             icon: Icon(
               i <= value ? Icons.star_rounded : Icons.star_border_rounded,
               color: LakbayColors.primary,

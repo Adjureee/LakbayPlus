@@ -26,6 +26,8 @@ import 'package:lakbay_travel/widgets/explore/destination_overview_sheet.dart';
 import 'package:lakbay_travel/widgets/map/map_layers_sheet.dart';
 import 'package:lakbay_travel/widgets/notifications_sheet.dart';
 import 'package:lakbay_travel/widgets/origin_picker_sheet.dart';
+import 'package:lakbay_travel/widgets/planner/ai_option_comparison_sheet.dart';
+import 'package:lakbay_travel/widgets/planner/ai_refine_diff_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/catalog_stop_picker_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/stop_editor_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/trip_preflight_sheet.dart';
@@ -257,12 +259,14 @@ void main() {
     );
   });
 
-  /// Opens the sheet [open] shows from a button, then checks it.
+  /// Opens the sheet [open] shows from a button, then checks it. [api] signs the
+  /// traveler in, as for [expectBigEnough].
   Future<void> expectSheetBigEnough(
     WidgetTester tester,
     Future<void> Function(BuildContext context, TravelRepository repo) open, {
     required int atLeast,
     Future<void> Function(WidgetTester tester)? then,
+    Map<String, Object>? api,
   }) {
     return expectBigEnough(
       tester,
@@ -280,6 +284,7 @@ void main() {
       atLeast: atLeast,
       // Initialized, so the bundled places are there to pick from.
       state: const {},
+      api: api,
       beforeCheck: (tester, repo) async {
         await tester.tap(find.byKey(const ValueKey('open')));
         await tester.pump(const Duration(milliseconds: 500));
@@ -367,6 +372,70 @@ void main() {
         onPlanWithAi: () {},
       ),
       atLeast: 4,
+    );
+  });
+
+  testWidgets('comparing AI trip options', (t) {
+    AiItineraryOptionDraft option(int n, String title) => AiItineraryOptionDraft(
+          optionNumber: n,
+          title: title,
+          summary: 'Falls in the morning, beach after lunch.',
+          estimatedTotalCostPhp: 4500,
+          isOverBudget: n == 2,
+          trip: buildFiveDayDavaoSamalTrip(backendTripId: null),
+        );
+    return expectSheetBigEnough(
+      t,
+      (context, _) => AiOptionComparisonSheet.show(
+        context,
+        options: [option(1, 'Nature first'), option(2, 'Beach and food')],
+        onSelectOption: (_) {},
+      ),
+      atLeast: 3,
+    );
+  });
+  testWidgets('refine with AI', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => AiRefineDiffSheet.show(
+        context,
+        repo: repo,
+        trip: buildFiveDayDavaoSamalTrip(backendTripId: 77),
+      ),
+      api: const {},
+      atLeast: 10,
+    );
+  });
+  testWidgets('trip collaboration sheet', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => showTripCollaborationSheet(
+        context,
+        repo: repo,
+        trip: buildFiveDayDavaoSamalTrip(backendTripId: 77),
+      ),
+      api: const {},
+      atLeast: 10,
+    );
+  });
+  testWidgets('trip review sheet', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => showTripReviewAndAssessmentSheet(
+        context,
+        repo: repo,
+        trip: buildFiveDayDavaoSamalTrip(backendTripId: 77),
+      ),
+      api: const {},
+      atLeast: 18,
+    );
+  });
+  testWidgets('adding a trip photo', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => showAddTripMemorySheet(context, repo: repo, initialTrip: repo.savedTrips.first),
+      api: const {},
+      atLeast: 6,
     );
   });
 
