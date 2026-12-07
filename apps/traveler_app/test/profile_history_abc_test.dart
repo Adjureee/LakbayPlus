@@ -122,6 +122,26 @@ void main() {
       expect(repo.chatSessions.any((s) => s.id == 'c1'), isTrue);
     });
 
+    testWidgets('the delete button removes a chat without a swipe, and Undo brings it back', (
+      tester,
+    ) async {
+      final repo = await _repo(tester);
+      await openDrawer(tester, repo);
+      final button = find.byKey(const ValueKey('chat-delete-c1'));
+      expect(button, findsOneWidget);
+      expect(find.byTooltip('Delete chat'), findsNWidgets(2));
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(repo.chatSessions.any((s) => s.id == 'c1'), isFalse);
+      expect(find.text('Chat deleted'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('undo-delete')));
+      await tester.pump();
+      expect(repo.chatSessions.any((s) => s.id == 'c1'), isTrue);
+      await tester.pump(const Duration(seconds: 7));
+    });
+
     testWidgets('Clear all asks first, then clears', (tester) async {
       final repo = await _repo(tester);
       await openDrawer(tester, repo);

@@ -1469,6 +1469,18 @@ class _HomeChatScreenState extends State<HomeChatScreen> {
           fontSize: 14.5,
         ),
       ),
+      // Swiping also deletes, but a visible button is the way that every traveler,
+      // screen-reader users included, can find. Undo appears just like after a swipe.
+      trailing: IconButton(
+        key: ValueKey('chat-delete-${session.id}'),
+        tooltip: 'Delete chat',
+        icon: const Icon(
+          Icons.delete_outline_rounded,
+          size: 20,
+          color: LakbayColors.textMuted,
+        ),
+        onPressed: () => _deleteChat(context, session),
+      ),
       onTap: () {
         widget.repo.selectChatSession(session.id);
         Navigator.of(context).pop();
