@@ -254,8 +254,22 @@ def _reserve_guest_ai_call(
             limit=settings.guest_ai_global_requests_per_day,
             window_seconds=86400,
             code="ai_guest_capacity_reached",
-            message="Guest chat is busy today. Sign in to keep chatting.",
+            message="Guest chat is full for today. Sign in to keep chatting.",
         )
+
+
+def _reserve_ai_request(user: User | None, guest_key: str | None, settings: Settings) -> None:
+    """Charge one traveler request, however many models it takes to answer.
+
+    The traveler's per-minute and daily allowances count what they asked for, not
+    how many models the server tried: each attempt is still held to the provider's
+    own limits by the client.
+    """
+    if user is not None:
+        _reserve_user_ai_call(user.user_id, settings)
+    else:
+        assert guest_key is not None
+        _reserve_guest_ai_call(guest_key, settings)
 
 
 def _groq_rate_limit_response(exc: GroqRateLimitError) -> LakbayAPIError:
@@ -871,17 +885,12 @@ class AIItineraryService:
             available_categories=available_categories,
         )
         failed_runs: list[dict] = []
+        # The last attempt's rate limit, cleared when a later attempt fails for
+        # another reason: "busy" is only true if the models were busy.
         rate_limit_error: GroqRateLimitError | None = None
 
+        _reserve_ai_request(user, guest_key, settings)
         for selection in selections:
-            if user is not None:
-                _reserve_user_ai_call(
-                    user.user_id, settings, count_daily=not selection.fallback_used
-                )
-            else:
-                _reserve_guest_ai_call(
-                    guest_key, settings, count_daily=not selection.fallback_used
-                )
             run = await self.ai.create_generation_run(
                 user_id=user.user_id if user is not None else None,
                 request_purpose=(
@@ -1128,9 +1137,8 @@ class AIItineraryService:
                 )
                 await self.session.commit()
                 await self.session.refresh(updated_run)
-                if isinstance(exc, GroqRateLimitError):
-                    # Try the fallback provider/model before giving up.
-                    rate_limit_error = exc
+                # Try the next provider/model before giving up.
+                rate_limit_error = exc if isinstance(exc, GroqRateLimitError) else None
                 failed_runs.append(
                     {
                         "ai_generation_run_id": updated_run.ai_generation_run_id,
@@ -1481,16 +1489,11 @@ class AIItineraryService:
             catalog_names=names[:TRIP_DRAFT_CATALOG_LIMIT],
             catalog_facts=catalog_facts,
         )
+        # As in chat: one request for the traveler, and "busy" only when the last
+        # model to fail was rate-limited.
         rate_limit_error: GroqRateLimitError | None = None
+        _reserve_ai_request(user, guest_key, settings)
         for selection in selections:
-            if user is not None:
-                _reserve_user_ai_call(
-                    user.user_id, settings, count_daily=not selection.fallback_used,
-                )
-            else:
-                _reserve_guest_ai_call(
-                    guest_key, settings, count_daily=not selection.fallback_used,
-                )
             run = await self.ai.create_generation_run(
                 user_id=user.user_id if user is not None else None,
                 request_purpose=(
@@ -1525,8 +1528,7 @@ class AIItineraryService:
                     response_time_ms=_elapsed_ms(started_at), error_message=exc.message,
                 )
                 await self.session.commit()
-                if isinstance(exc, GroqRateLimitError):
-                    rate_limit_error = exc
+                rate_limit_error = exc if isinstance(exc, GroqRateLimitError) else None
                 continue
 
             draft = _parse_trip_draft(completion.content)

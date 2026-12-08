@@ -78,7 +78,23 @@ class AiChatFailure extends AiChatResult {
     this.retryAfterSeconds,
   });
 
+  /// Codes for a used-up daily allowance: waiting a minute will not help, so the
+  /// traveler is told what will (signing in, or coming back tomorrow).
+  static const dailyLimitCodes = {
+    'ai_user_daily_limit_exceeded',
+    'ai_guest_daily_limit_exceeded',
+    'ai_guest_capacity_reached',
+  };
+
+  bool get isDailyLimit => dailyLimitCodes.contains(code);
+
   String userFacingMessage() {
+    if (isDailyLimit) {
+      if (message.isNotEmpty) return message;
+      return code == 'ai_user_daily_limit_exceeded'
+          ? "You've reached today's AI limit. Please try again tomorrow."
+          : "Guest chat is full for today. Sign in to keep chatting.";
+    }
     if (code == 'groq_rate_limit_exceeded' ||
         code == 'groq_model_rate_limit_exceeded' ||
         code == 'ai_user_rate_limit_exceeded' ||
@@ -86,11 +102,6 @@ class AiChatFailure extends AiChatResult {
       return retryAfterSeconds != null && retryAfterSeconds! > 0
           ? 'Lakbay AI is busy right now. Please wait ${retryAfterSeconds}s and try again.'
           : 'Lakbay AI is busy right now. Please try again in a moment.';
-    }
-    if (code == 'ai_user_daily_limit_exceeded') {
-      return message.isNotEmpty
-          ? message
-          : "You've reached today's AI limit. Please try again later.";
     }
     if (code == 'network_error') {
       return "I couldn't reach Lakbay AI just now. Check your connection and try again.";
@@ -1975,13 +1986,16 @@ class LakbayApiCatalogService {
         }
       }
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        final errorCode = _extractErrorCode(decoded);
+        final code = _extractErrorCode(decoded) ??
+            (res.statusCode == 429 ? 'groq_rate_limit_exceeded' : 'ai_chat_failed');
         return AiChatFailure(
-          code: errorCode ??
-              (res.statusCode == 429 ? 'groq_rate_limit_exceeded' : 'ai_chat_failed'),
+          code: code,
           message: _extractErrorMessage(decoded, res.statusCode),
           statusCode: res.statusCode,
-          retryAfterSeconds: _extractRetryAfterSeconds(decoded, res.headers),
+          // A daily limit lifts tomorrow, not after a countdown.
+          retryAfterSeconds: AiChatFailure.dailyLimitCodes.contains(code)
+              ? null
+              : _extractRetryAfterSeconds(decoded, res.headers),
         );
       }
       if (decoded is! Map<String, dynamic>) {
