@@ -1,3 +1,5 @@
+import json
+
 from app.features.ai.schemas import AIChatRequest
 from app.integrations.groq.prompts import CHAT_PROMPT_VERSION, build_chat_messages
 
@@ -60,3 +62,25 @@ def test_planning_prompt_has_card_rules_for_picked_places():
 
 def test_plain_chat_has_no_card_rules():
     assert "CARD RULES" not in _system_prompt()
+
+
+def test_planning_state_sends_only_the_details_the_traveler_set():
+    messages = build_chat_messages(request=AIChatRequest(
+        message="3 days, 2 of us",
+        planning_state={
+            "origin": {"label": "Davao City"},
+            "day_count": 3,
+            "traveler_count": 2,
+            "interests": ["beaches"],
+        },
+    ))
+    state = json.loads(messages[-1]["content"])["planning_state"]
+
+    assert state["origin"]["label"] == "Davao City"
+    assert state["day_count"] == 3
+    assert state["traveler_count"] == 2
+    assert state["interests"] == ["beaches"]
+    # Unset details are left out; conversation.missing_details lists what is needed.
+    assert "total_budget" not in state
+    assert "night_count" not in state
+    assert "destination_ids" not in state

@@ -595,7 +595,13 @@ def build_chat_messages(
         "retrieval_coverage": retrieval_coverage or {"status": "unknown"},
     }
     if request.planning_state is not None:
-        context_payload["planning_state"] = request.planning_state.model_dump(mode="json")
+        # Only the details the traveler has set: an unset field reads the same as a
+        # missing one, and conversation.missing_details says what is still needed.
+        context_payload["planning_state"] = {
+            key: value
+            for key, value in request.planning_state.model_dump(mode="json").items()
+            if value is not None and value != [] and value != {}
+        }
         context_payload["input_revision"] = request.input_revision
         context_payload["conversation"] = compute_stage(
             request.planning_state,
