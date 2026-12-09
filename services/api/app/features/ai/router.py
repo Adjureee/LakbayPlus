@@ -1,3 +1,5 @@
+import ipaddress
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
@@ -260,6 +262,51 @@ async def get_run_status(
     return await fetch_run_status(session=session, user=current_user, run_id=run_id)
 
 
+_address_shape_log = logging.getLogger("app.ai.guest_address")
+# Where a proxy hop, not a phone, would come from: private, carrier-grade NAT
+# (often used inside hosting platforms), loopback and link-local ranges.
+_INTERNAL_NETWORKS = tuple(
+    ipaddress.ip_network(n)
+    for n in (
+        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
+        "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10",
+    )
+)
+
+
+def _address_shape(request: Request) -> str:
+    """How the proxies in front of the API describe the caller, without any address.
+
+    TEMPORARY (added 2026-12-10): to learn which X-Forwarded-For entry Render
+    itself writes, so the guest key can trust that one instead of the first entry,
+    which a caller may set. Remove once decided.
+    """
+    entries = [e.strip() for e in request.headers.get("x-forwarded-for", "").split(",") if e.strip()]
+
+    def kind(value: str) -> str:
+        try:
+            ip = ipaddress.ip_address(value)
+        except ValueError:
+            return "bad"
+        return "internal" if any(ip in net for net in _INTERNAL_NETWORKS) else "public"
+
+    def position(header: str) -> str:
+        value = request.headers.get(header, "").strip()
+        if not value:
+            return "absent"
+        matches = [str(i) for i, entry in enumerate(entries) if entry == value]
+        return f"xff[{','.join(matches)}]" if matches else "not_in_xff"
+
+    peer = request.client.host if request.client else ""
+    return (
+        f"xff_entries={len(entries)} xff_kinds={','.join(kind(e) for e in entries) or '-'} "
+        f"cf_connecting_ip={position('cf-connecting-ip')} "
+        f"true_client_ip={position('true-client-ip')} "
+        f"x_real_ip={position('x-real-ip')} "
+        f"peer={kind(peer) if peer else 'absent'}"
+    )
+
+
 def guest_client_key(request: Request) -> str:
     """Identify a signed-out client for rate limiting.
 
@@ -268,6 +315,7 @@ def guest_client_key(request: Request) -> str:
     The app also sends its install id (X-Lakbay-Install), so phones that share
     one carrier address are counted apart.
     """
+    _address_shape_log.info("guest_address_shape %s", _address_shape(request))
     forwarded = request.headers.get("x-forwarded-for", "")
     first = forwarded.split(",")[0].strip()
     if first:

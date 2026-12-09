@@ -221,3 +221,24 @@ def test_a_malformed_install_id_counts_by_address(client, monkeypatch) -> None:
     limited = _post(client, {"X-Forwarded-For": CARRIER})
     assert limited.status_code == 429
     assert limited.json()["error"]["code"] == "ai_guest_rate_limit_exceeded"
+
+
+def test_the_address_shape_log_names_no_address(client, monkeypatch, caplog) -> None:
+    """Temporary log, to learn which X-Forwarded-For entry Render writes."""
+    import logging
+
+    configure_ai(monkeypatch)
+    client.app.dependency_overrides[get_groq_client] = lambda: FakeGroqClient([_reply()])
+    caplog.set_level(logging.INFO, logger="app.ai.guest_address")
+
+    response = _post(client, {
+        "X-Forwarded-For": "198.51.100.7, 10.1.2.3",
+        "CF-Connecting-IP": "198.51.100.7",
+    })
+
+    assert response.status_code == 200
+    [line] = [r.getMessage() for r in caplog.records if r.name == "app.ai.guest_address"]
+    assert "xff_entries=2 xff_kinds=public,internal" in line
+    assert "cf_connecting_ip=xff[0]" in line
+    assert "true_client_ip=absent" in line
+    assert "198.51" not in line and "10.1." not in line
