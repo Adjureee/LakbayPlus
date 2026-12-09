@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lakbay_travel/models/timeline_models.dart';
 import 'package:lakbay_travel/models/travel_models.dart';
 import 'package:lakbay_travel/screens/auth_screen.dart';
 import 'package:lakbay_travel/screens/explore_screen.dart';
@@ -505,6 +506,13 @@ void main() {
       },
     );
   });
+  testWidgets("the chat itinerary's history", (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, _) => showTimelineHistorySheet(context, _RepoWithHistory()),
+      atLeast: 3,
+    );
+  });
   testWidgets('revise the plan', (t) {
     return expectSheetBigEnough(
       t,
@@ -633,6 +641,19 @@ void main() {
       },
     );
   });
+}
+
+/// A traveler whose chat itinerary was saved twice.
+class _RepoWithHistory extends TravelRepository {
+  @override
+  Future<List<TimelineRevisionSummary>?> loadTimelineHistory() async => [
+        TimelineRevisionSummary(
+          revision: 2,
+          createdAt: DateTime(2026, 12, 2),
+          changes: const ['Moved Hagimit Falls to day 2.'],
+        ),
+        TimelineRevisionSummary(revision: 1, createdAt: DateTime(2026, 12, 1)),
+      ];
 }
 
 const _person = {
