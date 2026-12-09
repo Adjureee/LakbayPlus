@@ -306,11 +306,13 @@ class _TravelerPublicProfileSheetState
                       color: LakbayColors.textSecondary,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      p.location!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: LakbayColors.textSecondary,
+                    Flexible(
+                      child: Text(
+                        p.location!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: LakbayColors.textSecondary,
+                        ),
                       ),
                     ),
                   ],
@@ -450,27 +452,31 @@ class _StatPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontFamily: 'FigGrotesk',
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: LakbayColors.tealDeep,
+    // The stats share the row equally, so a long label wraps instead of overflowing.
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'FigGrotesk',
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: LakbayColors.tealDeep,
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11.5,
-            color: LakbayColors.textSecondary,
+          const SizedBox(height: 2),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: LakbayColors.textSecondary,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

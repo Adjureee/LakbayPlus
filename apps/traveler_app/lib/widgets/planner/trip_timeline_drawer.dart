@@ -133,13 +133,16 @@ class _TripTimelineDrawerState extends State<TripTimelineDrawer> {
                 children: [
                   const Icon(Icons.history_rounded, color: LakbayColors.primary),
                   const SizedBox(width: 8),
-                  Text(
-                    'Timeline Revisions',
-                    style: const TextStyle(
-                      fontFamily: 'FigGrotesk',
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: LakbayColors.textPrimary,
+                  // Wraps rather than overflowing at large text sizes.
+                  Expanded(
+                    child: Text(
+                      'Timeline Revisions',
+                      style: const TextStyle(
+                        fontFamily: 'FigGrotesk',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: LakbayColors.textPrimary,
+                      ),
                     ),
                   ),
                 ],

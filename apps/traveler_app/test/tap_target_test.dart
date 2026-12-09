@@ -30,7 +30,9 @@ import 'package:lakbay_travel/widgets/planner/ai_option_comparison_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/ai_refine_diff_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/catalog_stop_picker_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/stop_editor_sheet.dart';
+import 'package:lakbay_travel/widgets/planner/trip_timeline_drawer.dart';
 import 'package:lakbay_travel/widgets/planner/trip_preflight_sheet.dart';
+import 'package:lakbay_travel/widgets/social/traveler_profile_sheet.dart';
 import 'package:lakbay_travel/widgets/trip_management_sheets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -436,6 +438,63 @@ void main() {
       (context, repo) => showAddTripMemorySheet(context, repo: repo, initialTrip: repo.savedTrips.first),
       api: const {},
       atLeast: 6,
+    );
+  });
+  testWidgets('trip revision history', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => TripTimelineDrawer.show(context, repo: repo, backendTripId: 77),
+      api: const {
+        '/trips/77/timeline': {
+          'revisions': [
+            {'revision': 2, 'created_at': '2026-12-02T09:00:00Z', 'changes': ['Moved Hagimit Falls to day 2.']},
+            {'revision': 1, 'created_at': '2026-12-01T09:00:00Z', 'changes': []},
+          ],
+        },
+      },
+      atLeast: 2,
+    );
+  });
+  /// Another traveler's profile, opened from a friend list, as seen when [status] is
+  /// the traveler's friendship with them. [atLeast] counts the sheet's buttons and its
+  /// dismiss barrier, so a sheet still loading (barrier only) fails.
+  Future<void> expectProfileBigEnough(WidgetTester tester, String status, {required int atLeast}) {
+    return expectSheetBigEnough(
+      tester,
+      (context, repo) => showTravelerProfileModal(context, repo: repo, userId: 202),
+      api: {
+        '/users/202/profile': {
+          'user_id': 202,
+          ..._person,
+          'friendship_status': status,
+          'friendship_id': 31,
+          'friends_count': 12,
+          'mutual_friends_count': 1,
+          'shared_trips_count': 0,
+        },
+        '/friends/202/mutual': const [
+          {'user_id': 204, 'full_name': 'Carlo Diaz', 'username': 'carlod'},
+        ],
+      },
+      atLeast: atLeast,
+    );
+  }
+
+  testWidgets("a stranger's profile", (t) => expectProfileBigEnough(t, 'none', atLeast: 2));
+  testWidgets('a profile that sent a friend request', (t) {
+    return expectProfileBigEnough(t, 'incoming_pending', atLeast: 3);
+  });
+  testWidgets("a friend's profile", (t) => expectProfileBigEnough(t, 'friends', atLeast: 2));
+  testWidgets('an opened trip photo', (t) {
+    return expectBigEnough(
+      t,
+      (r) => MemoriesScreen(repo: r),
+      api: _social,
+      atLeast: 2,
+      beforeCheck: (tester, repo) async {
+        await tester.tap(find.bySemanticsLabel('Open photo: Beach morning'));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
     );
   });
 
