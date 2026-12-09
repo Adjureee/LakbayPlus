@@ -1586,12 +1586,14 @@ class _ReviseSheetState extends State<_ReviseSheet> {
             const Text('Days'),
             IconButton(
               key: const ValueKey('revise-days-minus'),
+              tooltip: 'One day fewer',
               onPressed: _days > 1 ? () => setState(() => _days--) : null,
               icon: const Icon(Icons.remove_circle_outline),
             ),
             Text('$_days', key: const ValueKey('revise-days')),
             IconButton(
               key: const ValueKey('revise-days-plus'),
+              tooltip: 'One day more',
               onPressed: _days < 30 ? () => setState(() => _days++) : null,
               icon: const Icon(Icons.add_circle_outline),
             ),

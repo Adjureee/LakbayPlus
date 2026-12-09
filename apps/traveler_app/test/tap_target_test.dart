@@ -22,6 +22,7 @@ import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/screens/trip_route_map_screen.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
+import 'package:lakbay_travel/widgets/destination_memories_gallery.dart';
 import 'package:lakbay_travel/widgets/explore/destination_overview_sheet.dart';
 import 'package:lakbay_travel/widgets/map/map_layers_sheet.dart';
 import 'package:lakbay_travel/widgets/notifications_sheet.dart';
@@ -33,10 +34,12 @@ import 'package:lakbay_travel/widgets/planner/stop_editor_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/trip_timeline_drawer.dart';
 import 'package:lakbay_travel/widgets/planner/trip_preflight_sheet.dart';
 import 'package:lakbay_travel/widgets/social/traveler_profile_sheet.dart';
+import 'package:lakbay_travel/widgets/timeline_widgets.dart';
+import 'package:lakbay_travel/widgets/trip/trip_hero_actions.dart';
 import 'package:lakbay_travel/widgets/trip_management_sheets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'e2e/e2e_harness.dart' show buildFiveDayDavaoSamalTrip;
+import 'e2e/e2e_harness.dart' show buildDavaoTimelineData, buildFiveDayDavaoSamalTrip;
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -493,6 +496,60 @@ void main() {
       atLeast: 2,
       beforeCheck: (tester, repo) async {
         await tester.tap(find.bySemanticsLabel('Open photo: Beach morning'));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+  });
+  testWidgets('revise the plan', (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, repo) => showReviseTimelineSheet(context, buildDavaoTimelineData(), repo),
+      atLeast: 16,
+    );
+  });
+  testWidgets("a trip's photos, full screen", (t) {
+    return expectSheetBigEnough(
+      t,
+      (context, _) => showTripPhotos(context, const [
+        TripPhoto(networkUrl: null, assetPath: 'assets/png/bg_davao_city.png', caption: 'Davao City'),
+        TripPhoto(networkUrl: null, assetPath: 'assets/png/bg_davao_city.png', caption: 'Samal Island'),
+      ]),
+      atLeast: 2,
+    );
+  });
+
+  /// Travelers' photos of a place, as on a place's overview.
+  Widget placePhotos(TravelRepository repo) => Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: DestinationMemoriesGallery(repo: repo, destinationId: 5, destinationName: 'Hagimit Falls'),
+        ),
+      );
+  final placePhotosApi = <String, Object>{
+    '/destinations/5/memories': [
+      for (var i = 1; i <= 5; i++)
+        {
+          'trip_memory_id': 900 + i,
+          'destination_id': 5,
+          'image_url': '',
+          'caption': 'Falls morning $i',
+          'created_at': '2026-12-01T09:00:00Z',
+          'traveler_display_name': 'Bea Santos',
+          'traveler_username': 'beasantos',
+        },
+    ],
+  };
+  testWidgets("travelers' photos of a place", (t) {
+    return expectBigEnough(t, placePhotos, api: placePhotosApi, atLeast: 4);
+  });
+  testWidgets("a traveler's photo of a place, full screen", (t) {
+    return expectBigEnough(
+      t,
+      placePhotos,
+      api: placePhotosApi,
+      atLeast: 3,
+      beforeCheck: (tester, repo) async {
+        await tester.tap(find.byKey(const ValueKey('memory-tile-0')));
         await tester.pump(const Duration(milliseconds: 500));
       },
     );

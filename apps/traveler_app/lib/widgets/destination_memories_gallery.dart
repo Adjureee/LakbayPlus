@@ -78,34 +78,41 @@ class _DestinationMemoriesGalleryState
   Widget _tile(List<PublicDestinationMemory> items, int index) {
     final m = items[index];
     final extra = index == 3 ? DestinationMemoriesGallery.extraCount(items.length) : 0;
-    return GestureDetector(
-      key: ValueKey('memory-tile-$index'),
-      onTap: () => _openViewer(items, index),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            LakbayNetworkOrAssetImage(
-              networkUrl: m.imageUrl,
-              assetPath: 'assets/png/bg_davao_city.png',
-              fit: BoxFit.cover,
-            ),
-            if (extra > 0)
-              Container(
-                color: Colors.black.withValues(alpha: 0.5),
-                alignment: Alignment.center,
-                child: Text(
-                  '+$extra',
-                  style: const TextStyle(
-                    fontFamily: 'FigGrotesk',
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
+    final caption = (m.caption ?? '').trim();
+    return Semantics(
+      button: true,
+      label: caption.isNotEmpty
+          ? 'Open photo: $caption'
+          : 'Open photo ${index + 1} of ${items.length}',
+      child: GestureDetector(
+        key: ValueKey('memory-tile-$index'),
+        onTap: () => _openViewer(items, index),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              LakbayNetworkOrAssetImage(
+                networkUrl: m.imageUrl,
+                assetPath: 'assets/png/bg_davao_city.png',
+                fit: BoxFit.cover,
+              ),
+              if (extra > 0)
+                Container(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '+$extra',
+                    style: const TextStyle(
+                      fontFamily: 'FigGrotesk',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
