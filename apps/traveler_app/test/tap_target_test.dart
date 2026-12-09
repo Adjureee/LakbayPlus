@@ -21,12 +21,14 @@ import 'package:lakbay_travel/screens/settings_screen.dart';
 import 'package:lakbay_travel/screens/trip_detail_screen.dart';
 import 'package:lakbay_travel/screens/trip_route_map_screen.dart';
 import 'package:lakbay_travel/services/lakbay_api_catalog_service.dart';
+import 'package:lakbay_travel/services/location_service.dart';
 import 'package:lakbay_travel/services/travel_repository.dart';
 import 'package:lakbay_travel/widgets/destination_memories_gallery.dart';
 import 'package:lakbay_travel/widgets/explore/destination_overview_sheet.dart';
 import 'package:lakbay_travel/widgets/map/map_layers_sheet.dart';
 import 'package:lakbay_travel/widgets/notifications_sheet.dart';
 import 'package:lakbay_travel/widgets/origin_picker_sheet.dart';
+import 'package:lakbay_travel/widgets/permissions/permission_prompt_modal.dart';
 import 'package:lakbay_travel/widgets/planner/ai_option_comparison_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/ai_refine_diff_sheet.dart';
 import 'package:lakbay_travel/widgets/planner/catalog_stop_picker_sheet.dart';
@@ -49,6 +51,7 @@ void main() {
   /// With [api], the traveler is signed in with one synced trip and every GET of a
   /// path in [api] answers with its value, so screens that are empty when signed out
   /// have rows to check. [state] adds saved app state, such as a chat to reopen.
+  /// [location] stands in for the phone's location permission.
   Future<void> expectBigEnough(
     WidgetTester tester,
     Widget Function(TravelRepository repo) build, {
@@ -58,13 +61,14 @@ void main() {
     int atLeast = 1,
     Map<String, Object>? api,
     Map<String, Object>? state,
+    LocationService? location,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 800);
     addTearDown(tester.view.reset);
     final TravelRepository repo;
     if (api == null && state == null) {
-      repo = TravelRepository();
+      repo = TravelRepository(locationService: location);
     } else {
       SharedPreferences.setMockInitialValues({
         'lakbay_traveler_state_v1': jsonEncode({
@@ -87,6 +91,7 @@ void main() {
         return http.Response(jsonEncode(body ?? const []), 200);
       });
       repo = TravelRepository(
+        locationService: location,
         apiCatalog: LakbayApiCatalogService(
           baseUrlOverride: api == null ? '' : 'https://api.lakbay.test/api/v1',
           client: client,
@@ -550,6 +555,58 @@ void main() {
       atLeast: 3,
       beforeCheck: (tester, repo) async {
         await tester.tap(find.byKey(const ValueKey('memory-tile-0')));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+  });
+  /// The location prompt as it opens when the phone answers [outcome]; the wording and
+  /// the main button change with it ("Open Location Settings" is the longest).
+  Future<void> expectLocationPromptBigEnough(WidgetTester tester, LocationPermissionOutcome outcome) {
+    return expectBigEnough(
+      tester,
+      (r) => Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              key: const ValueKey('open'),
+              onPressed: () => showLocationPermissionModal(context, repo: r, force: true),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      location: LocationService(customPermissionChecker: () async => outcome),
+      atLeast: 4,
+      beforeCheck: (tester, repo) async {
+        await tester.tap(find.byKey(const ValueKey('open')));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+  }
+
+  testWidgets('location prompt, permission not yet given', (t) {
+    return expectLocationPromptBigEnough(t, LocationPermissionOutcome.denied);
+  });
+  testWidgets('location prompt, location turned off', (t) {
+    return expectLocationPromptBigEnough(t, LocationPermissionOutcome.serviceDisabled);
+  });
+  testWidgets('notification prompt', (t) {
+    return expectBigEnough(
+      t,
+      (r) => Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              key: const ValueKey('open'),
+              onPressed: () => showNotificationPermissionModal(context, repo: r, force: true),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      atLeast: 3,
+      beforeCheck: (tester, repo) async {
+        await tester.tap(find.byKey(const ValueKey('open')));
         await tester.pump(const Duration(milliseconds: 500));
       },
     );
