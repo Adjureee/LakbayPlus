@@ -1494,6 +1494,18 @@ class TravelRepository extends ChangeNotifier {
     resetPlanningState();
   }
 
+  static const _installIdKey = 'lakbay_install_id_v1';
+
+  /// This install's id: made on first run and kept, including across sign-out, so
+  /// a guest's AI allowance stays the same one (see `apiCatalog.installId`).
+  String _loadOrCreateInstallId(SharedPreferences prefs) {
+    final saved = prefs.getString(_installIdKey);
+    if (saved != null && saved.isNotEmpty) return saved;
+    final created = newInstallId();
+    unawaited(prefs.setString(_installIdKey, created));
+    return created;
+  }
+
   Future<void> initialize() async {
     if (_isInitialized) return;
 
@@ -1506,6 +1518,7 @@ class TravelRepository extends ChangeNotifier {
 
     try {
       _prefs ??= await SharedPreferences.getInstance();
+      apiCatalog.installId = _loadOrCreateInstallId(_prefs!);
       _restorePersistedState();
     } catch (_) {
       // Pure Dart / headless tests can skip SharedPreferences gracefully.

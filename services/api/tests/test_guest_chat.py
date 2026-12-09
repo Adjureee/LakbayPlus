@@ -153,3 +153,71 @@ def test_trip_draft_rejects_unusable_model_output(client, monkeypatch) -> None:
 
     assert response.status_code == 502
     assert response.json()["error"]["code"] == "ai_trip_draft_failed"
+
+
+PHONE_A = "0b6c1b1e-2f39-4d0a-9a51-7f3f0d9b2c11"
+PHONE_B = "5d2e8f40-6a7b-4c3d-8e9f-0a1b2c3d4e5f"
+CARRIER = "203.0.113.5"
+
+
+def _phone(install: str, address: str = CARRIER) -> dict[str, str]:
+    return {"X-Forwarded-For": address, "X-Lakbay-Install": install}
+
+
+def test_phones_on_one_carrier_address_have_their_own_allowance(client, monkeypatch) -> None:
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("GUEST_AI_REQUESTS_PER_MINUTE", "2")
+    get_settings.cache_clear()
+    client.app.dependency_overrides[get_groq_client] = lambda: FakeGroqClient([_reply()] * 6)
+
+    assert _post(client, _phone(PHONE_A)).status_code == 200
+    assert _post(client, _phone(PHONE_A)).status_code == 200
+    limited = _post(client, _phone(PHONE_A))
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "ai_guest_rate_limit_exceeded"
+    # Another phone behind the same carrier address still gets its answers.
+    assert _post(client, _phone(PHONE_B)).status_code == 200
+    assert _post(client, _phone(PHONE_B)).status_code == 200
+
+
+def test_one_install_keeps_its_own_daily_limit(client, monkeypatch) -> None:
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("GUEST_AI_REQUESTS_PER_DAY", "1")
+    get_settings.cache_clear()
+    client.app.dependency_overrides[get_groq_client] = lambda: FakeGroqClient([_reply()] * 3)
+
+    assert _post(client, _phone(PHONE_A)).status_code == 200
+    capped = _post(client, _phone(PHONE_A))
+    assert capped.status_code == 429
+    assert capped.json()["error"]["code"] == "ai_guest_daily_limit_exceeded"
+    assert _post(client, _phone(PHONE_B)).status_code == 200
+
+
+def test_new_install_ids_cannot_get_past_the_address_ceiling(client, monkeypatch) -> None:
+    import uuid
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("GUEST_AI_REQUESTS_PER_IP_PER_DAY", "2")
+    get_settings.cache_clear()
+    client.app.dependency_overrides[get_groq_client] = lambda: FakeGroqClient([_reply()] * 4)
+
+    assert _post(client, _phone(str(uuid.uuid4()))).status_code == 200
+    assert _post(client, _phone(str(uuid.uuid4()))).status_code == 200
+    capped = _post(client, _phone(str(uuid.uuid4())))
+    assert capped.status_code == 429
+    assert capped.json()["error"]["code"] == "ai_guest_daily_limit_exceeded"
+    # Another address is not affected.
+    assert _post(client, _phone(str(uuid.uuid4()), "198.51.100.7")).status_code == 200
+
+
+def test_a_malformed_install_id_counts_by_address(client, monkeypatch) -> None:
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("GUEST_AI_REQUESTS_PER_MINUTE", "1")
+    get_settings.cache_clear()
+    client.app.dependency_overrides[get_groq_client] = lambda: FakeGroqClient([_reply()] * 3)
+
+    assert _post(client, _phone("not-a-uuid")).status_code == 200
+    # Same address with no install id: the same allowance, already used.
+    limited = _post(client, {"X-Forwarded-For": CARRIER})
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "ai_guest_rate_limit_exceeded"

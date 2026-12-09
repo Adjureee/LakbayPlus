@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart' show MediaType;
@@ -377,6 +378,18 @@ class _ReachabilityClient extends http.BaseClient {
 
 /// Bridge connecting `apps/traveler_app` to the Lakbay+ FastAPI backend
 /// (`destinations`, `accommodations`, `transportations`, `auth`, `trips`, `routes`,
+/// A random version-4 UUID naming this app install (see
+/// [LakbayApiCatalogService.installId]).
+String newInstallId([math.Random? random]) {
+  final rng = random ?? math.Random.secure();
+  final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+      '${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
 /// `ai`, and `weather`) plus public live FX rates. Fails over cleanly offline.
 class LakbayApiCatalogService {
   LakbayApiCatalogService({
@@ -401,6 +414,12 @@ class LakbayApiCatalogService {
   }
   final String? baseUrlOverride;
   final Future<void> Function(Duration delay)? retryDelayOverride;
+
+  /// A random id for this app install, sent on signed-out calls only. The server
+  /// counts guest AI allowances per install, so phones that share one mobile-data
+  /// address do not use up each other's chats. It names the install, not the
+  /// traveler or the phone.
+  String? installId;
 
   /// Optional callback invoked when a bearer-authenticated request receives
   /// 401 Unauthorized, returning a refreshed access token for one retry.
@@ -440,7 +459,10 @@ class LakbayApiCatalogService {
     Future<http.Response> postGuest() => _client
         .post(
           Uri.parse('$_base$guestPath'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Lakbay-Install': ?installId,
+          },
           body: encodedBody,
         )
         .timeout(timeout);

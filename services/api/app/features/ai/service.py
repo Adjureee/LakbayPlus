@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from time import monotonic, perf_counter
@@ -221,8 +222,41 @@ def _reserve_user_ai_call(user_id: int, settings: Settings) -> None:
     )
 
 
+_GUEST_INSTALL_SEPARATOR = "|install="
+
+
+def guest_key_for(address: str, install_id: str | None) -> str:
+    """The key a guest's allowance is counted under: the client address, plus the
+    app install when the app sent a valid install id (a UUID it made up on first run).
+
+    Phones on mobile data often share one carrier address; the install keeps their
+    allowances apart.
+    """
+    if install_id:
+        try:
+            install = str(uuid.UUID(install_id.strip()))
+        except ValueError:
+            install = ""
+        if install:
+            return f"{address}{_GUEST_INSTALL_SEPARATOR}{install}"
+    return address
+
+
 def _reserve_guest_ai_call(guest_key: str, settings: Settings) -> None:
     """Charge one request to a guest; call once per request, not per model."""
+    address, separator, _ = guest_key.partition(_GUEST_INSTALL_SEPARATOR)
+    if separator:
+        # Install ids are the client's own, so a new one every request would get a
+        # fresh allowance; the address still has a daily ceiling.
+        _ai_user_limiter.reserve(
+            f"groq:guest-ip:{address}:day",
+            limit=settings.guest_ai_requests_per_ip_per_day,
+            window_seconds=86400,
+            code="ai_guest_daily_limit_exceeded",
+            message=(
+                "You have reached today's guest AI limit. Sign in to keep chatting."
+            ),
+        )
     _ai_user_limiter.reserve(
         f"groq:guest:{guest_key}",
         limit=settings.guest_ai_requests_per_minute,

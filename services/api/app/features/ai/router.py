@@ -27,7 +27,7 @@ from app.features.ai.schemas import (
     AITripDraftResponse,
 )
 from app.features.ai.refine_service import refine_itinerary_preview
-from app.features.ai.service import AIItineraryService
+from app.features.ai.service import AIItineraryService, guest_key_for
 from app.features.planning.dependencies import get_planning_route_limiter
 from app.features.routes.service import RouteService
 from app.features.users.models import User
@@ -265,12 +265,16 @@ def guest_client_key(request: Request) -> str:
 
     Behind Render's proxy the client address is the first X-Forwarded-For
     entry. It can be spoofed, so a shared daily cap also bounds guest usage.
+    The app also sends its install id (X-Lakbay-Install), so phones that share
+    one carrier address are counted apart.
     """
     forwarded = request.headers.get("x-forwarded-for", "")
     first = forwarded.split(",")[0].strip()
     if first:
-        return first[:64]
-    return request.client.host if request.client else "unknown"
+        address = first[:64]
+    else:
+        address = request.client.host if request.client else "unknown"
+    return guest_key_for(address, request.headers.get("x-lakbay-install"))
 
 
 @router.post(

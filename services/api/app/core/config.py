@@ -49,11 +49,14 @@ class Settings(BaseSettings):
     groq_temperature: float = Field(default=0.3, ge=0, le=2)
     # Conversation needs more variety than validated itinerary JSON.
     groq_chat_temperature: float = Field(default=0.5, ge=0, le=2)
-    # Signed-out chat through POST /ai/chat/guest. Limits are per client IP,
-    # plus a shared daily cap so guests cannot exhaust the provider quota.
+    # Signed-out chat through POST /ai/chat/guest. Limits are per app install
+    # (per client IP for a client that sends no install id), plus a daily ceiling
+    # per IP, since install ids are made up by the client, and a shared daily cap
+    # so guests cannot exhaust the provider quota.
     guest_ai_chat_enabled: bool = True
     guest_ai_requests_per_minute: int = Field(default=6, ge=1, le=60)
     guest_ai_requests_per_day: int = Field(default=40, ge=1, le=1000)
+    guest_ai_requests_per_ip_per_day: int = Field(default=200, ge=1, le=10000)
     guest_ai_global_requests_per_day: int = Field(default=1000, ge=1, le=100000)
     groq_max_tokens: int = Field(default=4096, ge=256, le=32768)
     groq_chat_max_tokens: int = Field(default=1024, ge=256, le=8192)
