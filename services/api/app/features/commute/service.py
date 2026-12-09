@@ -172,10 +172,9 @@ class CommuteService:
         ai = AIItineraryRepository(self.session)
 
         last_error: str | None = None
+        # One request, however many models it takes.
+        _reserve_user_ai_call(admin.user_id, settings)
         for selection in selections:
-            _reserve_user_ai_call(
-                admin.user_id, settings, count_daily=not selection.fallback_used,
-            )
             run = await ai.create_generation_run(
                 user_id=admin.user_id,
                 request_purpose=COMMUTE_DRAFT_PURPOSE,

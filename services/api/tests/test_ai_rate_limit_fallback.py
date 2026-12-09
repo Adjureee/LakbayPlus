@@ -163,15 +163,15 @@ def test_short_rate_limit_wait_is_retried(monkeypatch):
     assert slept == [1]
 
 
-def test_daily_user_cap_counts_requests_not_fallback_attempts():
+def test_daily_user_cap_counts_each_request():
     from app.core.exceptions import LakbayAPIError
     from app.features.ai.service import _ai_user_limiter, _reserve_user_ai_call
 
     _ai_user_limiter.clear()
     settings = Settings(_env_file=None, groq_user_requests_per_day=2)
+    # Fallback attempts are not charged at all: callers reserve once per request
+    # (see test_ai_chat_quota_accounting.py).
     _reserve_user_ai_call(7, settings)
-    # A fallback attempt for the same request must not use the daily allowance.
-    _reserve_user_ai_call(7, settings, count_daily=False)
     _reserve_user_ai_call(7, settings)
     with pytest.raises(LakbayAPIError) as error:
         _reserve_user_ai_call(7, settings)

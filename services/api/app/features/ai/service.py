@@ -204,58 +204,47 @@ def _log_claims(findings: list[Finding]) -> None:
     )
 
 
-def _reserve_user_ai_call(
-    user_id: int,
-    settings: Settings,
-    *,
-    count_daily: bool = True,
-) -> None:
+def _reserve_user_ai_call(user_id: int, settings: Settings) -> None:
+    """Charge one request to a signed-in traveler; call once per request, not per model."""
     _ai_user_limiter.reserve(
         f"groq:user:{user_id}",
         limit=settings.groq_user_requests_per_minute,
         code="ai_user_rate_limit_exceeded",
         message="Too many AI requests. Please try again shortly.",
     )
-    # Fallback attempts for the same request must not use up the daily allowance.
-    if count_daily:
-        _ai_user_limiter.reserve(
-            f"groq:user:{user_id}:day",
-            limit=settings.groq_user_requests_per_day,
-            window_seconds=86400,
-            code="ai_user_daily_limit_exceeded",
-            message="You have reached today's AI limit. Please try again tomorrow.",
-        )
+    _ai_user_limiter.reserve(
+        f"groq:user:{user_id}:day",
+        limit=settings.groq_user_requests_per_day,
+        window_seconds=86400,
+        code="ai_user_daily_limit_exceeded",
+        message="You have reached today's AI limit. Please try again tomorrow.",
+    )
 
 
-def _reserve_guest_ai_call(
-    guest_key: str,
-    settings: Settings,
-    *,
-    count_daily: bool = True,
-) -> None:
+def _reserve_guest_ai_call(guest_key: str, settings: Settings) -> None:
+    """Charge one request to a guest; call once per request, not per model."""
     _ai_user_limiter.reserve(
         f"groq:guest:{guest_key}",
         limit=settings.guest_ai_requests_per_minute,
         code="ai_guest_rate_limit_exceeded",
         message="Too many AI requests. Please try again shortly.",
     )
-    if count_daily:
-        _ai_user_limiter.reserve(
-            f"groq:guest:{guest_key}:day",
-            limit=settings.guest_ai_requests_per_day,
-            window_seconds=86400,
-            code="ai_guest_daily_limit_exceeded",
-            message=(
-                "You have reached today's guest AI limit. Sign in to keep chatting."
-            ),
-        )
-        _ai_user_limiter.reserve(
-            "groq:guest:all:day",
-            limit=settings.guest_ai_global_requests_per_day,
-            window_seconds=86400,
-            code="ai_guest_capacity_reached",
-            message="Guest chat is full for today. Sign in to keep chatting.",
-        )
+    _ai_user_limiter.reserve(
+        f"groq:guest:{guest_key}:day",
+        limit=settings.guest_ai_requests_per_day,
+        window_seconds=86400,
+        code="ai_guest_daily_limit_exceeded",
+        message=(
+            "You have reached today's guest AI limit. Sign in to keep chatting."
+        ),
+    )
+    _ai_user_limiter.reserve(
+        "groq:guest:all:day",
+        limit=settings.guest_ai_global_requests_per_day,
+        window_seconds=86400,
+        code="ai_guest_capacity_reached",
+        message="Guest chat is full for today. Sign in to keep chatting.",
+    )
 
 
 def _reserve_ai_request(user: User | None, guest_key: str | None, settings: Settings) -> None:
@@ -441,6 +430,8 @@ class AIItineraryService:
 
         rate_limit_error: LakbayAPIError | None = None
 
+        # One request for the traveler, however many models it takes.
+        _reserve_ai_request(user, guest_key, settings)
         for selection in selections:
             try:
                 run_result = await self._run_model_generation(
@@ -1597,15 +1588,6 @@ class AIItineraryService:
         destinations: list[Destination] | None = None,
     ) -> AIModelRunResult:
         settings = get_settings()
-        if user is not None:
-            _reserve_user_ai_call(
-                user.user_id, settings, count_daily=not selection.fallback_used
-            )
-        else:
-            assert guest_key is not None
-            _reserve_guest_ai_call(
-                guest_key, settings, count_daily=not selection.fallback_used
-            )
         run = await self.ai.create_generation_run(
             user_id=user.user_id if user is not None else None,
             request_purpose=(

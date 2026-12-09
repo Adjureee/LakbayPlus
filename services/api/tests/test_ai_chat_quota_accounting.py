@@ -156,3 +156,40 @@ def test_a_trip_draft_with_a_broken_last_model_is_not_reported_as_busy(
 
     assert response.status_code == 502
     assert response.json()["error"]["code"] == "ai_trip_draft_failed"
+
+
+def test_an_itinerary_through_the_chain_uses_one_slot(client, monkeypatch):
+    from tests.test_phase5_ai_itineraries import (
+        create_destination,
+        itinerary_request,
+        valid_ai_response,
+    )
+
+    configure_ai(monkeypatch)
+    monkeypatch.setenv("FALLBACK_LLM_API_KEY", "key")
+    monkeypatch.setenv("FALLBACK_LLM_MODEL", "gemini-flash")
+    get_settings.cache_clear()
+    destination = create_destination(client)
+    headers = user_headers(client)
+    monkeypatch.setenv("GROQ_USER_REQUESTS_PER_MINUTE", "1")
+    get_settings.cache_clear()
+    answer = valid_ai_response(destination_id=destination["destination_id"])
+
+    class BusyThenAnswer(ScriptedModels):
+        async def create_chat_completion(self, *, model, messages, **_):
+            self.calls.append(model)
+            if model == "quality-model":
+                raise GroqRateLimitError("Rate limit reached.", retry_after_seconds=30)
+            return GroqChatCompletion(
+                content=answer, model=model,
+                prompt_tokens=1, completion_tokens=1, total_tokens=2,
+            )
+
+    models = _use(client, BusyThenAnswer({}))
+    request = itinerary_request(destination["destination_id"])
+
+    first = client.post("/api/v1/ai/itineraries/generate", headers=headers, json=request)
+    assert first.status_code == 200, first.text
+    assert models.calls == ["quality-model", "gemini-flash"]
+    limited = client.post("/api/v1/ai/itineraries/generate", headers=headers, json=request)
+    assert limited.json()["error"]["code"] == "ai_user_rate_limit_exceeded"
