@@ -18,4 +18,6 @@ async def check_health() -> HealthResponse:
         api_prefix=settings.api_v1_prefix,
         timezone=settings.timezone,
         claims_check_mode=settings.claims_check_mode,
+        version=(settings.render_git_commit or "")[:7] or None,
+        usage_store="shared" if settings.provider_usage_redis_url else "local",
     )

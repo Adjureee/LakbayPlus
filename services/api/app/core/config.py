@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     debug: bool = False
     log_level: str = "INFO"
     provider_usage_redis_url: str | None = None
+    # Set by Render on every deploy; the health check reports it.
+    render_git_commit: str | None = None
 
     database_url: str = Field("", validation_alias="DATABASE_URL")
 
