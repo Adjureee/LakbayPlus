@@ -50,8 +50,12 @@ Python process, reset on restart, and cannot coordinate workers. Set that URL
 to a reachable Redis service before running multiple workers or replicas. The
 Redis mode uses an atomic script to check and reserve every relevant limit
 together, and shares weather cache entries across workers. If Redis is
-configured but unavailable, provider calls fail with HTTP 503 rather than
-silently bypassing the guards. Redis credentials belong only in `.env` or the
+configured but unavailable, each request falls back to the process's own
+counters and cache, with an `app.provider_usage` warning in the log: the guards
+still apply, but per worker and reset on restart, until Redis answers again.
+(Until 2026-12-10 this failed closed with HTTP 503, which took AI chat down
+with Redis.) Production uses the free Render Key Value instance `lakbay-usage`
+from `render.yaml`. Redis credentials belong only in `.env` or the
 deployment secret store. Concurrent identical cache misses can still each
 make a provider call, within the shared outbound limit.
 

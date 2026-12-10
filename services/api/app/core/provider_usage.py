@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 from collections import deque
 from functools import lru_cache
 from math import ceil
@@ -212,10 +213,23 @@ def _redis_client(url: str) -> Redis:
         raise _store_unavailable() from exc
 
 
+_STORE_UNAVAILABLE = "provider_usage_store_unavailable"
+_log = logging.getLogger("app.provider_usage")
+
+
+def _is_store_down(exc: LakbayAPIError) -> bool:
+    if exc.code != _STORE_UNAVAILABLE:
+        return False
+    # Travelers keep getting answers under this worker's own counters, which are
+    # less exact (they reset on restart) than the shared ones, until Redis is back.
+    _log.warning("provider usage store unavailable; counting in this worker for now")
+    return True
+
+
 def _store_unavailable() -> LakbayAPIError:
     return LakbayAPIError(
         "Provider usage store is unavailable. Please try again shortly.",
-        code="provider_usage_store_unavailable",
+        code=_STORE_UNAVAILABLE,
         status_code=503,
     )
 
@@ -232,11 +246,15 @@ class ProviderLimiter:
                      code: str, message: str) -> None:
         url = get_settings().provider_usage_redis_url
         if url:
-            RedisSlidingWindowLimiter(_redis_client(url)).reserve_many(
-                rules, code=code, message=message,
-            )
-        else:
-            self.local.reserve_many(rules, code=code, message=message)
+            try:
+                RedisSlidingWindowLimiter(_redis_client(url)).reserve_many(
+                    rules, code=code, message=message,
+                )
+                return
+            except LakbayAPIError as exc:
+                if not _is_store_down(exc):
+                    raise
+        self.local.reserve_many(rules, code=code, message=message)
 
     def clear(self) -> None:
         self.local.clear()
@@ -248,15 +266,24 @@ class ProviderCache:
 
     def get(self, key: str) -> Any | None:
         url = get_settings().provider_usage_redis_url
-        return (RedisTTLCache(_redis_client(url)).get(key) if url
-                else self.local.get(key))
+        if url:
+            try:
+                return RedisTTLCache(_redis_client(url)).get(key)
+            except LakbayAPIError as exc:
+                if not _is_store_down(exc):
+                    raise
+        return self.local.get(key)
 
     def put(self, key: str, value: Any, *, ttl_seconds: int) -> None:
         url = get_settings().provider_usage_redis_url
         if url:
-            RedisTTLCache(_redis_client(url)).put(key, value, ttl_seconds=ttl_seconds)
-        else:
-            self.local.put(key, value, ttl_seconds=ttl_seconds)
+            try:
+                RedisTTLCache(_redis_client(url)).put(key, value, ttl_seconds=ttl_seconds)
+                return
+            except LakbayAPIError as exc:
+                if not _is_store_down(exc):
+                    raise
+        self.local.put(key, value, ttl_seconds=ttl_seconds)
 
     def clear(self) -> None:
         self.local.clear()

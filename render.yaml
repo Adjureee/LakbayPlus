@@ -66,6 +66,22 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      # AI and route allowance counters, kept outside the web service so they
+      # survive its sleeps and restarts (provider quotas do not reset with it).
+      - key: PROVIDER_USAGE_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: lakbay-usage
+          property: connectionString
+
+  # Usage counters only: losing them is harmless (limits start over), so the free
+  # plan's lack of persistence is fine. Reachable only from Render's private network.
+  - type: keyvalue
+    name: lakbay-usage
+    plan: free
+    region: singapore
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
 
   - type: web
     name: lakbay-admin

@@ -73,3 +73,54 @@ def test_configured_proxies_use_shared_redis(monkeypatch):
 
     ProviderCache().put("weather", {"ok": True}, ttl_seconds=60)
     assert ProviderCache().get("weather") == {"ok": True}
+
+
+class _BrokenRedis:
+    """A Redis that cannot be reached."""
+
+    def eval(self, *args):
+        raise ConnectionError("unavailable")
+
+    def get(self, *args):
+        raise ConnectionError("unavailable")
+
+    def set(self, *args, **kwargs):
+        raise ConnectionError("unavailable")
+
+
+def _use_redis(monkeypatch, client) -> None:
+    import app.core.provider_usage as usage
+
+    monkeypatch.setattr(
+        usage, "get_settings",
+        lambda: SimpleNamespace(provider_usage_redis_url="redis://test"),
+    )
+    monkeypatch.setattr(usage, "_redis_client", lambda url: client)
+
+
+def test_an_unreachable_redis_falls_back_to_local_counters(monkeypatch, caplog):
+    """A Redis outage must not take AI chat down: this worker counts on its own."""
+    _use_redis(monkeypatch, _BrokenRedis())
+    limiter = ProviderLimiter()
+
+    limiter.reserve("guest", limit=1, code="limit", message="Busy")
+    # The local count still holds the limit.
+    with pytest.raises(LakbayAPIError) as error:
+        limiter.reserve("guest", limit=1, code="limit", message="Busy")
+    assert error.value.status_code == 429
+    assert "provider usage store unavailable" in caplog.text
+
+    cache = ProviderCache()
+    cache.put("weather", {"ok": True}, ttl_seconds=60)
+    assert cache.get("weather") == {"ok": True}
+
+
+def test_a_working_redis_is_used_instead_of_local_counters(monkeypatch):
+    client = fakeredis.FakeRedis(decode_responses=True)
+    _use_redis(monkeypatch, client)
+    limiter = ProviderLimiter()
+
+    limiter.reserve("guest", limit=5, code="limit", message="Busy")
+
+    assert any("guest" in key for key in client.keys("*"))
+    assert limiter.local._requests == {}
