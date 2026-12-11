@@ -290,7 +290,7 @@ class ProviderCache:
 
 
 class PerUserRequestLimiter:
-    """Sliding window per worker; a shared limiter is needed for multiple workers.
+    """Sliding-window per-user limiter backed by Redis when configured.
 
     Subclasses set the 429 `message` and `code` returned to the client.
     """
@@ -301,32 +301,16 @@ class PerUserRequestLimiter:
     def __init__(self, limit: int = 10, window_seconds: float = 60) -> None:
         self.limit = limit
         self.window_seconds = window_seconds
-        self._requests: dict[int, deque[float]] = {}
-        self._lock = Lock()
+        self._limiter = ProviderLimiter()
 
     def check(self, user_id: int) -> None:
-        now = monotonic()
-        cutoff = now - self.window_seconds
-        with self._lock:
-            # Prune expired users when the bounded registry needs space.
-            if user_id not in self._requests and len(self._requests) >= 10000:
-                self._requests = {
-                    key: history for key, history in self._requests.items()
-                    if history and history[-1] > cutoff
-                }
-                if len(self._requests) >= 10000:
-                    self._reject(1)
-            history = self._requests.setdefault(user_id, deque())
-            while history and history[0] <= cutoff:
-                history.popleft()
-            if len(history) >= self.limit:
-                self._reject(max(1, ceil(history[0] + self.window_seconds - now)))
-            history.append(now)
-
-    def _reject(self, retry_after_seconds: int) -> None:
-        raise LakbayAPIError(
-            self.message,
+        self._limiter.reserve(
+            f"{self.code}:{user_id}",
+            limit=self.limit,
+            window_seconds=max(1, int(self.window_seconds)),
             code=self.code,
-            status_code=429,
-            details={"retry_after_seconds": retry_after_seconds},
+            message=self.message,
         )
+
+    def clear(self) -> None:
+        self._limiter.clear()

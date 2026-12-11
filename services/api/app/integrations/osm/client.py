@@ -9,10 +9,10 @@ from xml.etree import ElementTree
 
 from app.core.config import get_settings
 from app.core.exceptions import LakbayAPIError
-from app.core.provider_usage import TTLCache
+from app.core.provider_usage import ProviderCache
 
 
-_cache = TTLCache(max_entries=256)
+_cache = ProviderCache()
 _TYPES = {"node", "way", "relation"}
 # overpass-api.de rejects httpx's default User-Agent with HTTP 406.
 _HEADERS = {"User-Agent": "Lakbay-admin-place-review/1.0"}

@@ -124,3 +124,29 @@ def test_a_working_redis_is_used_instead_of_local_counters(monkeypatch):
 
     assert any("guest" in key for key in client.keys("*"))
     assert limiter.local._requests == {}
+
+
+def test_per_user_limiter_and_osm_cache_share_redis_across_workers(monkeypatch):
+    from app.features.geo_analytics.dependencies import GeoGroupLimiter
+    from app.features.planning.dependencies import PlanningRouteLimiter
+    from app.integrations.osm.client import _cache as osm_cache
+
+    server = fakeredis.FakeServer()
+    worker_a = fakeredis.FakeRedis(server=server, decode_responses=True)
+    worker_b = fakeredis.FakeRedis(server=server, decode_responses=True)
+
+    _use_redis(monkeypatch, worker_a)
+    GeoGroupLimiter(limit=1).check(user_id=42)
+    PlanningRouteLimiter(limit=1).check(user_id=42)
+    osm_cache.put("osm:q1", [{"type": "node", "id": 1}], ttl_seconds=60)
+
+    _use_redis(monkeypatch, worker_b)
+    with pytest.raises(LakbayAPIError) as geo_err:
+        GeoGroupLimiter(limit=1).check(user_id=42)
+    assert geo_err.value.code == "geo_group_rate_limit_exceeded"
+
+    with pytest.raises(LakbayAPIError) as route_err:
+        PlanningRouteLimiter(limit=1).check(user_id=42)
+    assert route_err.value.code == "planning_route_rate_limit_exceeded"
+
+    assert osm_cache.get("osm:q1") == [{"type": "node", "id": 1}]
