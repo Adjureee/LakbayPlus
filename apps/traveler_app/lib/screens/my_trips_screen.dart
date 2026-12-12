@@ -45,34 +45,25 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
   int _suggestDaysForDestination(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return 1;
-    if (widget.repo.hasUserLocation) {
-      double? nearestKm;
-      var hasOvernight = false;
-      for (final place in widget.repo.allTrips) {
-        final haystack =
-            '${place.title} ${place.regionName} ${place.municipalityLabel}'
-                .toLowerCase();
-        if (!haystack.contains(q)) continue;
+    double? nearestKm;
+    var hasOvernight = false;
+    for (final place in widget.repo.allTrips) {
+      final haystack =
+          '${place.title} ${place.regionName} ${place.municipalityLabel}'
+              .toLowerCase();
+      if (!haystack.contains(q)) continue;
+      if (widget.repo.hasUserLocation) {
         final d = widget.repo.distanceKmFromUser(place.lat, place.lng);
         if (nearestKm == null || d < nearestKm) nearestKm = d;
-        if (place.normalizedStayDurationType == 'overnight' ||
-            place.normalizedStayDurationType == 'multi_day') {
-          hasOvernight = true;
-        }
       }
-      if (hasOvernight || (nearestKm != null && nearestKm >= 105)) {
-        return 2;
+      if (place.normalizedStayDurationType == 'overnight' ||
+          place.normalizedStayDurationType == 'multi_day') {
+        hasOvernight = true;
       }
     }
-    const farTokens = [
-      'mati',
-      'dahican',
-      'aliwagwag',
-      'cateel',
-      'sarangani',
-      'governor generoso',
-    ];
-    if (farTokens.any(q.contains)) return 2;
+    if (hasOvernight || (nearestKm != null && nearestKm >= 105)) {
+      return 2;
+    }
     return 1;
   }
 
